@@ -240,6 +240,10 @@ Vergleich mit dem Chat der Claude-App, Maße aus den Screenshots geschätzt.
 - Gilt überall, wo diese Farben vorkommen: Stapelübersicht, Heute, Lernleiste, Analyse und Aktivität. Danach die drei zusätzlichen Stapelfarben der Analyse neu abstimmen.
 - Im Screenshot verschwindet der Punkt bei 0 fast. Idee: gedimmt in der eigenen Farbe statt grau.
 
+## 28. Unterkapitel in der Seitenleiste weiß
+- Namen der Unterkapitel in derselben weißen Schrift wie die Oberstapel, nicht grau. Die Ebene zeigt allein der Einzug. Zahlen und Pfeile bleiben grau.
+- Beim Ansehen aufgefallen: Der Oberstapel zeigt 9, die sichtbaren Kapitel zusammen mindestens 18. Wahrscheinlich greift oben das Tageslimit. Das wirkt wie ein Rechenfehler. Prüfen und beim Hover erklären oder die Zahlen angleichen.
+
 ## Schon in der letzten Version behoben
 - Durchscheinender Inhalt hinter der Kopfzeile bei „Alle Karten“.
 - Anbieter-Symbol am Modell und unter den Antworten.
