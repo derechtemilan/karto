@@ -12,7 +12,7 @@ struct DeckView: View {
         if let deck = library.deck(deckID) {
             VStack(spacing: 0) {
                 PageBar(title: deck.name) { Breadcrumb(path: deck.path) } actions: {
-                    IconButton(.cards, "Karten verwalten", keys: "⌘⇧K") { library.go(.manage(deck.id)) }
+                    IconButton(.manage, "Karten verwalten", keys: "⌘⇧K") { library.go(.manage(deck.id)) }
                     IconButton(.settings, "Stapeloptionen", keys: "⇧⌘O") { library.go(.options(deck.id)) }.disabled(deck.filtered)
                     IconMenu(.more, "Mehr") { library.menu(for: deck) }
                 }

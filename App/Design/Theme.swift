@@ -40,7 +40,7 @@ enum Theme {
 /// MingCute-Symbole. Nach Änderungen scripts/import-icons.py ausführen.
 enum Glyph: String {
     case add, search, importFile = "download_2", exportFile = "upload_2"
-    case today = "home_7", cards = "copy_2", stats = "chart_vertical", settings = "settings_1"
+    case today = "home_7", cards = "copy_2", manage = "list_check_3", stats = "chart_vertical", settings = "settings_1"
     case sidebar = "panel_left", panel = "panel_right"
     case right = "right_small", down = "down_small", back = "arrow_left", more = "more_1", close, check
     case send = "arrow_up", stop, retry = "refresh_anticlockwise_1", copy = "documents", attach = "attachment_2", file, chat = "chat_1"

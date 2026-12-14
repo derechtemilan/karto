@@ -58,7 +58,7 @@ struct ReviewView: View {
             MenuEntry.item("Aussetzen", keys: "S", glyph: .pause) { session.suspend() }
             MenuEntry.divider
         }
-        MenuEntry.item("Karten verwalten", keys: "K", glyph: .cards) { library.go(.manage(session.deckID)) }
+        MenuEntry.item("Karten verwalten", keys: "K", glyph: .manage) { library.go(.manage(session.deckID)) }
         MenuEntry.item("Stapeloptionen", keys: "O", glyph: .settings) { library.go(.options(session.deckID)) }
         if session.queued != nil {
             MenuEntry.divider

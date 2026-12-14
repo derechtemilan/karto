@@ -308,7 +308,7 @@ extension Library {
     @MenuBuilder func menu(for deck: Deck) -> [MenuEntry] {
         MenuEntry.item("Jetzt lernen", keys: "L", enabled: deck.ready > 0, glyph: .play) { self.study(deck.id) }
         MenuEntry.item("Mehr lernen", keys: "M", enabled: deck.total > 0, glyph: .flash) { self.sheet = .customStudy(deck.id) }
-        MenuEntry.item("Karten verwalten", keys: "K", glyph: .cards) { self.go(.manage(deck.id)) }
+        MenuEntry.item("Karten verwalten", keys: "K", glyph: .manage) { self.go(.manage(deck.id)) }
         MenuEntry.divider
         if deck.filtered {
             MenuEntry.item("Neu aufbauen", glyph: .retry) { self.perform { var r = DeckID(); r.did = deck.id; _ = try $0.rebuildFilteredDeck(r) } }
