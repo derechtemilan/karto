@@ -38,6 +38,7 @@ final class InteractionTests: XCTestCase {
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                          context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!
+            if type == .keyDown, library.agent.handlePopup(event) { continue }
             if type == .keyDown, flags.contains(.command), window.performKeyEquivalent(with: event) { continue }
             window.sendEvent(event)
         }
@@ -54,7 +55,7 @@ final class InteractionTests: XCTestCase {
     private func click(_ x: CGFloat, _ y: CGFloat) async {
         // Wie in der App: Erst prüft die Menüebene den Klick, dann die Oberfläche.
         let down = NSEvent.mouseEvent(with: .leftMouseDown, location: .init(x: x, y: window.frame.height - y), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
-        if !Menus.shared.handleMouse(down), !RightClickArea.handle(down) { mouse(.leftMouseDown, x, y); mouse(.leftMouseUp, x, y) }
+        if !library.agent.handlePopup(down), !Menus.shared.handleMouse(down), !RightClickArea.handle(down) { mouse(.leftMouseDown, x, y); mouse(.leftMouseUp, x, y) }
         await pause(0.35)
     }
     private func deck(_ name: String) throws -> Int64 { try XCTUnwrap(library.flatDecks.first { $0.path == name }).id }
@@ -236,6 +237,39 @@ final class InteractionTests: XCTestCase {
         let open = try XCTUnwrap(Menus.shared.frames.first); XCTAssertEqual(open, tree, "Nichts verrutscht")
         await click(open.minX + 80, open.minY + 43 + 5 + 64 + 16)
         XCTAssertNil(Menus.shared.owner); XCTAssertEqual(library.agent.chosen, .deck(try deck("Mathematik::Analysis")))
+    }
+
+    /// Der Ring öffnet den Verbrauch, Esc und ein Klick daneben schließen ihn, „Alle anzeigen“ führt zu den Anbietern.
+    func testUsagePanel() async throws {
+        let script = library.root.appending(path: "claude")
+        try """
+        #!/bin/sh
+        case "$*" in
+        *auth*) echo '{"loggedIn":true,"subscriptionType":"max"}';;
+        *usage*) printf '%s\\n' '{"result":"Current session: 14% used\\nCurrent week (all models): 46% used"}';;
+        *) echo 2.1.0;;
+        esac
+        """.write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        Provider.claude.customPath = script.path
+        let store = library.agent; store.provider = .claude
+        library.go(.today); library.showAgent = true; await store.check(); await pause(0.6)
+        XCTAssertEqual(store.usage["claude"]?.windows.map(\.used), [0.14, 0.46])
+        let ring = try XCTUnwrap(store.popupAnchors[.usage]); XCTAssertGreaterThan(ring.width, 20)
+        await click(ring.midX, ring.midY); XCTAssertEqual(store.popup, .usage); XCTAssertTrue(library.keysBusy)
+        await press("\u{1b}", code: 53); XCTAssertNil(store.popup)
+        await click(ring.midX, ring.midY); XCTAssertEqual(store.popup, .usage); await pause(0.2)
+        await click(500, 600); XCTAssertNil(store.popup)
+        // Auch das Modellmenü, und ein zweiter Klick auf den Ring schließt.
+        let model = try XCTUnwrap(store.popupAnchors[.model])
+        await click(model.midX, model.midY); XCTAssertEqual(store.popup, .model); await press("\u{1b}", code: 53); XCTAssertNil(store.popup)
+        await click(model.midX, model.midY); await click(500, 300); XCTAssertNil(store.popup)
+        await click(ring.midX, ring.midY); await click(ring.midX, ring.midY); XCTAssertNil(store.popup)
+        await click(ring.midX, ring.midY); await pause(0.3)
+        XCTAssertEqual(store.popupFrame.width, 330, accuracy: 1); XCTAssertEqual(store.popupFrame.maxY, ring.minY - 6, accuracy: 1)
+        await click(store.popupFrame.minX + 30, store.popupFrame.midY); XCTAssertEqual(store.popup, .usage, "Ein Klick ins Fenster lässt es offen")
+        await click(store.popupFrame.maxX - 50, store.popupFrame.minY + 21)
+        XCTAssertNil(store.popup); XCTAssertEqual(library.route, .settings); XCTAssertEqual(library.settingsPage, .agent)
     }
 
     func testDialogs() async throws {

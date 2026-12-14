@@ -87,7 +87,7 @@ private struct ProviderDetail: View {
                     VStack(alignment: .leading, spacing: 16) {
                         let groups = windows.reduce(into: [String]()) { if !$0.contains($1.group) { $0.append($1.group) } }
                         ForEach(groups, id: \.self) { group in
-                            VStack(alignment: .leading, spacing: 10) { if !group.isEmpty { Text(group).font(.system(size: 12.5)).foregroundStyle(.secondary) }; UsageList(windows: windows.filter { $0.group == group }) }
+                            VStack(alignment: .leading, spacing: 10) { if group.lowercased().hasSuffix("models") { Text(group).font(.system(size: 12.5)).foregroundStyle(.secondary) }; UsageList(windows: windows.filter { $0.group == group }) }
                         }
                     }
                     .padding(16)

@@ -91,7 +91,14 @@ struct ProviderStatus: Equatable {
 
 /// Verbrauch, wie ihn der Anbieter meldet. Nichts davon ist geschätzt.
 struct Usage: Codable, Equatable {
-    struct Window: Codable, Equatable, Identifiable { var name: String; var used: Double; var resets: Date?; var group = ""; var id: String { group + name } }
+    struct Window: Codable, Equatable, Identifiable { var name: String; var used: Double; var resets: Date?; var group = ""; var id: String { group + name }
+        /// Gilt das Fenster nur für ein Modell, steht es dabei. Oberbegriffe wie „Gemini Models“ bleiben weg.
+        var title: String { group.isEmpty || group.lowercased().hasSuffix("models") ? name : "\(name), nur \(group)" }
+        var resetText: String? {
+            guard let resets, resets > .now else { return nil }
+            return "Neu ab \(resets.formatted(Calendar.current.isDateInToday(resets) ? .dateTime.hour().minute() : .dateTime.weekday(.abbreviated).hour().minute()))"
+        }
+    }
     var windows: [Window] = []
     var date = Date.now
 
@@ -239,7 +246,7 @@ final class AgentRunner: @unchecked Sendable {
             (group["buckets"] as? [[String: Any]] ?? []).compactMap { bucket -> Usage.Window? in
                 guard let left = bucket["remaining_fraction"] as? Double else { return nil }
                 return .init(name: Usage.title(bucket["window"] as? String ?? ""), used: 1 - left, resets: (bucket["reset_time"] as? String).flatMap(dates.date), group: group["name"] as? String ?? "")
-            }
+            }.sorted { $0.name < $1.name }
         })
     }
 

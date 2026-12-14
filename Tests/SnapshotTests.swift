@@ -40,7 +40,8 @@ final class SnapshotTests: XCTestCase {
             ("mehr-lernen", 1240, { library.go(.deck(big.id)); library.sheet = .customStudy(big.id) }),
             ("loeschen", 1240, { library.go(.deck(big.id)); library.confirmation = .init(title: "\(big.name) löschen?", detail: "33 Karten werden mit gelöscht. Mit ⌘Z lässt sich das widerrufen.", button: "Löschen") {} }),
             ("anki", 1240, { library.go(.anki) }),
-            ("modelle", 1240, { library.go(.today); library.showAgent = true; await library.agent.check(); library.agent.pickingModel = true }),
+            ("modelle", 1240, { library.go(.today); library.showAgent = true; await library.agent.check(); library.agent.popup = .model }),
+            ("verbrauch", 1240, { library.go(.today); library.showAgent = true; await library.agent.check(); library.agent.popup = .usage }),
             ("profil", 1240, { library.go(.today); try? await Task.sleep(for: .milliseconds(400)); Menus.shared.show([.item("Profil", glyph: .user) {}, .item("Einstellungen", keys: ",", opensPage: true, glyph: .settings) {}, .menu("Darstellung", glyph: .palette) { MenuEntry.item("Hell") {} }, .divider, .item("Anki übernehmen", glyph: .importFile) {}, .item("Jetzt sichern", glyph: .storage) {}], at: .init(x: 8, y: 750, width: 240, height: 42), owner: UUID()) }),
             ("unterstapel", 1240, { library.go(.deck(big.children?.first?.id ?? big.id)) }),
             ("karten-schmal", 980, { library.go(.cards); library.showAgent = true }),
@@ -51,6 +52,13 @@ final class SnapshotTests: XCTestCase {
             ("analyse", 1240, { library.go(.stats) }),
             ("analyse-hoch", 1240, { library.go(.stats); window.setContentSize(.init(width: 1240, height: 1300)) }),
             ("einstellungen", 1240, { library.settingsPage = .learning; library.go(.settings) }),
+            ("konto", 1240, { Account.shared = Account(file: root.appending(path: "konto.json")); library.settingsPage = .account; library.go(.settings) }),
+            ("konto-code", 1240, {
+                // Eigener Server nur für das Bild, es geht keine Mail raus.
+                Account.shared = Account(file: root.appending(path: "konto.json")) { (Data("{}".utf8), HTTPURLResponse(url: $0.url!, statusCode: $0.url!.path.hasSuffix("verify") ? 403 : 200, httpVersion: nil, headerFields: nil)!) }
+                await Account.shared.requestCode(for: "name@beispiel.de"); await Account.shared.confirm("123456")
+                library.go(.today); library.settingsPage = .account; library.go(.settings)
+            }),
             ("einstellungen-agent", 1240, { library.settingsPage = .agent; library.go(.settings); library.showAgent = true; await library.agent.check() }),
             ("chat-vorschlag", 1240, {
                 library.go(.manage(math.id)); library.showAgent = true
@@ -105,7 +113,7 @@ final class SnapshotTests: XCTestCase {
         for dark in [true, false] {
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             for (name, width, prepare) in scenes where only.map({ $0.contains { name.hasPrefix($0) } }) ?? true {
-                Menus.shared.close(); library.session = nil; library.agent.newChat(); library.showAgent = false; library.showPalette = false; library.sheet = nil; library.confirmation = nil; library.agent.pickingModel = false
+                Menus.shared.close(); library.session = nil; library.agent.newChat(); library.showAgent = false; library.showPalette = false; library.sheet = nil; library.confirmation = nil; library.agent.popup = nil
                 window.setContentSize(.init(width: width, height: 800))
                 await prepare()
                 for _ in 0..<3 { keepDrawing(window); try await Task.sleep(for: .seconds(0.25)) }

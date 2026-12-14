@@ -86,8 +86,31 @@ final class AgentStore {
     private(set) var checking = false
     private(set) var usage: [String: Usage] = [:]
     /// Modellauswahl offen, samt Platz des Knopfs.
-    var pickingModel = false
-    @ObservationIgnored var pickerAnchor = CGRect.zero
+    enum Popup { case model, usage }
+    /// Offenes Fenster über der Zeile mit dem Modell.
+    var popup: Popup? { didSet { watchPopup() } }
+    @ObservationIgnored var popupFrame = CGRect.zero
+    @ObservationIgnored private var popupMonitor: Any?
+    private func watchPopup() {
+        if popup == nil, let monitor = popupMonitor { NSEvent.removeMonitor(monitor); popupMonitor = nil; popupFrame = .zero }
+        guard popup != nil, popupMonitor == nil else { return }
+        Tips.shared.clear()
+        popupMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            MainActor.assumeIsolated { self?.handlePopup(event) == true } ? nil : event
+        }
+    }
+    /// Esc und jeder Klick daneben schließen das Fenster. true, wenn das Ereignis damit verbraucht ist.
+    func handlePopup(_ event: NSEvent) -> Bool {
+        guard popup != nil else { return false }
+        if event.type == .keyDown { guard event.keyCode == 53 else { return false }; popup = nil; return true }
+        if let content = event.window?.contentView {
+            let p = content.convert(event.locationInWindow, from: nil)
+            if popupFrame.contains(CGPoint(x: p.x, y: content.isFlipped ? p.y : content.bounds.height - p.y)) { return false }
+        }
+        popup = nil
+        return event.type == .leftMouseDown
+    }
+    @ObservationIgnored var popupAnchors: [Popup: CGRect] = [:]
 
     @ObservationIgnored private let file: URL
     @ObservationIgnored private var runner: AgentRunner?

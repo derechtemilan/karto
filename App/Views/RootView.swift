@@ -31,7 +31,7 @@ struct RootView: View {
         .overlay {
             if dropping { RoundedRectangle(cornerRadius: 12).strokeBorder(.primary.opacity(0.5), lineWidth: 2).padding(6).allowsHitTesting(false) }
         }
-        .overlay { ModelPickerLayer() }
+        .overlay { AgentPopupLayer() }
         .overlay { TipLayer() }
         .overlay { MenuLayer() }
         .ignoresSafeArea(.container, edges: .top)

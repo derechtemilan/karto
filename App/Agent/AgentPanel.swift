@@ -309,7 +309,6 @@ private struct Composer: View {
     let focus: AgentFocus
     @FocusState private var focused: Bool
     @State private var dropping = false
-    @State private var usageOpen = false
     private var store: AgentStore { library.agent }
 
     var body: some View {
@@ -380,7 +379,7 @@ private struct Composer: View {
         let provider = store.provider, model = store.model(for: provider), windows = store.usage[provider.id]?.windows(for: model) ?? []
         return HStack(spacing: 4) {
             Spacer()
-            Button { store.pickingModel.toggle() } label: {
+            Button { store.popup = store.popup == .model ? nil : .model } label: {
                 HStack(spacing: 7) {
                     ProviderLogo(provider: provider, size: 15)
                     Text(model.name).font(.system(size: 13.5, weight: .medium)).lineLimit(1)
@@ -388,13 +387,13 @@ private struct Composer: View {
                 }
                 .padding(.horizontal, 9).frame(height: 30)
             }
-            .buttonStyle(WashButtonStyle(selected: store.pickingModel, radius: 9)).disabled(store.running)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { store.pickerAnchor = $0 }
+            .buttonStyle(WashButtonStyle(selected: store.popup == .model, radius: 9)).disabled(store.running)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { store.popupAnchors[.model] = $0 }
             .tip("Modell und Denkaufwand")
             if let most = windows.map(\.used).max() {
-                Button { usageOpen.toggle() } label: { UsageRing(used: most).frame(width: 30, height: 30) }.buttonStyle(WashButtonStyle(radius: 9)).accessibilityLabel("Verbrauch \(Int(most * 100)) Prozent")
+                Button { store.popup = store.popup == .usage ? nil : .usage } label: { UsageRing(used: most).frame(width: 30, height: 30) }.buttonStyle(WashButtonStyle(selected: store.popup == .usage, radius: 9)).accessibilityLabel("Verbrauch \(Int(most * 100)) Prozent")
                     .tip(windows.map { "\($0.name) \(Int(($0.used * 100).rounded())) %" }.joined(separator: ", "))
-                    .popover(isPresented: $usageOpen, arrowEdge: .top) { UsageList(windows: windows).padding(18).frame(width: 250) }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { store.popupAnchors[.usage] = $0 }
             }
         }
     }

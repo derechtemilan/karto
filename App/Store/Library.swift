@@ -71,7 +71,7 @@ final class Library {
     var draft = NoteDraft()
     var hasModal: Bool { sheet != nil || confirmation != nil || question != nil || errorMessage != nil }
     /// true, solange Tasten der Seite darunter ruhen müssen.
-    var keysBusy: Bool { typing || showPalette || hasModal || Menus.shared.owner != nil || agent.pickingModel }
+    var keysBusy: Bool { typing || showPalette || hasModal || Menus.shared.owner != nil || agent.popup != nil }
     var showAgent = false
     var showPalette = false
     var selection = Set<Int64>()

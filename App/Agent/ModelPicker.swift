@@ -17,44 +17,75 @@ struct UsageRing: View {
 struct UsageList: View {
     let windows: [Usage.Window]
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             ForEach(windows) { window in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(window.name).font(.system(size: 13))
-                        Spacer()
-                        Text(window.used, format: .percent.precision(.fractionLength(0))).font(.system(size: 13, weight: .medium)).foregroundStyle(window.used >= 0.8 ? Theme.warning : .primary)
+                let tint = window.used >= 0.8 ? Theme.warning : Theme.new
+                VStack(spacing: 7) {
+                    HStack(spacing: 10) {
+                        Text(window.title).font(.system(size: 13))
+                        Spacer(minLength: 4)
+                        if let text = window.resetText { Text(text).font(.system(size: 12.5)).foregroundStyle(.secondary) }
+                        Text(window.used, format: .percent.precision(.fractionLength(0))).font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(window.used >= 0.8 ? Theme.warning : .primary).frame(minWidth: 34, alignment: .trailing)
                     }
+                    .lineLimit(1)
                     GeometryReader { box in
-                        Capsule().fill(.primary.opacity(0.09)).overlay(alignment: .leading) { Capsule().fill(window.used >= 0.8 ? Theme.warning : Theme.new).frame(width: max(4, box.size.width * min(1, window.used))) }
-                    }.frame(height: 5)
-                    if let resets = window.resets, resets > .now { Text("Neu ab \(resets.formatted(Calendar.current.isDateInToday(resets) ? .dateTime.hour().minute() : .dateTime.weekday(.wide).hour().minute()))").font(.system(size: 12)).foregroundStyle(.secondary) }
+                        Capsule().fill(.primary.opacity(0.09)).overlay(alignment: .leading) { Capsule().fill(tint).frame(width: max(4, box.size.width * min(1, window.used))) }
+                    }.frame(height: 4)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+}
+
+/// Fenster über der Zeile mit dem Modell: Modellauswahl oder Verbrauch. So groß wie ihr Inhalt.
+struct AgentPopupLayer: View {
+    @Environment(Library.self) private var library
+    @State private var size = CGSize.zero
+    private var store: AgentStore { library.agent }
+    var body: some View {
+        if let popup = store.popup {
+            GeometryReader { box in
+                let origin = box.frame(in: .global).origin, anchor = (store.popupAnchors[popup] ?? .zero).offsetBy(dx: -origin.x, dy: -origin.y)
+                let x = min(max(8, anchor.maxX - size.width), box.size.width - size.width - 8), y = max(8, anchor.minY - size.height - 6)
+                ZStack(alignment: .topLeading) {
+                    Color.clear.contentShape(.rect)
+                    Group { switch popup { case .model: ModelPicker(); case .usage: UsagePanel() } }
+                        .background(Theme.menu).clipShape(.rect(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.1)))
+                        .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
+                        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+                        .offset(x: x, y: y)
+                        .onChange(of: CGRect(origin: .init(x: x + origin.x, y: y + origin.y), size: size), initial: true) { store.popupFrame = $1 }
+                        .opacity(size == .zero ? 0 : 1)
+                        .task { await store.refreshUsage(olderThan: 120) }
                 }
             }
         }
     }
 }
 
-/// Auswahl von Anbieter, Modell und Denkaufwand über dem Knopf. So groß wie ihr Inhalt.
-struct ModelPickerLayer: View {
+/// Verbrauch des gewählten Anbieters, geöffnet über den Ring.
+private struct UsagePanel: View {
     @Environment(Library.self) private var library
-    @State private var size = CGSize.zero
     private var store: AgentStore { library.agent }
     var body: some View {
-        if store.pickingModel {
-            GeometryReader { box in
-                let origin = box.frame(in: .global).origin, anchor = store.pickerAnchor.offsetBy(dx: -origin.x, dy: -origin.y)
-                ZStack(alignment: .topLeading) {
-                    Color.black.opacity(0.001).contentShape(.rect).onTapGesture { store.pickingModel = false }
-                    ModelPicker()
-                        .background(Theme.menu).clipShape(.rect(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.1)))
-                        .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
-                        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-                        .offset(x: min(max(8, anchor.maxX - size.width), box.size.width - size.width - 8), y: max(8, anchor.minY - size.height - 6))
-                        .opacity(size == .zero ? 0 : 1)
+        let provider = store.provider
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                ProviderLogo(provider: provider, size: 16)
+                Text(provider.name).font(.system(size: 13, weight: .medium))
+                if case .yes(let plan) = store.status[provider.id]?.login, !plan.isEmpty, plan.count < 12 { Text(plan).font(.system(size: 13)).foregroundStyle(.secondary) }
+                Spacer(minLength: 8)
+                Button { store.popup = nil; library.settingsPage = .agent; library.go(.settings) } label: {
+                    HStack(spacing: 2) { Text("Alle anzeigen").font(.system(size: 12.5)); Icon(.right, size: 16) }.foregroundStyle(.secondary).padding(.leading, 9).padding(.trailing, 4).frame(height: 28)
                 }
+                .buttonStyle(WashButtonStyle(radius: 9))
             }
+            .padding(.leading, 16).padding(.trailing, 7).frame(height: 42)
+            Color.primary.opacity(0.1).frame(height: 1)
+            UsageList(windows: store.usage[provider.id]?.windows(for: store.model(for: provider)) ?? []).padding(16)
         }
+        .frame(width: 330)
     }
 }
 
@@ -84,7 +115,7 @@ private struct ModelPicker: View {
                 column("Modell") {
                     ForEach(Array(models.enumerated()), id: \.element.id) { i, model in
                         row(model.name, keys: i < 9 ? "⌘\(i + 1)" : "", checked: active && model.id == current.id) {
-                            store.provider = shown; store.set(model, for: shown); store.pickingModel = false; library.composing += 1
+                            store.provider = shown; store.set(model, for: shown); store.popup = nil; library.composing += 1
                         }
                         .keyboardShortcut(i < 9 ? KeyboardShortcut(KeyEquivalent(Character("\(i + 1)"))) : nil)
                     }
@@ -104,17 +135,15 @@ private struct ModelPicker: View {
                         UsageRing(used: window.used, size: 14)
                         Text("\(window.name) \(window.used.formatted(.percent.precision(.fractionLength(0))))").font(.system(size: 12.5)).foregroundStyle(.secondary)
                     }
-                    .tipIf(window.resets.map { "Neu ab \($0.formatted(Calendar.current.isDateInToday($0) ? .dateTime.hour().minute() : .dateTime.weekday(.wide).hour().minute()))" } ?? "")
+                    .tipIf(window.resetText ?? "")
                 }
                 Spacer(minLength: 0)
-                IconButton(.settings, "Anbieter einrichten", size: 16) { store.pickingModel = false; library.settingsPage = .agent; library.go(.settings) }
+                IconButton(.settings, "Anbieter einrichten", size: 16) { store.popup = nil; library.settingsPage = .agent; library.go(.settings) }
             }
             .padding(.leading, 16).padding(.trailing, 6).frame(height: 42)
         }
         .frame(width: 385)
         .onAppear { shown = store.available.contains(store.provider) ? store.provider : store.available.first ?? .claude }
-        .task { await store.refreshUsage(olderThan: 120) }
-        .background { Button("") { store.pickingModel = false }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
     }
 
     private func column(_ title: String, @ViewBuilder rows: () -> some View) -> some View {
