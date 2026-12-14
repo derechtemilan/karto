@@ -53,13 +53,19 @@ struct Activity: View {
                         let day = days[row]
                         guard day <= 0 else { continue }
                         let rect = CGRect(x: CGFloat(week) * pitch, y: Self.labels + CGFloat(row) * pitch, width: cell, height: cell)
-                        let path = Path(roundedRect: rect, cornerRadius: 3)
-                        context.fill(path, with: .color(Self.color(level(count(day), peak: peak))))
-                        if hovered == day { context.stroke(Path(roundedRect: rect.insetBy(dx: -1, dy: -1), cornerRadius: 4), with: .color(.primary.opacity(0.55)), lineWidth: 1) }
+                        context.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(Self.color(level(count(day), peak: peak))))
                     }
                 }
             }
             .frame(height: Self.labels + pitch * 7 - 3)
+            // Liegt über der Zeichenfläche, die den Rahmen am Rand sonst abschneidet.
+            .overlay(alignment: .topLeading) {
+                if let hovered {
+                    let index = hovered - first
+                    RoundedRectangle(cornerRadius: 4.5).strokeBorder(.primary.opacity(0.55)).frame(width: pitch, height: pitch)
+                        .offset(x: CGFloat(index / 7) * pitch - 1.5, y: Self.labels + CGFloat(index % 7) * pitch - 1.5).allowsHitTesting(false)
+                }
+            }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0; width = $0.width }
             .onContinuousHover { phase in
                 guard case .active(let point) = phase else { hovered = nil; Tips.shared.hide(id); return }
