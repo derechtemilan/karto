@@ -205,6 +205,28 @@ Der Nutzer vermisst viele Einstellungen. Ziel: alles, was Anki kann, nur übersi
 - Der Agent soll alle diese Einstellungen auch ändern können.
 - Wichtig für Punkt 20: Das Anki des Nutzers hat 221 Stapel mit einem Profil. Seitenleiste und Übernahme müssen damit flüssig bleiben.
 
+## 26. Chat: größer, cleaner, Verbrauch sichtbar
+Vergleich mit dem Chat der Claude-App, Maße aus den Screenshots geschätzt.
+
+| | Karto | Claude-App | Ziel |
+| --- | --- | --- | --- |
+| Antworttext | 13 pt, Zeilen etwa 19 pt | etwa 14,5 pt, Zeilen etwa 21 pt | 14,5 pt mit mehr Zeilenabstand |
+| Modell und Aufwand | 12 pt, dünn und klein | etwa 13,5 pt, Version dabei | „Sonnet 5.5“ kräftig, „Mittel“ grau |
+| Seitenrand | 16 pt | deutlich größer | 20 bis 24 pt, je nach Breite |
+| Nutzerblase | eng | mehr Innenabstand, rundere Ecken | übernehmen |
+| Eingabefeld | abgesetzter Kasten mit Linie | größere, ruhige Fläche, unten klar getrennt | übernehmen |
+| Listen | einfache Punkte | echte Listen mit Einzug | echtes Markdown |
+
+- Cleaner: Im Moment stehen unter jeder Antwort Vorschlag, Status, Symbole, Tokens und vier Vorschlagsknöpfe. Tokens und Symbole erst beim Hover, Vorschläge kompakter oder nur im leeren Chat.
+- Geänderte Karte als echte Karte zeigen statt als Fließtext. Im Screenshot ist die Tabelle zu einer unlesbaren Textzeile geworden.
+- Knopf zum Springen ans Ende, wenn man hochgescrollt hat.
+- Verbrauchskreis neben dem Modell wie in der Vorlage, je Anbieter und Modell:
+  - Claude Code meldet bei jeder Antwort echte Werte mit: Anteil des 5-Stunden- und des Wochenlimits samt Zeitpunkt des Zurücksetzens. Ein zusätzlicher Aufruf ist nicht nötig.
+  - Hover oder Klick zeigt die Einzelheiten, ab etwa 80 % warnend.
+  - Ob Claude die Werte auch je Modell aufteilt, ist noch zu prüfen. Sonst gilt der Kreis für den Anbieter.
+  - Grok: nach der Anmeldung prüfen. Anbieter ohne Angaben bekommen keinen Kreis, nichts schätzen.
+- Gehört zusammen mit Punkt 13 (Modellauswahl), 16 (Icons) und 18 (Änderungen sofort sehen).
+
 ## Schon in der letzten Version behoben
 - Durchscheinender Inhalt hinter der Kopfzeile bei „Alle Karten“.
 - Anbieter-Symbol am Modell und unter den Antworten.
