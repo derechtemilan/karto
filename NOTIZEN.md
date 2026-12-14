@@ -141,6 +141,19 @@ Vorbild: T3 Code.
 - Heute geht es nur über Umwege: in Anki die ganze Sammlung als .colpkg exportieren und in Karto importieren. Das ersetzt die Karto-Sammlung.
 - Offen: ersetzen oder mit vorhandenen Karten zusammenführen.
 
+## 21. Profil unten in der Seitenleiste
+Vorbild: Zeile „Milan, Max“ mit rundem Bild und Pfeil in der Claude-App.
+- Statt nur „Einstellungen“ eine Profilzeile: Bild, Name, rechts ein Pfeil.
+- Klick öffnet ein eigenes Menü nach oben. Idee: Einstellungen, Darstellung hell und dunkel, Anki übernehmen, Sicherung, Konto.
+- Offen: Was neben dem Namen steht. Das Konto ist noch Demo, also nichts anzeigen, was es nicht gibt. Idee: Name aus dem Mac-Profil, anpassbar.
+
+## 22. Farbe der Seitenleiste
+- Der Nutzer findet die Seitenleiste der Claude-App schöner, vor allem wegen der Farbe.
+- In den Screenshots gemessen: Claude ist warm und leicht durchscheinend, um #37312F, unten #3B2E26, je nach Hintergrundbild. Karto ist flach und neutral, #292929. Der Inhalt ist bei beiden #1F1F1F.
+- Claude hebt sich dadurch auch stärker vom Inhalt ab.
+- Idee: warmer Ton mit echter Mac-Transparenz in der Seitenleiste, Inhalt und Agent bleiben neutral und deckend. Auch im hellen Modus prüfen.
+- Ersetzt die Regel „ein neutraler Grundton, kein durchscheinendes Braun“ aus PLAN.md.
+
 ## Schon in der letzten Version behoben
 - Durchscheinender Inhalt hinter der Kopfzeile bei „Alle Karten“.
 - Anbieter-Symbol am Modell und unter den Antworten.
