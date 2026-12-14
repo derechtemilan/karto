@@ -154,6 +154,17 @@ Vorbild: Zeile „Milan, Max“ mit rundem Bild und Pfeil in der Claude-App.
 - Idee: warmer Ton mit echter Mac-Transparenz in der Seitenleiste, Inhalt und Agent bleiben neutral und deckend. Auch im hellen Modus prüfen.
 - Ersetzt die Regel „ein neutraler Grundton, kein durchscheinendes Braun“ aus PLAN.md.
 
+## 23. Dialog „Neue Karte“
+- Der Nutzer will ihn cleaner und besser. Gleiche Baustelle wie Punkt 17, am besten alle Dialoge zusammen neu gestalten.
+- Im Screenshot sichtbar:
+  - Apple-Auswahlfelder für Stapel und Typ, der Stapelpfad ist abgeschnitten und zeigt den wichtigen Teil am Ende nicht.
+  - Formatleiste steht neben den Auswahlfeldern statt bei den Textfeldern.
+  - Große leere Vorschau dominiert, obwohl noch nichts geschrieben ist. Links viel Leerraum unter zwei kleinen Feldern.
+  - „Hinzufügen“ ist gesperrt kaum lesbar.
+- Idee: Textfelder groß und ruhig in der Mitte, Stapel und Typ als kleine Auswahl im eigenen Menüstil, Formatierung erst beim Tippen, Vorschau erst bei Inhalt oder auf Knopfdruck.
+- Idee: „Mit Agent erstellen“ direkt im Dialog.
+- Offen: Dialog behalten oder als eigene Seite in der Mitte, damit der Agent daneben offen bleiben kann. Vorschlag: eigene Seite.
+
 ## Schon in der letzten Version behoben
 - Durchscheinender Inhalt hinter der Kopfzeile bei „Alle Karten“.
 - Anbieter-Symbol am Modell und unter den Antworten.
