@@ -26,7 +26,7 @@ struct CommandPalette: View {
         for deck in library.flatDecks {
             let name = deck.path.replacingOccurrences(of: "::", with: " / ")
             if deck.ready > 0 { all.append(.init(id: "study\(deck.id)", title: "\(name) lernen", glyph: .flash) { library.study(deck.id) }) }
-            all.append(.init(id: "open\(deck.id)", title: name, glyph: .deck) { library.go(.deck(deck.id)) })
+            all.append(.init(id: "open\(deck.id)", title: "\(name) verwalten", glyph: .cards) { library.go(.deck(deck.id)) })
         }
         let words = query.lowercased().split(separator: " ")
         return Array(all.filter { command in words.allSatisfy { command.title.lowercased().contains($0) } }.prefix(9))

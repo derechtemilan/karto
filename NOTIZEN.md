@@ -83,3 +83,6 @@ Nicht übernehmen: Punkt-Trennungen und Erklärsätze aus der Nutzungskarte.
 - Heller und dunkler Modus.
 - Icons ohne Farbe, nur Schwarz oder Weiß, mit dünnem bis mittlerem Strich wie in der Claude-App.
 - Überall auf MingCute setzen.
+
+## 9. Icon-Geschmack
+- Der Nutzer findet `user_3` und `home_7` deutlich schöner: offene Formen mit wenig Innenleben. Danach wählen.

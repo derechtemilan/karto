@@ -39,7 +39,7 @@ Karto funktioniert wie eine KI-App, nur dass links statt Chats die eigenen Stape
 2. Eigenes Fenster mit drei Spalten statt Apples Standardleisten. Damit verschwinden auch die braune Titelleiste, das kaputte »-Menü und die Ursache des Absturzes.
 3. Sidebar:
    - Oben Neue Karte, Suchen, Importieren, Heute, Alle Karten, Analyse.
-   - Darunter die Stapel. Klick öffnet den Stapel und klappt die Unterkapitel auf. Was offen war, bleibt beim nächsten Start offen.
+   - Darunter die Stapel. Klick beginnt wie in Anki sofort mit den Karten und klappt die Unterkapitel auf. Die Kartenliste liegt unter „Karten verwalten“. Was offen war, bleibt beim nächsten Start offen.
    - Beim Hover in der Zeile drei Punkte für das Menü, sonst steht dort die Zahl bereiter Karten.
    - Abschnitte einklappbar, Tags anfangs zu, Einstellungen fest unten, Sidebar ausblendbar.
    - Verschieben per Drag-and-drop bleibt.
@@ -127,7 +127,11 @@ Karto funktioniert wie eine KI-App, nur dass links statt Chats die eigenen Stape
 
 Ohne Widerspruch gilt jeweils der Vorschlag.
 
-1. **Beim Lernen:** Sidebar ausgeblendet, per Symbol einblendbar. So bleibt der Fokus auf der Karte.
+1. **Beim Lernen:** Sidebar bleibt stehen, damit man wie zwischen Chats wechseln kann. Geändert nach Rückmeldung, vorher war sie ausgeblendet.
 2. **Anbieter:** Nur installierte Programme mit eigenem Login, keine API-Schlüssel in Karto.
 3. **Grün:** Bleibt als Datenfarbe für „fällig“ und Fortschritt, verschwindet aus Icons, Auswahl und Knöpfen.
 4. **Sicherungspunkt:** Vor Etappe 1 den jetzigen Stand committen. Bisher ist nichts committet, ein Rückweg fehlt also.
+
+## Stand der Umsetzung
+
+Etappen 1 bis 6 umgesetzt am 14.12.2026. Offen: Grok ist eingebaut, aber erst nach `grok login` prüfbar. Dialoge für Löschen und Fehler sowie Auswahlfelder in Dialogen sind noch von Apple.

@@ -9,6 +9,7 @@ import json, pathlib, re, shutil, sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
 source = {p.stem: p for p in pathlib.Path(sys.argv[1]).rglob("*.svg")}
+source |= {p.stem: p for p in (root / "scripts/icons").glob("*.svg")}  # Eigene Ergänzungen
 target = root / "App/Resources/Assets.xcassets/Icons"
 theme = (root / "App/Design/Theme.swift").read_text()
 block = theme[theme.index("enum Glyph"):theme.index("func name(filled")]

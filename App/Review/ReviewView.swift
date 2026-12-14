@@ -40,8 +40,9 @@ struct ReviewView: View {
                 if flag > 0 { Icon(.flag, size: 16, filled: true).foregroundStyle(Theme.flags[flag]).padding(.trailing, 4).tip("Markierung \(Theme.flagNames[flag])") }
                 Counts(new: session.new, learn: session.learn, due: session.due, width: 34).padding(.trailing, 10)
             }
+            IconButton(.cards, "Karten verwalten") { library.go(.deck(session.deckID)) }
             IconButton(.undo, "Letzte Antwort widerrufen", keys: "⌘Z") { session.undo() }.disabled(library.undoLabel.isEmpty)
-            IconMenu(.more, "Mehr") { menu }.disabled(session.queued == nil)
+            IconMenu(.more, "Mehr") { menu() }.disabled(session.queued == nil)
         }
         .overlay(alignment: .bottom) { progress }
     }
@@ -57,15 +58,16 @@ struct ReviewView: View {
         .accessibilityValue(Text(session.progress, format: .percent.precision(.fractionLength(0))))
     }
 
-    @ViewBuilder private var menu: some View {
-        Button("Bearbeiten") { editing = session.queued?.card.noteID }.keyboardShortcut("e")
-        Button("Mit Agent überarbeiten") { library.showAgent = true; library.composing += 1 }
-        Button("Ton erneut abspielen") { session.replay() }.keyboardShortcut("r")
-        Menu("Markierung") { ForEach(0..<8) { i in Button(Theme.flagNames[i]) { session.flag(i) } } }
-        Divider()
-        Button("Bis morgen zurückstellen") { session.bury() }
-        Button("Aussetzen") { session.suspend() }
-        Button("Löschen", role: .destructive) { confirmDelete = true }
+    @MenuBuilder private func menu() -> [MenuEntry] {
+        MenuEntry.item("Bearbeiten", keys: "E", glyph: .edit) { editing = session.queued?.card.noteID }
+        MenuEntry.item("Mit Agent überarbeiten", keys: "A", glyph: .agent) { library.showAgent = true; library.composing += 1 }
+        MenuEntry.item("Ton erneut abspielen", keys: "R", glyph: .volume) { session.replay() }
+        MenuEntry.menu("Markierung", glyph: .flag) { library.flagMenu(current: flag) { session.flag($0) } }
+        MenuEntry.divider
+        MenuEntry.item("Bis morgen zurückstellen", keys: "M", glyph: .moon) { session.bury() }
+        MenuEntry.item("Aussetzen", keys: "S", glyph: .pause) { session.suspend() }
+        MenuEntry.divider
+        MenuEntry.item("Löschen", keys: "⌫", destructive: true, glyph: .delete) { confirmDelete = true }
     }
 
     /// Die Karte füllt die ganze Fläche. Ihr eigener Hintergrund läuft unter der Bewertung weiter.
@@ -132,8 +134,8 @@ struct ReviewView: View {
                         session.load()
                     }.buttonStyle(QuietButtonStyle())
                 }
-                Button("Mehr lernen") { let id = session.deckID; session.end(); library.sheet = .customStudy(id) }.buttonStyle(QuietButtonStyle())
-                Button("Schließen") { session.end() }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)
+                Button("Karten verwalten") { library.go(.deck(session.deckID)) }.buttonStyle(QuietButtonStyle())
+                Button("Mehr lernen") { library.sheet = .customStudy(session.deckID) }.buttonStyle(PrimaryButtonStyle())
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

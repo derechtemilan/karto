@@ -21,6 +21,8 @@ final class SnapshotTests: XCTestCase {
         window.isReleasedWhenClosed = false; window.contentView = host; window.orderBack(nil)
         defer { window.close() }
 
+        // Für öffentliche Bilder bleiben nur die Beispielstapel.
+        if env["KARTO_SAMPLES"] != nil { for deck in library.decks where !["Hauptstädte", "Mathematik"].contains(deck.name) { library.deleteDeck(deck.id) }; library.toast = nil }
         let decks = library.decks
         let big = try XCTUnwrap(decks.max { $0.total < $1.total }), math = decks.first { $0.name == "Mathematik" } ?? big
         let scenes: [(String, CGFloat, () async -> Void)] = [
@@ -44,6 +46,7 @@ final class SnapshotTests: XCTestCase {
                 library.agent.newChat()
                 library.agent.chat.title = "Ableitungen ergänzen"
                 library.agent.chat.entries = [.init(role: .user, text: "Erstelle zwei Karten zu Ableitungen und mach die erste Karte klarer", files: ["Skript Analysis.pdf"])]
+                library.agent.chat.entries.append(.init(role: .agent, text: "Klar, ich sehe mir deine vier Karten an.", tokens: 1840, model: "Sonnet", provider: "claude"))
                 library.agent.propose(Changeset(message: "Ich habe zwei Karten zu **Potenz- und Kettenregel** vorgeschlagen und eine Karte klarer formuliert.",
                     create: [.init(deck: "Mathematik", notetype: library.noteTypes.first { $0.name == "Einfach" }?.name ?? "", fields: ["Wie lautet die Potenzregel?", "Aus x hoch n wird n mal x hoch n minus 1"], tags: []),
                              .init(deck: "Mathematik", notetype: "Einfach", fields: ["Wie lautet die Kettenregel?", "Äußere Ableitung mal innere Ableitung"], tags: [])],
@@ -62,13 +65,22 @@ final class SnapshotTests: XCTestCase {
                 library.go(.stats); library.showAgent = true; library.agent.newChat(); library.agent.chat.title = "Schwächen"
                 library.agent.chat.entries = [.init(role: .user, text: "Wo bin ich gerade schwach?"), .init(role: .failure, text: "Grok ist nicht angemeldet. Im Terminal „grok login“ ausführen.")]
             }),
+            ("menue-stapel", 1240, {
+                library.go(.today); try? await Task.sleep(for: .seconds(0.3))
+                Menus.shared.show(library.menu(for: big, delete: {}), at: .init(x: 216, y: 333, width: 26, height: 24), owner: UUID()); Menus.shared.row = 4
+            }),
+            ("menue-markierung", 1240, {
+                library.study(big.id); try? await Task.sleep(for: .seconds(0.5))
+                Menus.shared.show([.item("Bearbeiten", keys: "E", glyph: .edit) {}, .item("Mit Agent überarbeiten", keys: "A", glyph: .agent) {}, .menu("Markierung", glyph: .flag) { library.flagMenu(current: 2) { _ in } }, .divider, .item("Aussetzen", keys: "S", glyph: .pause) {}, .item("Löschen", keys: "⌫", destructive: true, glyph: .delete) {}], at: .init(x: 1160, y: 11, width: 30, height: 30), owner: UUID())
+                Menus.shared.row = 2; Menus.shared.open = 2; Menus.shared.subrow = 2
+            }),
             ("palette", 1240, { library.go(.today); library.showPalette = true }),
             ("neue-karte", 1240, { library.go(.today); library.sheet = .addNote(deck: big.id) }),
         ]
         for dark in [true, false] {
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             for (name, width, prepare) in scenes where only.map({ $0.contains { name.hasPrefix($0) } }) ?? true {
-                library.session = nil; library.agent.newChat(); library.showAgent = false; library.showPalette = false; library.sheet = nil
+                Menus.shared.close(); library.session = nil; library.agent.newChat(); library.showAgent = false; library.showPalette = false; library.sheet = nil
                 window.setContentSize(.init(width: width, height: 800))
                 await prepare()
                 try await Task.sleep(for: .seconds(0.3))

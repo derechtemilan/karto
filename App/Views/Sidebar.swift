@@ -177,8 +177,7 @@ private struct DeckRow: View {
                     Text(deck.ready, format: .number).font(.system(size: 12).monospacedDigit()).foregroundStyle(.tertiary)
                         .opacity(hover ? 0 : 1).accessibilityLabel("\(deck.ready) bereit")
                 }
-                Menu { DeckMenu(deck: deck, delete: delete) } label: { Icon(.more, size: 16).frame(width: 26, height: 24) }
-                    .menuStyle(.button).buttonStyle(WashButtonStyle()).menuIndicator(.hidden).fixedSize()
+                MenuButton { library.menu(for: deck, delete: delete) } label: { Icon(.more, size: 16).frame(width: 26, height: 24) }
                     .opacity(hover ? 1 : 0).accessibilityLabel("Aktionen für \(deck.name)")
                     .padding(.trailing, -4)
             }
@@ -188,7 +187,7 @@ private struct DeckRow: View {
         .contentShape(.rect)
         .onHover { hover = $0 }
         .onTapGesture(perform: open)
-        .contextMenu { DeckMenu(deck: deck, delete: delete) }
+        .cardMenu { library.menu(for: deck, delete: delete) }
         .draggable(String(deck.id))
         .dropDestination(for: String.self) { items, _ in
             guard let id = items.first.flatMap(Int64.init) else { return false }
@@ -200,34 +199,33 @@ private struct DeckRow: View {
         .accessibilityLabel(deck.name).accessibilityAction { open() }
     }
 
-    /// Öffnet den Stapel und klappt die Kapitel auf. Ein weiterer Klick klappt sie wieder zu.
+    /// Beginnt direkt mit den Karten und klappt die Kapitel auf. Ein weiterer Klick klappt sie wieder zu.
     private func open() {
-        if selected, library.session == nil { if hasChildren { toggle() }; return }
-        library.go(.deck(deck.id))
+        if selected { if hasChildren { toggle() }; return }
+        library.open(deck)
         if hasChildren, !isOpen { toggle() }
     }
 }
 
-struct DeckMenu: View {
-    @Environment(Library.self) private var library
-    let deck: Deck
-    let delete: () -> Void
-    var body: some View {
-        Button("Lernen") { library.study(deck.id) }
-        Button("Mehr lernen") { library.sheet = .customStudy(deck.id) }
-        Divider()
+extension Library {
+    @MenuBuilder func menu(for deck: Deck, delete: @escaping () -> Void) -> [MenuEntry] {
+        MenuEntry.item("Lernen", keys: "L", glyph: .play) { self.study(deck.id) }
+        MenuEntry.item("Karten verwalten", keys: "K", glyph: .cards) { self.go(.deck(deck.id)) }
+        MenuEntry.item("Mehr lernen", keys: "M", glyph: .flash) { self.sheet = .customStudy(deck.id) }
+        MenuEntry.divider
         if deck.filtered {
-            Button("Neu aufbauen") { library.perform { var r = DeckID(); r.did = deck.id; _ = try $0.rebuildFilteredDeck(r) } }
-            Button("Leeren") { library.perform { var r = DeckID(); r.did = deck.id; _ = try $0.emptyFilteredDeck(r) } }
+            MenuEntry.item("Neu aufbauen", glyph: .retry) { self.perform { var r = DeckID(); r.did = deck.id; _ = try $0.rebuildFilteredDeck(r) } }
+            MenuEntry.item("Leeren", glyph: .broom) { self.perform { var r = DeckID(); r.did = deck.id; _ = try $0.emptyFilteredDeck(r) } }
         } else {
-            Button("Neue Karte") { library.sheet = .addNote(deck: deck.id) }
-            Button("Neuer Unterstapel") { library.sheet = .newDeck(parent: deck.id) }
-            Button("Optionen") { library.sheet = .deckOptions(deck.id) }
+            MenuEntry.item("Neue Karte", keys: "N", glyph: .add) { self.sheet = .addNote(deck: deck.id) }
+            MenuEntry.item("Neuer Unterstapel", keys: "U", glyph: .newDeck) { self.sheet = .newDeck(parent: deck.id) }
+            MenuEntry.item("Stapeloptionen", keys: "O", glyph: .settings) { self.sheet = .deckOptions(deck.id) }
         }
-        Button("Umbenennen") { library.sheet = .renameDeck(deck.id, deck.name) }
-        if deck.level > 1 { Button("Auf oberste Ebene") { library.moveDeck(deck.id, under: 0) } }
-        Button("Exportieren") { library.sheet = .export(deck: deck.id) }
-        Divider()
-        Button("Löschen", role: .destructive, action: delete)
+        MenuEntry.divider
+        MenuEntry.item("Umbenennen", keys: "R", glyph: .edit) { self.sheet = .renameDeck(deck.id, deck.name) }
+        if deck.level > 1 { MenuEntry.item("Auf oberste Ebene", glyph: .send) { self.moveDeck(deck.id, under: 0) } }
+        MenuEntry.item("Exportieren", keys: "E", glyph: .exportFile) { self.sheet = .export(deck: deck.id) }
+        MenuEntry.divider
+        MenuEntry.item("Löschen", keys: "⌫", destructive: true, glyph: .delete, action: delete)
     }
 }

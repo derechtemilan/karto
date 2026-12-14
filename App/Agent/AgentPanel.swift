@@ -25,10 +25,10 @@ struct AgentPanel: View {
             Spacer(minLength: 8)
             if !store.chats.isEmpty {
                 IconMenu(.history, "Verlauf") {
-                    ForEach(store.chats) { chat in Button(chat.title) { store.open(chat.id) } }
+                    for chat in store.chats { MenuEntry.item(chat.title, checked: chat.id == store.chat.id) { store.open(chat.id) } }
                     if store.chats.contains(where: { $0.id == store.chat.id }) {
-                        Divider()
-                        Button("Diesen Chat löschen", role: .destructive) { store.delete(store.chat.id) }
+                        MenuEntry.divider
+                        MenuEntry.item("Diesen Chat löschen", keys: "⌫", destructive: true) { store.delete(store.chat.id) }
                     }
                 }
                 .disabled(store.running)
@@ -39,6 +39,7 @@ struct AgentPanel: View {
         .padding(.horizontal, 12).frame(height: Theme.bar)
         .background { WindowDrag() }
         .overlay(alignment: .bottom) { Hairline() }
+        .zIndex(1)
     }
 
     // MARK: Start
@@ -177,13 +178,19 @@ private struct EntryView: View {
                 if !entry.text.isEmpty { Markdown(text: entry.text) }
                 if let changes = entry.changes { ChangesView(entry: entry, changes: changes) }
                 HStack(spacing: 2) {
-                    IconButton(.copy, "Kopieren", size: 15) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(entry.text, forType: .string) }
-                    if last { IconButton(.retry, "Wiederholen", size: 15) { Task { await library.agent.retry(library: library) } } }
-                    if entry.tokens > 0 { Text("\(entry.tokens.formatted()) Tokens").font(.system(size: 11.5)).foregroundStyle(.tertiary).padding(.leading, 4).tip("\(entry.model), \(library.agent.chat.tokens.formatted()) Tokens in diesem Chat") }
+                    // Das Anbieter-Symbol bleibt immer stehen, die Aktionen kommen beim Hover dazu.
+                    if let provider = Provider.all.first(where: { $0.id == entry.provider }) {
+                        Icon(provider.glyph, size: 14).foregroundStyle(.secondary).frame(width: 28, height: 30).tip("\(provider.name), \(entry.model)")
+                    }
+                    Group {
+                        IconButton(.copy, "Kopieren", size: 15) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(entry.text, forType: .string) }
+                        if last { IconButton(.retry, "Wiederholen", size: 15) { Task { await library.agent.retry(library: library) } } }
+                        if entry.tokens > 0 { Text("\(entry.tokens.formatted()) Tokens").font(.system(size: 11.5)).foregroundStyle(.tertiary).padding(.leading, 4).tip("\(library.agent.chat.tokens.formatted()) Tokens in diesem Chat") }
+                    }
+                    .opacity(hover || last ? 1 : 0)
                     Spacer()
                 }
                 .padding(.leading, -7).padding(.top, -6)
-                .opacity(hover || last ? 1 : 0)
             }
             .contentShape(.rect).onHover { hover = $0 }
         }
@@ -234,11 +241,11 @@ private struct ChangesView: View {
         }
     }
 
-    struct Group { let glyph: Glyph, title: String; var rows: [Row] }
+    struct Batch { let glyph: Glyph, title: String; var rows: [Row] }
     struct Row: Identifiable { let id: String; var old: [String] = []; var new: [String] = []; var value: (old: String, new: String)?; var card: (type: String, fields: [String], tags: [String])? }
 
-    private var groups: [Group] {
-        var result: [Group] = []
+    private var groups: [Batch] {
+        var result: [Batch] = []
         func name(_ path: String) -> String { path.replacingOccurrences(of: "::", with: " / ") }
         func add(_ glyph: Glyph, _ title: String, _ row: Row) {
             if let i = result.firstIndex(where: { $0.title == title }) { result[i].rows.append(row) } else { result.append(.init(glyph: glyph, title: title, rows: [row])) }
@@ -393,20 +400,21 @@ private struct Composer: View {
     }
 
     private var scope: some View {
-        Menu {
+        MenuButton {
             let automatic = library.agentFocus
-            Button { store.chosen = nil } label: { Text(automatic.title(library)) }
-            Divider()
-            if automatic != .all { Button("Alle Stapel") { store.chosen = .all } }
-            Menu("Stapel") {
-                ForEach(library.flatDecks.filter { !$0.filtered }) { deck in Button(deck.path.replacingOccurrences(of: "::", with: " / ")) { store.chosen = .deck(deck.id) } }
+            MenuEntry.item(automatic.title(library), checked: store.chosen == nil, glyph: automatic.glyph) { store.chosen = nil }
+            MenuEntry.divider
+            if automatic != .all { MenuEntry.item("Alle Stapel", checked: store.chosen == .all, glyph: .cards) { store.chosen = .all } }
+            MenuEntry.menu("Stapel", glyph: .deck) {
+                for deck in library.flatDecks where !deck.filtered {
+                    MenuEntry.item(deck.path.replacingOccurrences(of: "::", with: " / "), checked: store.chosen == .deck(deck.id)) { store.chosen = .deck(deck.id) }
+                }
             }
-            if automatic != .settings { Button("Einstellungen") { store.chosen = .settings } }
+            if automatic != .settings { MenuEntry.item("Einstellungen", checked: store.chosen == .settings, glyph: .settings) { store.chosen = .settings } }
         } label: {
             HStack(spacing: 6) { Icon(focus.glyph, size: 15).foregroundStyle(.secondary); Text(focus.title(library)).font(.system(size: 12.5)).lineLimit(1) }
                 .padding(.horizontal, 8).frame(height: 28)
         }
-        .menuStyle(.button).buttonStyle(WashButtonStyle()).menuIndicator(.hidden)
         .tip("Darauf bezieht sich der Agent")
     }
 
@@ -414,28 +422,24 @@ private struct Composer: View {
         let provider = store.provider
         return HStack(spacing: 2) {
             Spacer()
-            Menu {
-                ForEach(store.available) { option in
-                    Section(option.name) {
-                        ForEach(option.models) { model in
-                            Toggle(model.name, isOn: .init(get: { provider.id == option.id && store.model(for: option).id == model.id },
-                                                           set: { _ in store.provider = option; store.set(model, for: option) }))
-                        }
+            MenuButton {
+                for option in store.available {
+                    MenuEntry.header(option.name)
+                    for model in option.models {
+                        MenuEntry.item(model.name, checked: provider.id == option.id && store.model(for: option).id == model.id, glyph: option.glyph) { store.provider = option; store.set(model, for: option) }
                     }
                 }
-                Divider()
-                Button("Anbieter einrichten") { library.settingsPage = .agent; library.go(.settings) }
-            } label: { label(store.model(for: provider).name, strong: true) }
-                .menuStyle(.button).buttonStyle(WashButtonStyle()).menuIndicator(.hidden).fixedSize().tip("Modell")
-            Menu {
-                ForEach(provider.efforts) { effort in Toggle(effort.name, isOn: .init(get: { store.effort == effort }, set: { _ in store.effort = effort })) }
-            } label: { label(store.effort.name, strong: false) }
-                .menuStyle(.button).buttonStyle(WashButtonStyle()).menuIndicator(.hidden).fixedSize().tip("Denkaufwand")
+                MenuEntry.divider
+                MenuEntry.item("Anbieter einrichten") { library.settingsPage = .agent; library.go(.settings) }
+            } label: { label(store.model(for: provider).name, strong: true, glyph: provider.glyph) }.tip("Modell")
+            MenuButton {
+                for effort in provider.efforts { MenuEntry.item(effort.name, checked: store.effort == effort) { store.effort = effort } }
+            } label: { label(store.effort.name, strong: false) }.tip("Denkaufwand")
         }
         .disabled(store.running)
     }
-    private func label(_ text: String, strong: Bool) -> some View {
-        Text(text).font(.system(size: 12)).foregroundStyle(strong ? .primary : .secondary).padding(.horizontal, 7).frame(height: 24)
+    private func label(_ text: String, strong: Bool, glyph: Glyph? = nil) -> some View {
+        HStack(spacing: 6) { if let glyph { Icon(glyph, size: 14) }; Text(text).font(.system(size: 12)) }.foregroundStyle(strong ? .primary : .secondary).padding(.horizontal, 7).frame(height: 24)
     }
 
     private func send() {

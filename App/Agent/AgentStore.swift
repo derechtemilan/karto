@@ -49,6 +49,8 @@ struct AgentEntry: Codable, Identifiable {
     var files: [String] = []
     var tokens = 0
     var model = ""
+    /// Fehlt bei älteren Chats.
+    var provider: String?
     var changes: Changeset?
     /// Nur diese Notizen darf der Vorschlag ändern.
     var allowed = Set<Int64>()
@@ -180,7 +182,7 @@ final class AgentStore {
 
         let runner = AgentRunner()
         self.runner = runner
-        var entry = AgentEntry(role: .agent, text: "", model: model.name, allowed: context.notes)
+        var entry = AgentEntry(role: .agent, text: "", model: model.name, provider: provider.id, allowed: context.notes)
         do {
             let output = try await runner.run(provider, request) { [weak self] json in
                 self?.live = PartialAnswer.message(in: json) ?? ""

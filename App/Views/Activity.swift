@@ -35,7 +35,7 @@ struct Activity: View {
                 Text("Aktivität").font(.system(size: 14, weight: .medium))
                 Spacer()
                 if streak > 0 {
-                    HStack(spacing: 5) { Icon(.fire, size: 15); Text(streak == 1 ? "1 Tag in Folge" : "\(streak) Tage in Folge") }
+                    HStack(spacing: 5) { Icon(.streak, size: 16, filled: true).foregroundStyle(LinearGradient(colors: [Color(red: 1, green: 0.78, blue: 0.25), Color(red: 0.95, green: 0.5, blue: 0.14)], startPoint: .top, endPoint: .bottom)); Text(streak == 1 ? "1 Tag in Folge" : "\(streak) Tage in Folge") }
                         .font(.system(size: 12.5)).foregroundStyle(.secondary)
                 }
             }

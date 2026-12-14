@@ -76,12 +76,12 @@ struct TodayView: View {
                     ForEach(["Neu", "Lernen", "Fällig"], id: \.self) { Text($0).frame(width: 56, alignment: .trailing) }
                     Text("Dauer").frame(width: 76, alignment: .trailing)
                 }
-                .font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 16).frame(height: 36)
+                .font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 12).frame(height: 32)
                 ForEach(library.decks) { deck in
-                    Hairline().padding(.leading, 16)
                     TodayRow(deck: deck, minutes: StudyStats.minutes(new: deck.new, learn: deck.learn, due: deck.due, seconds: seconds))
                 }
             }
+            .padding(5)
         }
     }
 }
@@ -94,19 +94,23 @@ private struct TodayRow: View {
     var body: some View {
         HStack(spacing: 0) {
             Text(deck.name).font(.system(size: 13.5)).lineLimit(1)
-            if hover, deck.ready > 0 {
-                IconButton(.play, "Lernen", size: 15) { library.study(deck.id) }.padding(.leading, 4)
+            if hover {
+                IconButton(.cards, "Karten verwalten", size: 15) { library.go(.deck(deck.id)) }.padding(.leading, 4)
             }
             Spacer(minLength: 8)
             Counts(new: deck.new, learn: deck.learn, due: deck.due, width: 56)
             Text(minutes == 0 ? "" : "\(minutes) Min").font(.system(size: 13)).foregroundStyle(.secondary).monospacedDigit().frame(width: 76, alignment: .trailing)
         }
-        .padding(.horizontal, 16).frame(height: 46)
-        .background(Theme.wash(hover: hover)).contentShape(.rect)
+        .padding(.horizontal, 12).frame(height: 42)
+        .background(Theme.wash(hover: hover), in: .rect(cornerRadius: Theme.radius - 5)).contentShape(.rect)
         .onHover { hover = $0 }
-        .onTapGesture { library.go(.deck(deck.id)) }
-        .contextMenu { Button("Lernen") { library.study(deck.id) }; Button("Optionen") { library.sheet = .deckOptions(deck.id) } }
-        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityAction { library.go(.deck(deck.id)) }
+        .onTapGesture { library.open(deck) }
+        .cardMenu {
+            MenuEntry.item("Lernen", keys: "L", glyph: .play) { library.study(deck.id) }
+            MenuEntry.item("Karten verwalten", keys: "K", glyph: .cards) { library.go(.deck(deck.id)) }
+            MenuEntry.item("Stapeloptionen", keys: "O", glyph: .settings) { library.sheet = .deckOptions(deck.id) }
+        }
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityAction { library.open(deck) }
     }
 }
 

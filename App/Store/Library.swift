@@ -55,7 +55,7 @@ final class Library {
     private(set) var route = Route.today
     var settingsPage = SettingsPage.appearance
     var sheet: Sheet?
-    var session: ReviewSession? { didSet { if (session == nil) != (oldValue == nil) { sidebarWhileStudying = false } } }
+    var session: ReviewSession?
     var showAgent = false
     var showPalette = false
     var selection = Set<Int64>()
@@ -66,8 +66,9 @@ final class Library {
     /// Steigt, wenn das Eingabefeld des Agenten den Fokus bekommen soll.
     var composing = 0
     @ObservationIgnored private var beforeSettings = Route.today
-    private var sidebarPreference = UserDefaults.standard.object(forKey: "sidebarOpen") as? Bool ?? true
-    private var sidebarWhileStudying = false
+    var sidebarOpen = UserDefaults.standard.object(forKey: "sidebarOpen") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(sidebarOpen, forKey: "sidebarOpen") }
+    }
     let agent: AgentStore
     var errorMessage: String?
     var toast: String?
@@ -105,14 +106,9 @@ final class Library {
 
     // MARK: Ansicht
 
-    /// Beim Lernen ist die Seitenleiste erst einmal weg, sonst gilt die letzte Wahl.
-    var sidebarOpen: Bool {
-        get { session == nil ? sidebarPreference : sidebarWhileStudying }
-        set {
-            if session != nil { sidebarWhileStudying = newValue; return }
-            sidebarPreference = newValue
-            UserDefaults.standard.set(newValue, forKey: "sidebarOpen")
-        }
+    /// Öffnet einen Stapel wie in Anki: direkt mit der ersten Karte. Leere Stapel zeigen die Kartenliste.
+    func open(_ deck: Deck) {
+        if deck.total == 0 { go(.deck(deck.id)) } else if session?.deckID != deck.id { study(deck.id) }
     }
     func go(_ target: Route) {
         if target == .settings, route != .settings { beforeSettings = route }
@@ -189,7 +185,7 @@ final class Library {
 
     // MARK: Stapel
 
-    func study(_ id: Int64) { session = ReviewSession(library: self, deckID: id) }
+    func study(_ id: Int64) { session?.end(); session = ReviewSession(library: self, deckID: id) }
 
     func createDeck(_ name: String) {
         let id = perform { client -> Int64 in

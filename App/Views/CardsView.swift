@@ -47,17 +47,17 @@ struct CardsView: View {
     private var selected: [Int64] { Array(library.selection) }
     private var showsDetail: Bool { detailOpen && fits }
 
-    @ViewBuilder private var sorting: some View {
-        Picker("Sortieren", selection: $sort) { ForEach(Self.sorts, id: \.0) { Text($0.1).tag($0.0) } }.pickerStyle(.inline).labelsHidden()
-        Divider()
-        Toggle("Absteigend", isOn: $reverse)
+    @MenuBuilder private func sorting() -> [MenuEntry] {
+        for (key, name) in Self.sorts { MenuEntry.item(name, checked: sort == key) { sort = key } }
+        MenuEntry.divider
+        MenuEntry.item("Absteigend", checked: reverse) { reverse.toggle() }
     }
-    @ViewBuilder private var filters: some View {
-        Button("Alle") { query = "" }
-        Divider()
-        Button("Neu") { query = "is:new" }; Button("Fällig") { query = "is:due" }
-        Button("Heute gelernt") { query = "rated:1" }; Button("Problemkarten") { query = "tag:leech" }
-        Button("Markiert") { query = "-flag:0" }; Button("Ausgesetzt") { query = "is:suspended" }
+    @MenuBuilder private func filters() -> [MenuEntry] {
+        MenuEntry.item("Alle", checked: query.isEmpty) { query = "" }
+        MenuEntry.divider
+        for (name, search) in [("Neu", "is:new"), ("Fällig", "is:due"), ("Heute gelernt", "rated:1"), ("Problemkarten", "tag:leech"), ("Markiert", "-flag:0"), ("Ausgesetzt", "is:suspended")] {
+            MenuEntry.item(name, checked: query == search) { query = search }
+        }
     }
 
     var body: some View {
@@ -67,8 +67,8 @@ struct CardsView: View {
             } actions: {
                 if !rows.isEmpty || !query.isEmpty {
                     SearchField(prompt: "Suchen", text: $query).frame(minWidth: 110, maxWidth: 220).padding(.trailing, 4)
-                    IconMenu(.filter, "Filter") { filters }
-                    IconMenu(.sort, "Sortieren") { sorting }
+                    IconMenu(.filter, "Filter") { filters() }
+                    IconMenu(.sort, "Sortieren") { sorting() }
                     IconButton(.eye, showsDetail ? "Vorschau ausblenden" : "Vorschau zeigen", selected: showsDetail) { if showsDetail { detailOpen = false } else { openDetail() } }
                 }
             }
@@ -138,36 +138,40 @@ struct CardsView: View {
         let showsDeck = width > 470 && (deck == nil || deck?.children != nil)
         return List(rows, selection: selection) { row in
             CardLine(library: library, id: row.id, showsDeck: showsDeck).listRowSeparatorTint(Theme.line)
+                .frame(maxHeight: .infinity).contentShape(.rect)
+                .cardMenu { if !library.selection.contains(row.id) { library.selection = [row.id]; library.picked = true } } _: { actions(Array(library.selection)) }
         }
         .listStyle(.inset(alternatesRowBackgrounds: false))
         .environment(\.defaultMinListRowHeight, 36)
         .scrollContentBackground(.hidden)
         .overlay { if rows.isEmpty { EmptyState(glyph: .search, title: invalid ? "Suche nicht lesbar" : "Nichts gefunden") } }
-        .contextMenu(forSelectionType: Int64.self) { ids in actions(Array(ids)) } primaryAction: { _ in openDetail(); detail = .edit }
+        .contextMenu(forSelectionType: Int64.self) { _ in } primaryAction: { _ in openDetail(); detail = .edit }
         .onDeleteCommand { if !selected.isEmpty { deleting = true } }
     }
 
-    @ViewBuilder private func actions(_ ids: [Int64]) -> some View {
-        if !ids.isEmpty {
-            Menu("Verschieben") { ForEach(library.flatDecks.filter { !$0.filtered }) { d in Button(d.path.replacingOccurrences(of: "::", with: " / ")) { library.move(ids, to: d.id) } } }
-            Menu("Markierung") { ForEach(0..<8) { i in Button(Theme.flagNames[i]) { library.flag(ids, i) } } }
-            Button("Tag hinzufügen") { library.selection = Set(ids); prompt = .addTag }
-            Button("Tag entfernen") { library.selection = Set(ids); prompt = .removeTag }
-            Divider()
-            Button("Fälligkeit setzen") { library.selection = Set(ids); prompt = .due }
-            Button("Aussetzen") { library.suspend(ids) }
-            Button("Fortsetzen") { library.restore(ids) }
-            Button("Zurücksetzen") { library.reset(ids) }
-            Divider()
-            Button("Mit Agent bearbeiten") { library.selection = Set(ids); library.showAgent = true }
-            Button("Löschen", role: .destructive) { library.selection = Set(ids); deleting = true }
+    @MenuBuilder private func actions(_ ids: [Int64]) -> [MenuEntry] {
+        MenuEntry.item("Bearbeiten", keys: "E", enabled: ids.count == 1, glyph: .edit) { openDetail(); detail = .edit }
+        MenuEntry.item("Mit Agent bearbeiten", keys: "A", glyph: .agent) { library.picked = true; library.showAgent = true; library.composing += 1 }
+        MenuEntry.divider
+        MenuEntry.menu("Verschieben", glyph: .move) {
+            for d in library.flatDecks where !d.filtered { MenuEntry.item(d.path.replacingOccurrences(of: "::", with: " / ")) { library.move(ids, to: d.id) } }
         }
+        MenuEntry.menu("Markierung", glyph: .flag) { library.flagMenu(current: nil) { library.flag(ids, $0) } }
+        MenuEntry.item("Tag hinzufügen", keys: "T", glyph: .tag) { prompt = .addTag }
+        MenuEntry.item("Tag entfernen", glyph: .close) { prompt = .removeTag }
+        MenuEntry.divider
+        MenuEntry.item("Fälligkeit setzen", keys: "F", glyph: .time) { prompt = .due }
+        MenuEntry.item("Aussetzen", keys: "S", glyph: .pause) { library.suspend(ids) }
+        MenuEntry.item("Fortsetzen", glyph: .play) { library.restore(ids) }
+        MenuEntry.item("Zurücksetzen", glyph: .undo) { library.reset(ids) }
+        MenuEntry.divider
+        MenuEntry.item("Löschen", keys: "⌫", destructive: true, glyph: .delete) { deleting = true }
     }
 
     @ViewBuilder private var inspector: some View {
         if library.selection.count > 1 {
             EmptyState(glyph: .cards, title: "\(library.selection.count) ausgewählt") {
-                Menu("Aktionen") { actions(selected) }.fixedSize()
+                MenuButton(selected: true, radius: 15) { actions(selected) } label: { Text("Aktionen").font(.system(size: 13, weight: .medium)).padding(.horizontal, 14).frame(height: 30) }
             }
         } else if let id = library.selection.first, let card = library.card(id) {
             VStack(spacing: 0) {
@@ -337,5 +341,11 @@ private struct CardInfo: View {
     }
     private func date(_ seconds: Int64) -> String {
         Date(timeIntervalSince1970: Double(seconds)).formatted(date: .abbreviated, time: .omitted)
+    }
+}
+
+extension Library {
+    @MenuBuilder func flagMenu(current: Int?, set: @escaping (Int) -> Void) -> [MenuEntry] {
+        for i in 0..<8 { MenuEntry.item(Theme.flagNames[i], checked: current == i, glyph: i == 0 ? nil : .flag, tint: i == 0 ? nil : Theme.flags[i]) { set(i) } }
     }
 }

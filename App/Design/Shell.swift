@@ -139,6 +139,8 @@ struct PageBar<Leading: View, Actions: View>: View {
         .frame(height: Theme.bar)
         .background { WindowDrag() }
         .overlay(alignment: .bottom) { Hairline() }
+        // Scrollbereiche darunter dehnen sich bis zur Fensterkante aus und würden sonst alle Klicks schlucken.
+        .zIndex(1)
     }
 }
 
@@ -154,28 +156,52 @@ struct ResizeLine: View {
     let range: ClosedRange<Double>
     /// true, wenn die Spalte links von der Linie liegt.
     let leading: Bool
-    @State private var start: Double?
-    @State private var hover = false
+    @State private var active = false
 
     var body: some View {
         Hairline(vertical: true)
+            .overlay { (active ? Color.primary.opacity(0.28) : .clear).frame(width: 2) }
             .overlay {
-                (hover || start != nil ? Color.primary.opacity(0.28) : .clear).frame(width: 2)
-            }
-            .overlay {
-                Color.clear.frame(width: 9).contentShape(.rect)
-                    .onHover { hover = $0 }
-                    .pointerStyle(.columnResize)
-                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                        .onChanged { value in
-                            let base = start ?? width
-                            start = base
-                            width = min(max(range.lowerBound, base + (leading ? 1 : -1) * value.translation.width), range.upperBound)
-                        }
-                        .onEnded { _ in start = nil })
+                ResizeHandle(active: $active, start: { min(max(range.lowerBound, width), range.upperBound) }) { base, distance in
+                    width = min(max(range.lowerBound, base + (leading ? 1 : -1) * distance), range.upperBound)
+                }
+                .frame(width: 9)
             }
             .zIndex(2)
             .accessibilityHidden(true)
+    }
+}
+
+private struct ResizeHandle: NSViewRepresentable {
+    @Binding var active: Bool
+    let start: () -> Double
+    let move: (Double, Double) -> Void
+
+    func makeNSView(context: Context) -> Handle { Handle() }
+    func updateNSView(_ view: Handle, context: Context) { view.start = start; view.move = move; view.activate = { active = $0 } }
+
+    final class Handle: NSView {
+        var start: () -> Double = { 0 }
+        var move: (Double, Double) -> Void = { _, _ in }
+        var activate: (Bool) -> Void = { _ in }
+        private var origin: (x: CGFloat, width: Double)?
+
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func updateTrackingAreas() {
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow], owner: self))
+        }
+        override func cursorUpdate(with event: NSEvent) { NSCursor.resizeLeftRight.set() }
+        override func mouseEntered(with event: NSEvent) { activate(true) }
+        override func mouseExited(with event: NSEvent) { if origin == nil { activate(false) } }
+        override func mouseDown(with event: NSEvent) { origin = (event.locationInWindow.x, start()); activate(true) }
+        override func mouseDragged(with event: NSEvent) {
+            guard let origin else { return }
+            NSCursor.resizeLeftRight.set()
+            move(origin.width, event.locationInWindow.x - origin.x)
+        }
+        override func mouseUp(with event: NSEvent) { origin = nil; activate(false) }
     }
 }
 
@@ -186,9 +212,11 @@ struct DeckMenuButton: View {
     /// Name der Auswahl „alle“. Ohne ihn gibt es nur einzelne Stapel.
     var all: String?
     var body: some View {
-        Menu {
-            if let all { Button(all) { deck = 0 }; Divider() }
-            ForEach(library.flatDecks.filter { !$0.filtered }) { item in Button(item.path.replacingOccurrences(of: "::", with: " / ")) { deck = item.id } }
+        MenuButton {
+            if let all { MenuEntry.item(all, checked: library.deck(deck) == nil) { deck = 0 }; MenuEntry.divider }
+            for item in library.flatDecks where !item.filtered {
+                MenuEntry.item(item.path.replacingOccurrences(of: "::", with: " / "), checked: item.id == deck) { deck = item.id }
+            }
         } label: {
             HStack(spacing: 4) {
                 Text(library.deck(deck)?.name ?? all ?? "Stapel").font(.system(size: 13)).lineLimit(1)
@@ -196,7 +224,6 @@ struct DeckMenuButton: View {
             }
             .padding(.horizontal, 9).frame(height: 30)
         }
-        .menuStyle(.button).buttonStyle(WashButtonStyle()).menuIndicator(.hidden)
     }
 }
 

@@ -17,6 +17,8 @@ enum Theme {
     static let due = Color("Brand", bundle: .karto)
     static let accent = due
     static let warning = learn
+    static let menu = Color("Menu", bundle: .karto)
+    static let danger = Color("Danger", bundle: .karto)
     /// Feste Reihenfolge für Stapel in Diagrammen. Auf Unterscheidbarkeit geprüft, auch bei Farbfehlsichtigkeit.
     static let series = [new, learn, due, Color("Data4", bundle: .karto), Color("Data5", bundle: .karto), Color("Data6", bundle: .karto)]
 
@@ -36,16 +38,16 @@ enum Theme {
 
 /// MingCute-Symbole. Nach Änderungen scripts/import-icons.py ausführen.
 enum Glyph: String {
-    case add, search = "search_2", importFile = "file_import", exportFile = "file_export"
-    case today = "home_4", cards = "layers", stats = "chart_bar", settings = "settings_3"
-    case sidebar = "layout_left", panel = "layout_right"
+    case add, search, importFile = "download_2", exportFile = "upload_2"
+    case today = "home_7", cards = "copy_2", stats = "chart_vertical", settings = "settings_1"
+    case sidebar = "panel_left", panel = "panel_right"
     case right = "right_small", down = "down_small", back = "arrow_left", more = "more_1", close, check
-    case send = "arrow_up", stop, retry = "refresh_1", copy = "copy_2", attach = "attachment_2", file, chat = "chat_1"
+    case send = "arrow_up", stop, retry = "refresh_1", copy, attach = "attachment_2", file, chat = "chat_1"
     case agent = "sparkles", claude, grok, openai, gemini = "google_gemini"
-    case edit = "edit_2", delete = "delete_2", undo = "back_2", move = "transfer", split = "scissors", bulb, broom
+    case edit = "pencil", delete = "delete_3", undo = "back_2", move = "transfer", split = "scissors", bulb = "bulb_2", broom
     case deck = "book_6", newDeck = "new_folder", tag, flag = "flag_3", pause, volume, play
     case filter = "filter_2", sort = "sort_descending", eye = "eye_2", link = "external_link"
-    case noteTypes = "classify_2", picture = "pic", box, history, time, fire, flash, brain, target
+    case noteTypes = "classify", picture = "pic_2", box, history, time, streak = "lightning", flash, brain, target
     case palette, storage, user = "user_3", sun, moon, warning = "alert", done = "check_circle", empty = "round", inbox
     case bold, italic, underline, list = "list_check", formula, cloze = "braces"
 
@@ -164,22 +166,19 @@ struct IconButton: View {
 }
 
 /// Menü mit Symbol statt Text.
-struct IconMenu<Content: View>: View {
+struct IconMenu: View {
     let glyph: Glyph
     let name: String
     var size: CGFloat = 17
-    @ViewBuilder var content: Content
+    @MenuBuilder let entries: () -> [MenuEntry]
 
-    init(_ glyph: Glyph, _ name: String, size: CGFloat = 17, @ViewBuilder content: () -> Content) {
-        self.glyph = glyph; self.name = name; self.size = size; self.content = content()
+    init(_ glyph: Glyph, _ name: String, size: CGFloat = 17, @MenuBuilder entries: @escaping () -> [MenuEntry]) {
+        self.glyph = glyph; self.name = name; self.size = size; self.entries = entries
     }
 
     var body: some View {
-        Menu { content } label: { Icon(glyph, size: size).frame(width: 30, height: 30) }
-            .menuStyle(.button).buttonStyle(WashButtonStyle()).menuIndicator(.hidden).fixedSize()
-            .foregroundStyle(.primary.opacity(0.82))
-            .accessibilityLabel(name)
-            .tip(name)
+        MenuButton(entries: entries) { Icon(glyph, size: size).frame(width: 30, height: 30) }
+            .foregroundStyle(.primary.opacity(0.82)).accessibilityLabel(name).tip(name)
     }
 }
 
@@ -213,7 +212,7 @@ struct Panel<Content: View>: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface, in: .rect(cornerRadius: radius))
+            .background(Theme.surface).clipShape(.rect(cornerRadius: radius))
             .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.line))
     }
 }

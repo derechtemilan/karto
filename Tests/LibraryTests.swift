@@ -110,7 +110,6 @@ final class LibraryTests: XCTestCase {
         library.study(id)
         guard case .card(let note) = library.agentFocus else { return XCTFail() }
         XCTAssertEqual(AgentContext(.card(note), library: library).notes, [note])
-        XCTAssertFalse(library.sidebarOpen)
         library.go(.stats); XCTAssertNil(library.session)
         XCTAssertTrue(AgentContext(.settings, library: library).text.contains("new_per_day"))
     }

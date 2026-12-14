@@ -13,7 +13,9 @@ struct SettingsView: View {
                 Text("/").foregroundStyle(.tertiary).padding(.leading, 4)
             } actions: {
                 if !library.sidebarOpen {
-                    Picker("Bereich", selection: $library.settingsPage) { ForEach(SettingsPage.allCases) { Text($0.rawValue).tag($0) } }.labelsHidden().fixedSize()
+                    MenuButton { for page in SettingsPage.allCases { MenuEntry.item(page.rawValue, checked: page == library.settingsPage, glyph: page.glyph) { library.settingsPage = page } } } label: {
+                        HStack(spacing: 4) { Text("Bereich").font(.system(size: 13)); Icon(.down, size: 15).foregroundStyle(.secondary) }.padding(.horizontal, 9).frame(height: 30)
+                    }
                 }
             }
             ScrollView {
@@ -304,7 +306,9 @@ private struct ProviderDetail: View {
             if provider.supported, status.path != nil {
                 Hairline()
                 Row(title: "Modell") {
-                    Picker("Modell", selection: .init(get: { store.model(for: provider) }, set: { store.set($0, for: provider) })) { ForEach(provider.models) { Text($0.name).tag($0) } }.labelsHidden().fixedSize()
+                    MenuButton { for model in provider.models { MenuEntry.item(model.name, checked: model == store.model(for: provider)) { store.set(model, for: provider) } } } label: {
+                        HStack(spacing: 4) { Text(store.model(for: provider).name).font(.system(size: 13)); Icon(.down, size: 15).foregroundStyle(.secondary) }.padding(.horizontal, 9).frame(height: 30)
+                    }
                 }
                 Hairline()
                 Row(title: "Im Agenten verwenden") {

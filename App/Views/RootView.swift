@@ -32,6 +32,7 @@ struct RootView: View {
             if dropping { RoundedRectangle(cornerRadius: 12).strokeBorder(.primary.opacity(0.5), lineWidth: 2).padding(6).allowsHitTesting(false) }
         }
         .overlay { TipLayer() }
+        .overlay { MenuLayer() }
         .ignoresSafeArea(.container, edges: .top)
         .background { WindowSetup() }
         .dropDestination(for: URL.self) { urls, _ in
