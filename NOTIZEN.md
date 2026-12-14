@@ -86,3 +86,61 @@ Nicht übernehmen: Punkt-Trennungen und Erklärsätze aus der Nutzungskarte.
 
 ## 9. Icon-Geschmack
 - Der Nutzer findet `user_3` und `home_7` deutlich schöner: offene Formen mit wenig Innenleben. Danach wählen.
+
+---
+
+# Runde 3 (gesammelt am 14.12.2026, noch nicht umgesetzt)
+
+Die Screenshots stammen aus einem Zwischenstand von 19:00 Uhr, nicht aus der letzten Version.
+
+## 10. Anbieter in den Einstellungen
+Vorbild: T3 Code.
+- Richtige, farbige Logos statt der grauen MingCute-Zeichen (Claude orange, Gemini bunt, Grok und Codex in Originalform).
+- Direkt Knöpfe zum Installieren und Anmelden, nicht nur ein Befehl zum Kopieren. Bei Angemeldeten: Konto wechseln und abmelden.
+- Gesehen: Bei schmaler Breite wird „Im Agenten verwenden“ und der Pfad abgeschnitten, der Status bricht um.
+- Codex und Gemini brauchen dafür erst eine echte Anbindung.
+
+## 11. Menüs schließen schlecht
+- Sie verschwinden erst nach einem festen Klick an anderer Stelle.
+- Zuerst in der letzten Version nachstellen. Ziel: schließen beim ersten Klick, bei Esc, beim Scrollen und beim Fensterwechsel.
+
+## 12. Kartenverwaltung: Aufteilung und Mauszeiger
+- Standardaufteilung wie im zweiten Screenshot: Bearbeiten-Bereich nimmt etwa die Hälfte ein. Heute sind es feste 400 Punkt.
+- Über der Trennlinie erscheint der normale Zeiger, der richtige erst beim Ziehen. Er muss schon beim Hover stimmen.
+
+## 13. Modellauswahl
+- Screenshot der Auswahl von T3 Code ohne eigenen Text, vermutlich als Vorbild gemeint: Anbieter links als Logos, Suche, Modelle mit voller Version („Claude Sonnet 5.5“) und Kürzel, Denkaufwand rechts daneben.
+
+## 14. Reihenfolge in der Seitenleiste
+- „Neue Karte“ steht ganz oben, der Nutzer klickt darauf, weil er eine Art Startseite erwartet.
+- Idee: „Heute“ nach ganz oben, eventuell als „Start“. Danach Alle Karten und Analyse, dann die Aktionen Neue Karte, Suchen, Importieren. Er ist sich selbst noch nicht sicher.
+
+## 15. Farbige Icons
+- Vielleicht eigene bunte Icons wie in der Plugin-Liste der Vorlage, kleine farbige Kacheln.
+- Widerspricht dem früheren Wunsch „nur Schwarz oder Weiß“. In der Planung klären, wo Farbe hinkommt. Idee: bunt für Stapel und Anbieter, neutral für Navigation und Knöpfe.
+
+## 16. Icons, die nicht gefallen
+- Menü für den Bezug des Agenten: Analyse, Alle Stapel, Stapel, Einstellungen.
+- Unter den Antworten: Kopieren und Wiederholen, dazu die Tokens-Anzeige.
+
+## 17. Dialog „Mehr lernen“
+- Gefällt noch nicht: Apple-Auswahlpunkte, dicker Fokusrahmen, Zahlenfeld mit Pfeilen. Die anderen Dialoge haben dieselben Bausteine.
+
+## 18. Änderungen des Agenten sofort sehen
+- Nach dem Übernehmen soll die offene Karte direkt aktualisiert erscheinen.
+- Ursache: Die Karte lädt zwar neu, springt dabei aber auf die Vorderseite. Geändert war hier die Rückseite, also sieht es aus, als wäre nichts passiert. Die Antwortseite muss offen bleiben oder sich aufdecken.
+- Offen: Sollen Änderungen ganz ohne „Übernehmen“ sofort gelten, mit Widerrufen danach? Vorschlag: bei der offenen Karte ja, bei mehreren Karten und beim Löschen weiter erst fragen.
+
+## 19. Kopfzeile beim Lernen
+- Aufbau und Icons überzeugen noch nicht: drei Zahlen, Karten verwalten, Widerrufen, Mehr.
+- Idee: Zahlen zu einer ruhigen Fortschrittsanzeige zusammenfassen, „Karten verwalten“ ins Menü.
+
+## 20. Komplettes Anki übernehmen
+- Das ganze Anki mit allen Stapeln, Lernstand, Medien und Einstellungen in einem Schritt kopieren.
+- Auf diesem Mac liegt ein Anki-Profil. Idee: Karto findet es selbst, „Anki übernehmen“ auf der Startseite und beim Importieren, vorher Sicherung. Anki muss dabei geschlossen sein, das Original wird nur gelesen.
+- Heute geht es nur über Umwege: in Anki die ganze Sammlung als .colpkg exportieren und in Karto importieren. Das ersetzt die Karto-Sammlung.
+- Offen: ersetzen oder mit vorhandenen Karten zusammenführen.
+
+## Schon in der letzten Version behoben
+- Durchscheinender Inhalt hinter der Kopfzeile bei „Alle Karten“.
+- Anbieter-Symbol am Modell und unter den Antworten.
