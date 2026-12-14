@@ -22,11 +22,11 @@ struct ImportSheet: View {
         SheetFrame(title: result == nil ? "Importieren" : "Import fertig", width: 480) {
             VStack(alignment: .leading, spacing: 16) {
                 if let result { summary(result) }
-                else if let failure { Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.learn) }
+                else if let failure { notice(failure) }
                 else if kind == "apkg" { package }
                 else if kind == "colpkg" {
                     Text(url.lastPathComponent).font(.headline)
-                    Label("Ersetzt deine ganze Sammlung. Vorher wird gesichert.", systemImage: "exclamationmark.triangle").foregroundStyle(Theme.learn)
+                    notice("Ersetzt deine ganze Sammlung. Vorher wird gesichert.")
                 } else { table }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24)
@@ -83,6 +83,9 @@ struct ImportSheet: View {
 
     private func summary(_ r: (new: Int, updated: Int, same: Int)) -> some View {
         HStack(spacing: 28) { figure(r.new, "Neu"); figure(r.updated, "Aktualisiert"); figure(r.same, "Unverändert") }
+    }
+    private func notice(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) { Icon(.warning).foregroundStyle(Theme.warning); Text(text) }
     }
     private func figure(_ n: Int, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {

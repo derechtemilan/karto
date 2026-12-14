@@ -13,7 +13,7 @@ struct TagField: View {
             Icon(.tag, size: 16).foregroundStyle(.secondary)
             ForEach(tags, id: \.self) { tag in
                 Button { tags.removeAll { $0 == tag } } label: {
-                    HStack(spacing: 4) { Text(tag); Image(systemName: "xmark").font(.caption2) }
+                    HStack(spacing: 4) { Text(tag); Icon(.close, size: 11) }
                         .font(.callout).padding(.horizontal, 8).frame(height: 24).background(.primary.opacity(0.07), in: .capsule)
                 }.buttonStyle(.plain).accessibilityLabel("\(tag) entfernen")
             }
@@ -159,7 +159,7 @@ struct NotePreview: View {
             Group {
                 if let type, fields.contains(where: { !$0.isEmpty }), let card = try? CardRenderer.render(note: note, ordinal: current, type: type, library: library) {
                     CardPreview(card: card)
-                } else { Color.clear }
+                } else { Text("Vorschau").font(.system(size: 13)).foregroundStyle(.tertiary).frame(maxWidth: .infinity, maxHeight: .infinity) }
             }
             .background(Theme.surface).clipShape(.rect(cornerRadius: Theme.radius))
             .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.line))

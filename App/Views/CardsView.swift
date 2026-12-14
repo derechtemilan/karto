@@ -21,22 +21,22 @@ struct CardsView: View {
 
     @State private var query = ""
     @State private var rows: [CardRow] = []
+    @State private var loaded = false
     @State private var invalid = false
     @State private var detail: Detail = .preview
     @State private var deleting = false
     @State private var prompt: Prompt?
     @State private var text = ""
+    @State private var fits = true
     @AppStorage("sort") private var sort = "noteCrt"
     @AppStorage("sortReverse") private var reverse = true
     @AppStorage("detailOpen") private var detailOpen = true
-
-    /// Ab dieser Breite passt die Vorschau neben die Tabelle.
-    private static let splitWidth: CGFloat = 610
-    @State private var fits = true
+    @AppStorage("detailWidth") private var detailWidth = 400.0
 
     enum Detail: String, CaseIterable { case preview = "Vorschau", edit = "Bearbeiten", info = "Verlauf" }
     enum Prompt: String { case addTag = "Tag hinzufügen", removeTag = "Tag entfernen", due = "Fällig in Tagen" }
 
+    private static let tableWidth: CGFloat = 300, detailMinimum: CGFloat = 300
     private static let sorts = [("noteCrt", "Erstellt"), ("noteFld", "Vorderseite"), ("cardDue", "Fällig"), ("cardIvl", "Intervall"),
                                 ("cardLapses", "Fehler"), ("difficulty", "Schwierigkeit"), ("cardMod", "Geändert")]
 
@@ -45,55 +45,62 @@ struct CardsView: View {
         return [scope, typed.isEmpty ? "" : "(\(typed))"].filter { !$0.isEmpty }.joined(separator: " ")
     }
     private var selected: [Int64] { Array(library.selection) }
+    private var showsDetail: Bool { detailOpen && fits }
+
+    @ViewBuilder private var sorting: some View {
+        Picker("Sortieren", selection: $sort) { ForEach(Self.sorts, id: \.0) { Text($0.1).tag($0.0) } }.pickerStyle(.inline).labelsHidden()
+        Divider()
+        Toggle("Absteigend", isOn: $reverse)
+    }
+    @ViewBuilder private var filters: some View {
+        Button("Alle") { query = "" }
+        Divider()
+        Button("Neu") { query = "is:new" }; Button("Fällig") { query = "is:due" }
+        Button("Heute gelernt") { query = "rated:1" }; Button("Problemkarten") { query = "tag:leech" }
+        Button("Markiert") { query = "-flag:0" }; Button("Ausgesetzt") { query = "is:suspended" }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
+            PageBar(title: title, detail: rows.isEmpty ? "" : rows.count == 1 ? "1 Karte" : "\(rows.count.formatted()) Karten") {
+                if let deck, deck.level > 1 { Breadcrumb(path: deck.path) }
+            } actions: {
+                if !rows.isEmpty || !query.isEmpty {
+                    SearchField(prompt: "Suchen", text: $query).frame(minWidth: 110, maxWidth: 220).padding(.trailing, 4)
+                    IconMenu(.filter, "Filter") { filters }
+                    IconMenu(.sort, "Sortieren") { sorting }
+                    IconButton(.eye, showsDetail ? "Vorschau ausblenden" : "Vorschau zeigen", selected: showsDetail) { if showsDetail { detailOpen = false } else { openDetail() } }
+                }
+            }
             if let deck { DeckHeader(deck: deck) }
             if rows.isEmpty && query.isEmpty {
-                EmptyState(glyph: .cards, title: "Noch keine Karten") {
-                    Button("Neue Karte") { library.sheet = .addNote(deck: deck?.id) }.buttonStyle(PrimaryButtonStyle())
-                }
+                if loaded {
+                    EmptyState(glyph: .cards, title: "Noch keine Karten") {
+                        Button("Mit Agent erstellen") {
+                            library.agent.draft = "Erstelle 10 Karten zu "; library.showAgent = true; library.composing += 1
+                        }.buttonStyle(QuietButtonStyle())
+                        Button("Neue Karte") { library.sheet = .addNote(deck: deck?.id) }.buttonStyle(PrimaryButtonStyle())
+                    }
+                } else { Color.clear }
             } else {
-                // GeometryReader hält die Mindestbreiten vom Fenster fern. Sonst streiten sie sich mit
-                // Seitenleiste und Agent um den Platz, und AppKit bricht die Layout-Schleife mit einem Absturz ab.
                 GeometryReader { box in
-                    HSplitView {
-                        table.frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
-                        if detailOpen && box.size.width >= Self.splitWidth {
-                            inspector.frame(minWidth: 300, idealWidth: 400, maxWidth: 620, maxHeight: .infinity)
+                    let room = box.size.width - Self.tableWidth, split = detailOpen && room >= Self.detailMinimum
+                    HStack(spacing: 0) {
+                        list(width: box.size.width - (split ? max(Self.detailMinimum, min(detailWidth, room)) : 0)).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if split {
+                            ResizeLine(width: $detailWidth, range: Self.detailMinimum...max(Self.detailMinimum, min(760, room)), leading: false)
+                            inspector.frame(width: max(Self.detailMinimum, min(detailWidth, room)))
                         }
                     }
-                    .frame(width: box.size.width, height: box.size.height)
                 }
-                .onGeometryChange(for: Bool.self) { $0.size.width >= Self.splitWidth } action: { fits = $0 }
+                .onGeometryChange(for: Bool.self) { $0.size.width >= Self.tableWidth + Self.detailMinimum } action: { fits = $0 }
             }
-        }
-        .navigationTitle(title)
-        .navigationSubtitle(rows.count == 1 ? "1 Karte" : "\(rows.count.formatted()) Karten")
-        .searchable(text: $query, placement: .toolbar, prompt: "Suchen")
-        .toolbar {
-            ToolbarItemGroup {
-                Menu {
-                    Picker("Sortieren", selection: $sort) { ForEach(Self.sorts, id: \.0) { Text($0.1).tag($0.0) } }.pickerStyle(.inline)
-                    Toggle("Absteigend", isOn: $reverse)
-                    Divider()
-                    Menu("Filter") {
-                        Button("Neu") { query = "is:new" }; Button("Fällig") { query = "is:due" }
-                        Button("Ausgesetzt") { query = "is:suspended" }; Button("Problemkarten") { query = "tag:leech" }
-                        Button("Heute gelernt") { query = "rated:1" }; Button("Markiert") { query = "-flag:0" }
-                        Button("Alle") { query = "" }
-                    }
-                } label: { Label("Sortieren", systemImage: "line.3.horizontal.decrease") }
-                Button { if detailOpen && fits { detailOpen = false } else { openDetail() } } label: { Label("Details", systemImage: "sidebar.squares.right") }.help("Details")
-            }
-            StandardToolbar()
         }
         .task(id: [fullQuery, sort, "\(reverse)", "\(library.revision)"]) {
             if !query.isEmpty { try? await Task.sleep(for: .milliseconds(160)) }
             guard !Task.isCancelled else { return }
             search()
         }
-        .onDisappear { library.selection = [] }
         .confirmationDialog("\(selected.count == 1 ? "Notiz" : "\(selected.count) Karten") mit zugehörigen Karten löschen?", isPresented: $deleting) {
             Button("Löschen", role: .destructive) { library.delete(cards: selected) }
         }
@@ -120,22 +127,22 @@ struct CardsView: View {
     private func search() {
         do {
             let ids = try library.search(fullQuery, sort: sort, reverse: reverse)
-            rows = ids.map(CardRow.init); invalid = false
+            rows = ids.map(CardRow.init); invalid = false; loaded = true
             library.selection.formIntersection(ids)
-            if library.selection.isEmpty, let first = ids.first { library.selection = [first] }
+            if library.selection.isEmpty, let first = ids.first { library.selection = [first]; library.picked = false }
         } catch { invalid = true; rows = [] }
     }
 
-    private var table: some View {
-        @Bindable var library = library
-        return Table(rows, selection: $library.selection) {
-            TableColumn("Vorderseite") { FrontCell(library: library, id: $0.id) }.width(min: 160, ideal: 300)
-            if deck == nil || deck?.children != nil { TableColumn("Stapel") { BrowserCell(library: library, id: $0.id, kind: .deck) }.width(min: 70, ideal: 110) }
-            TableColumn("Fällig") { BrowserCell(library: library, id: $0.id, kind: .due) }.width(min: 70, ideal: 90)
+    private func list(width: CGFloat) -> some View {
+        let selection = Binding(get: { library.selection }, set: { library.selection = $0; library.picked = !$0.isEmpty })
+        let showsDeck = width > 470 && (deck == nil || deck?.children != nil)
+        return List(rows, selection: selection) { row in
+            CardLine(library: library, id: row.id, showsDeck: showsDeck).listRowSeparatorTint(Theme.line)
         }
-        .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .listStyle(.inset(alternatesRowBackgrounds: false))
+        .environment(\.defaultMinListRowHeight, 36)
         .scrollContentBackground(.hidden)
-        .overlay { if rows.isEmpty { EmptyState(glyph: .inbox, title: invalid ? "Suche nicht lesbar" : "Nichts gefunden") } }
+        .overlay { if rows.isEmpty { EmptyState(glyph: .search, title: invalid ? "Suche nicht lesbar" : "Nichts gefunden") } }
         .contextMenu(forSelectionType: Int64.self) { ids in actions(Array(ids)) } primaryAction: { _ in openDetail(); detail = .edit }
         .onDeleteCommand { if !selected.isEmpty { deleting = true } }
     }
@@ -163,17 +170,12 @@ struct CardsView: View {
                 Menu("Aktionen") { actions(selected) }.fixedSize()
             }
         } else if let id = library.selection.first, let card = library.card(id) {
-            VStack(spacing: 12) {
-                Picker("Ansicht", selection: $detail) { ForEach(Detail.allCases, id: \.self) { Text($0.rawValue) } }
-                    .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 20).padding(.top, 14)
+            VStack(spacing: 0) {
+                HStack { Switcher(options: Detail.allCases.map { ($0, $0.rawValue) }, selection: $detail); Spacer() }
+                    .padding(.horizontal, 14).frame(height: 48)
                 switch detail {
                 case .preview:
-                    if let rendered = try? CardRenderer.render(card: id, library: library) {
-                        CardPreview(card: rendered)
-                            .background(Theme.surface).clipShape(.rect(cornerRadius: Theme.radius))
-                            .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.line))
-                            .padding([.horizontal, .bottom], 20)
-                    } else { Spacer() }
+                    if let rendered = try? CardRenderer.render(card: id, library: library) { CardPreview(card: rendered) } else { Spacer() }
                 case .edit: NoteEditor(noteID: card.noteID)
                 case .info: CardInfo(cardID: id)
                 }
@@ -182,49 +184,84 @@ struct CardsView: View {
     }
 }
 
+/// Oberstapel als anklickbarer Pfad.
+private struct Breadcrumb: View {
+    @Environment(Library.self) private var library
+    let path: String
+    var body: some View {
+        HStack(spacing: 2) {
+            let parts = path.components(separatedBy: "::")
+            ForEach(1..<parts.count, id: \.self) { n in
+                if let deck = library.flatDecks.first(where: { $0.path == parts.prefix(n).joined(separator: "::") }) {
+                    Button { library.go(.deck(deck.id)) } label: { Text(deck.name).font(.system(size: 13.5)).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 8).frame(height: 28) }
+                        .buttonStyle(WashButtonStyle())
+                    Text("/").foregroundStyle(.tertiary)
+                }
+            }
+        }
+        .layoutPriority(-1)
+    }
+}
+
 private struct DeckHeader: View {
     @Environment(Library.self) private var library
     let deck: Deck
     var body: some View {
-        HStack(spacing: 28) {
+        HStack(spacing: 24) {
             figure(deck.new, "Neu", Theme.new); figure(deck.learn, "Lernen", Theme.learn); figure(deck.due, "Fällig", Theme.due)
             Spacer()
-            Button { library.sheet = .deckOptions(deck.id) } label: { Icon(.settings).frame(width: 20, height: 32) }
-                .buttonStyle(QuietButtonStyle()).help("Optionen").accessibilityLabel("Optionen").disabled(deck.filtered)
-            if deck.ready > 0 {
-                Button("Lernen") { library.study(deck.id) }.buttonStyle(PrimaryButtonStyle())
-            } else {
-                Button("Mehr lernen") { library.sheet = .customStudy(deck.id) }.buttonStyle(QuietButtonStyle()).disabled(deck.total == 0)
+            HStack(spacing: 8) {
+                IconButton(.settings, "Stapeloptionen", keys: "⇧⌘O") { library.sheet = .deckOptions(deck.id) }.disabled(deck.filtered)
+                if deck.ready > 0 {
+                    Button("Lernen") { library.study(deck.id) }.buttonStyle(PrimaryButtonStyle()).tip("Lernen", "⌘⏎")
+                } else {
+                    Button("Mehr lernen") { library.sheet = .customStudy(deck.id) }.buttonStyle(QuietButtonStyle()).disabled(deck.total == 0)
+                }
             }
         }
-        .padding(.horizontal, 20).padding(.vertical, 14)
-        .overlay(alignment: .bottom) { Divider() }
+        .padding(.leading, 20).padding(.trailing, 14).frame(height: 60)
+        .overlay(alignment: .bottom) { Hairline() }
     }
     private func figure(_ n: Int, _ label: String, _ color: Color) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(n, format: .number).font(.title.weight(.semibold).monospacedDigit())
-                .foregroundStyle(n == 0 ? AnyShapeStyle(.tertiary) : AnyShapeStyle(color))
-            Text(label).foregroundStyle(.secondary)
+        HStack(spacing: 7) {
+            Circle().fill(n == 0 ? Theme.line : color).frame(width: 7, height: 7)
+            Text(n, format: .number).font(.system(size: 15, weight: .semibold)).foregroundStyle(n == 0 ? .secondary : .primary)
+            Text(label).font(.system(size: 13)).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
     }
 }
 
-/// Zellen bekommen die Sammlung direkt, weil Table sie zeitweise ohne Environment aufbaut.
-private struct FrontCell: View {
+/// Eine Zeile der Liste. Bekommt die Sammlung direkt, weil AppKit Zeilen zeitweise ohne Environment aufbaut.
+private struct CardLine: View {
     let library: Library
     let id: Int64
+    let showsDeck: Bool
     var body: some View {
         let _ = library.revision
         if let card = library.card(id), let note = library.note(card.noteID) {
             HStack(spacing: 8) {
-                if card.flags & 7 > 0 { Image(systemName: "flag.fill").font(.caption).foregroundStyle(Theme.flags[Int(card.flags & 7)]) }
-                Text(CardText.title(note)).lineLimit(1)
-                if card.queue == -1 { Image(systemName: "pause.fill").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Ausgesetzt") }
+                if card.flags & 7 > 0 { Icon(.flag, size: 13, filled: true).foregroundStyle(Theme.flags[Int(card.flags & 7)]) }
+                Text(CardText.title(note)).font(.system(size: 13)).lineLimit(1).opacity(card.queue < 0 ? 0.55 : 1)
+                Spacer(minLength: 8)
+                if showsDeck { Text(library.deck(card.deckID)?.name ?? "").foregroundStyle(.secondary).frame(width: 120, alignment: .leading) }
+                Text(due(card)).foregroundStyle(.secondary).fixedSize().frame(minWidth: showsDeck ? 76 : 0, alignment: .trailing)
             }
-            .foregroundStyle(card.queue < 0 ? .secondary : .primary)
-            .frame(height: 26)
+            .font(.system(size: 12.5)).lineLimit(1)
+            .accessibilityElement(children: .combine)
         }
+    }
+    private func due(_ card: Anki_Cards_Card) -> String {
+        if card.queue == -1 { return "Ausgesetzt" }
+        if card.queue < -1 { return "Morgen" }
+        if card.ctype == 0 { return "Neu" }
+        if card.queue == 1 { return "Heute" }
+        guard let timing = try? library.client.schedTimingToday() else { return "" }
+        let days = Int(card.originalDeckID != 0 ? card.originalDue : card.due) - Int(timing.daysElapsed)
+        if days <= 0 { return "Heute" }
+        if days == 1 { return "Morgen" }
+        let date = Calendar.current.date(byAdding: .day, value: days, to: .now)!
+        return date.formatted(days < 300 ? .dateTime.day().month(.abbreviated) : .dateTime.month(.abbreviated).year())
     }
 }
 
@@ -232,34 +269,23 @@ enum CardText {
     static func title(_ note: Anki_Notes_Note) -> String {
         let text = (note.fields.first { !$0.plain.isEmpty } ?? "").plain
             .replacingOccurrences(of: #"\{\{c\d+::(.*?)(::.*?)?\}\}"#, with: "$1", options: .regularExpression)
-            .replacingOccurrences(of: #"\\(displaystyle|[\(\)\[\],])"#, with: "", options: .regularExpression)
+            .readableMath
         return text.isEmpty ? "Bild" : text
     }
 }
 
-/// Zellen bekommen die Sammlung direkt, weil Table sie zeitweise ohne Environment aufbaut.
-private struct BrowserCell: View {
-    let library: Library
-    enum Kind { case deck, due }
-    let id: Int64, kind: Kind
-    var body: some View {
-        let _ = library.revision
-        Text(value).foregroundStyle(.secondary).lineLimit(1)
-    }
-    private var value: String {
-        guard let card = library.card(id) else { return "" }
-        switch kind {
-        case .deck: return library.deck(card.deckID)?.name ?? ""
-        case .due:
-            if card.queue == -1 { return "Ausgesetzt" }
-            if card.queue < -1 { return "Morgen" }
-            if card.ctype == 0 { return "Neu" }
-            if card.queue == 1 { return "Heute" }
-            guard let timing = try? library.client.schedTimingToday() else { return "" }
-            let days = Int(card.originalDeckID != 0 ? card.originalDue : card.due) - Int(timing.daysElapsed)
-            if days <= 0 { return "Heute" }
-            return Calendar.current.date(byAdding: .day, value: days, to: .now)!.formatted(.dateTime.day().month(.abbreviated).year(.twoDigits))
+extension String {
+    /// Macht einfache Formeln in einer Textzeile lesbar.
+    var readableMath: String {
+        guard contains("\\") else { return self }
+        var text = replacingOccurrences(of: #"\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}"#, with: "$1/$2", options: .regularExpression)
+            .replacingOccurrences(of: #"\\(displaystyle|left|right|[\(\)\[\]!])"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\\[,;: ]"#, with: " ", options: .regularExpression)
+        for (name, sign) in ["int": "∫", "sum": "∑", "infty": "∞", "pi": "π", "alpha": "α", "beta": "β", "sigma": "σ", "mu": "μ", "lambda": "λ", "cdot": "·", "times": "×", "leq": "≤", "geq": "≥", "neq": "≠", "approx": "≈", "to": "→", "sqrt": "√"] {
+            text = text.replacingOccurrences(of: "\\\\\(name)(?![a-zA-Z])", with: sign, options: .regularExpression)
         }
+        return text.replacingOccurrences(of: #"\\([a-zA-Z]+)"#, with: "$1", options: .regularExpression).replacingOccurrences(of: #"[{}]"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #" {2,}"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
     }
 }
 
@@ -289,13 +315,13 @@ private struct CardInfo: View {
                         if stats.hasFsrsRetrievability { line("Abrufbarkeit", Double(stats.fsrsRetrievability).formatted(.percent.precision(.fractionLength(0)))) }
                     }
                     if !stats.revlog.isEmpty {
-                        Divider()
+                        Hairline()
                         Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 9) {
                             ForEach(Array(stats.revlog.enumerated()), id: \.offset) { _, entry in
                                 GridRow {
                                     Text(date(entry.time)).foregroundStyle(.secondary)
                                     Text(["Manuell", "Nochmal", "Schwer", "Gut", "Einfach"][safe: Int(entry.buttonChosen)] ?? "")
-                                        .foregroundStyle(entry.buttonChosen == 1 ? Theme.learn : .primary)
+                                        .foregroundStyle(entry.buttonChosen == 1 ? Theme.warning : .primary)
                                     Text("\(Int(entry.takenSecs.rounded())) s").foregroundStyle(.secondary).monospacedDigit()
                                 }
                             }

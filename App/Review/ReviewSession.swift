@@ -18,6 +18,8 @@ final class ReviewSession {
     private(set) var learn = 0
     private(set) var due = 0
     private(set) var answered = 0
+    /// Eigener Hintergrund der Karte. Füllt die ganze Lernansicht.
+    private(set) var background: NSColor?
     private(set) var congrats: Anki_Scheduler_CongratsInfoResponse?
     /// Letzte Schritte dieser Sitzung, true für beantwortete Karten.
     private var history: [Bool] = []
@@ -39,6 +41,7 @@ final class ReviewSession {
             guard let self, let tag = (question ? rendered.questionAudio : rendered.answerAudio)[safe: index] else { return }
             audio.play([tag], media: library.mediaFolder)
         }
+        controller.onBackground = { [weak self] in self?.background = $0 }
         do {
             var request = Anki_Decks_DeckId(); request.did = deckID
             _ = try library.client.setCurrentDeck(request)

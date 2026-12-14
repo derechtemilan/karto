@@ -1,0 +1,159 @@
+import AnkiCore
+import Foundation
+
+struct Suggestion: Identifiable {
+    let glyph: Glyph, title: String, prompt: String
+    /// false: Der Text landet nur im Eingabefeld, weil noch eine Angabe fehlt.
+    var sends = true
+    var id: String { title }
+}
+
+/// Worauf sich der Agent gerade bezieht. Ergibt sich aus dem, was offen ist.
+enum AgentFocus: Hashable {
+    case card(Int64)
+    case cards(Set<Int64>)
+    case deck(Int64)
+    case tag(String)
+    case all, stats, settings
+
+    var glyph: Glyph {
+        switch self { case .card, .cards, .all: .cards; case .deck: .deck; case .tag: .tag; case .stats: .stats; case .settings: .settings }
+    }
+
+    @MainActor func title(_ library: Library) -> String {
+        switch self {
+        case .card: "Offene Karte"
+        case .cards(let ids): ids.count == 1 ? "1 Karte" : "\(ids.count) Karten"
+        case .deck(let id): library.deck(id)?.name ?? "Stapel"
+        case .tag(let tag): tag
+        case .all: "Alle Stapel"
+        case .stats: "Analyse"
+        case .settings: "Einstellungen"
+        }
+    }
+
+    @MainActor func suggestions(_ library: Library) -> [Suggestion] {
+        switch self {
+        case .card: [
+            .init(glyph: .edit, title: "Überarbeiten", prompt: "Überarbeite diese Karte. Sie soll kürzer, klarer und eindeutiger werden."),
+            .init(glyph: .split, title: "In kleinere Karten aufteilen", prompt: "Teile diese Karte in mehrere kleine Karten auf, jede mit genau einer Frage."),
+            .init(glyph: .bulb, title: "Eselsbrücke ergänzen", prompt: "Ergänze auf der Rückseite dieser Karte eine kurze Eselsbrücke."),
+            .init(glyph: .chat, title: "Erklären", prompt: "Erkläre mir diese Karte einfach und mit einem Beispiel. Ändere nichts."),
+        ]
+        case .cards: [
+            .init(glyph: .edit, title: "Überarbeiten", prompt: "Überarbeite diese Karten. Sie sollen kürzer, klarer und eindeutiger werden."),
+            .init(glyph: .tag, title: "Tags vergeben", prompt: "Vergib passende Tags für diese Karten. Nutze vorhandene Tags, wo es geht."),
+            .init(glyph: .move, title: "In passende Stapel verschieben", prompt: "Verschiebe diese Karten in die Stapel, in die sie inhaltlich gehören."),
+        ]
+        case .deck, .tag: [
+            .init(glyph: .add, title: "Karten erstellen", prompt: "Erstelle 10 Karten zu ", sends: false),
+            .init(glyph: .copy, title: "Doppelte finden", prompt: "Finde Karten, die dasselbe abfragen, und sag mir, welche ich behalten sollte. Lösche noch nichts."),
+            .init(glyph: .move, title: "In Kapitel sortieren", prompt: "Sortiere die Karten in sinnvolle Unterstapel nach Kapiteln."),
+            .init(glyph: .edit, title: "Formulierungen verbessern", prompt: "Verbessere die Karten, die unklar oder zu lang formuliert sind."),
+        ]
+        case .all: [
+            .init(glyph: .add, title: "Karten erstellen", prompt: "Erstelle 10 Karten zu ", sends: false),
+            .init(glyph: .time, title: "Lernplan für diese Woche", prompt: "Mach mir einen kurzen Lernplan für die nächsten sieben Tage. Ändere nichts."),
+            .init(glyph: .move, title: "Stapel ordnen", prompt: "Sieh dir meine Stapel an und schlag eine bessere Ordnung vor. Verschiebe Karten nur, wo es sich lohnt."),
+        ]
+        case .stats: [
+            .init(glyph: .target, title: "Wo bin ich schwach?", prompt: "Wo bin ich gerade schwach und was sollte ich zuerst wiederholen? Ändere nichts."),
+            .init(glyph: .edit, title: "Schwere Karten überarbeiten", prompt: "Überarbeite die Karten, die mir am schwersten fallen, damit ich sie mir besser merken kann."),
+        ]
+        case .settings: [
+            .init(glyph: .time, title: "Lernpensum anpassen", prompt: "Ich habe am Tag etwa 20 Minuten. Passe mein Lernpensum an."),
+            library.value(of: .appearance) == "dark"
+                ? .init(glyph: .sun, title: "Auf hell stellen", prompt: "Stell die App auf hell.")
+                : .init(glyph: .moon, title: "Auf dunkel stellen", prompt: "Stell die App auf dunkel."),
+            library.value(of: .fsrs) == "true"
+                ? .init(glyph: .brain, title: "Zielquote erklären", prompt: "Was bewirkt die Zielquote und passt sie zu mir? Ändere nichts.")
+                : .init(glyph: .brain, title: "FSRS einschalten", prompt: "Schalte FSRS ein und erkläre kurz, was sich dadurch ändert."),
+        ]
+        }
+    }
+}
+
+/// Der Text, den der Agent zu sehen bekommt, und die Notizen, die er ändern darf.
+@MainActor
+struct AgentContext {
+    let text: String
+    let notes: Set<Int64>
+
+    private static let noteLimit = 250, textLimit = 120_000
+
+    init(_ focus: AgentFocus, library: Library) {
+        func tagged(_ name: String, _ body: String) -> String { body.isEmpty ? "" : "<\(name)>\n\(body)\n</\(name)>" }
+        var parts = [tagged("stapel", library.flatDecks.filter { !$0.filtered }.map { "\($0.path) | \($0.total) Karten | \($0.new) neu, \($0.learn) lernen, \($0.due) fällig" }.joined(separator: "\n"))]
+        if focus != .settings {
+            parts.append(tagged("notiztypen", library.noteTypes.compactMap { library.noteType($0.id) }.map { "\($0.name): \($0.fields.map(\.name).joined(separator: " | "))" }.joined(separator: "\n")))
+            parts.append(tagged("tags", library.tags.prefix(200).joined(separator: " ")))
+        }
+        parts.append("<offen>\(focus.title(library))</offen>")
+
+        // Karten
+        var cards: [Int64] = []
+        func search(_ query: String, sort: String = "noteCrt") -> [Int64] { (try? library.search(query, sort: sort, reverse: true)) ?? [] }
+        switch focus {
+        case .card(let note): cards = search("nid:\(note)")
+        case .cards(let ids): cards = Array(ids)
+        case .deck(let id): cards = library.deck(id).map { search("deck:" + quoted($0.path)) } ?? []
+        case .tag(let tag): cards = search("tag:" + quoted(tag))
+        case .all: cards = search("")
+        case .stats:
+            cards = search("prop:lapses>0", sort: "cardLapses")
+            if cards.count < 30 { cards += search("rated:30:1 or is:learn") }
+            cards = Array(cards.prefix(40))
+        case .settings: break
+        }
+        var ids: [Int64] = [], lines: [String] = [], size = 0, seen = Set<Int64>()
+        let total = cards.count
+        for id in cards {
+            guard let card = library.card(id), seen.insert(card.noteID).inserted, let note = library.note(card.noteID) else { continue }
+            var entry: [String: Any] = ["note_id": String(note.id), "type": library.noteTypes.first { $0.id == note.notetypeID }?.name ?? "",
+                                        "deck": library.deck(card.originalDeckID == 0 ? card.deckID : card.originalDeckID)?.path ?? "", "fields": note.fields, "tags": note.tags]
+            if case .stats = focus { entry["fehler"] = card.lapses; entry["wiederholungen"] = card.reps }
+            guard let data = try? JSONSerialization.data(withJSONObject: entry) else { continue }
+            size += data.count
+            if ids.count == Self.noteLimit || size > Self.textLimit { break }
+            ids.append(note.id); lines.append(String(decoding: data, as: UTF8.self))
+        }
+        notes = Set(ids)
+        if !lines.isEmpty { parts.append(tagged("notizen", lines.joined(separator: "\n"))) }
+        if total > cards.prefix(lines.count).count, lines.count < seen.count { parts.append("<hinweis>Es gibt mehr Karten, als hier stehen: \(lines.count) Notizen gezeigt, \(total) Karten insgesamt.</hinweis>") }
+
+        // Zahlen und Einstellungen
+        switch focus {
+        case .stats, .all:
+            var request = Anki_Stats_GraphsRequest(); request.days = 365
+            if let g = try? library.client.graphs(request) {
+                let month = StudyStats(g, days: 30)
+                parts.append(tagged("lernverhalten", "Letzte 30 Tage: \(month.answers) Antworten, \(month.minutes) Minuten, behalten \(month.retention.map { "\(Int(($0 * 100).rounded())) %" } ?? "unbekannt"). Im Schnitt \(Int(month.secondsPerAnswer.rounded())) Sekunden je Antwort. Heute \(g.today.answerCount) Antworten."))
+            }
+        case .settings:
+            let decks = library.decks.filter { !$0.filtered }
+            let general = Setting.allCases.filter { !$0.perDeck }.map { "\($0.rawValue) = \(library.value(of: $0)) (\($0.name), erlaubt: \($0.format))" }
+            let perDeck = decks.map { deck in
+                "\(deck.path), Profil „\(library.preset(for: deck.id)?.config.name ?? "")“: " + Setting.allCases.filter(\.perDeck).map { "\($0.rawValue) = \(library.value(of: $0, deck: deck.id))" }.joined(separator: ", ")
+            }
+            let formats = Setting.allCases.filter(\.perDeck).map { "\($0.rawValue): \($0.name), \($0.format)" }
+            parts.append(tagged("einstellungen", (general + ["", "Je Stapel:"] + perDeck + ["", "Erlaubte Werte je Stapel:"] + formats).joined(separator: "\n")))
+        default: break
+        }
+        text = parts.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+}
+
+extension Library {
+    /// Bezug des Agenten passend zur offenen Ansicht.
+    var agentFocus: AgentFocus {
+        if let session { return session.queued.map { .card($0.card.noteID) } ?? .deck(session.deckID) }
+        if picked, !selection.isEmpty { return .cards(selection) }
+        return switch route {
+        case .deck(let id): .deck(id)
+        case .tag(let tag): .tag(tag)
+        case .stats: .stats
+        case .settings: .settings
+        case .today, .cards: .all
+        }
+    }
+}

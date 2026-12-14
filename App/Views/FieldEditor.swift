@@ -76,13 +76,13 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
     }
 
     private static let css = """
-    :root{color-scheme:light dark;--line:#e3e6e6;--face:#fff;--accent:#1f7a5c}
-    @media (prefers-color-scheme:dark){:root{--line:#303536;--face:#202324;--accent:#4db58f}}
+    :root{color-scheme:light dark;--line:#e6e6e6;--face:#fff}
+    @media (prefers-color-scheme:dark){:root{--line:#2f2f2f;--face:#252525}}
     body{margin:0;padding:2px 24px 8px;font:15px/1.5 -apple-system;background:transparent;color:CanvasText;cursor:default}
     label{display:block;font-size:12px;font-weight:600;margin:14px 0 6px;opacity:.62}
     label:first-of-type{margin-top:0}
     .f{min-height:24px;max-height:280px;overflow:auto;padding:9px 12px;border-radius:9px;border:1px solid var(--line);background:var(--face);outline:none;cursor:text}
-    .f:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+    .f:focus{border-color:color-mix(in srgb,CanvasText 32%,transparent)}
     img{max-width:100%;max-height:200px;border-radius:4px}
     """
     private static let js = """
@@ -118,23 +118,17 @@ struct FormatBar: View {
     let controller: FieldEditorController
     var cloze = false
     var body: some View {
-        HStack(spacing: 2) {
-            tool("bold", "Fett", "b") { controller.command("bold") }
-            tool("italic", "Kursiv", "i") { controller.command("italic") }
-            tool("underline", "Unterstrichen", "u") { controller.command("underline") }
-            tool("list.bullet", "Liste") { controller.command("insertUnorderedList") }
-            tool("function", "Formel", "m") { controller.command("math") }
-            tool("paperclip", "Bild oder Ton") { controller.insertMedia() }
-            if cloze {
-                Button { controller.command("cloze") } label: { Icon(.cloze, size: 16).frame(width: 30, height: 28).contentShape(.rect) }
-                    .keyboardShortcut("c", modifiers: [.command, .shift]).help("Lücke").accessibilityLabel("Lücke")
-            }
+        HStack(spacing: 0) {
+            tool(.bold, "Fett", "⌘B", "b") { controller.command("bold") }
+            tool(.italic, "Kursiv", "⌘I", "i") { controller.command("italic") }
+            tool(.underline, "Unterstrichen", "⌘U", "u") { controller.command("underline") }
+            tool(.list, "Liste") { controller.command("insertUnorderedList") }
+            tool(.formula, "Formel", "⌘M", "m") { controller.command("math") }
+            tool(.picture, "Bild oder Ton") { controller.insertMedia() }
+            if cloze { tool(.cloze, "Lücke", "⇧⌘C", "c", [.command, .shift]) { controller.command("cloze") } }
         }
-        .buttonStyle(.plain)
     }
-    private func tool(_ symbol: String, _ name: String, _ key: KeyEquivalent? = nil, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol).frame(width: 30, height: 28).contentShape(.rect) }
-            .keyboardShortcut(key.map { KeyboardShortcut($0) })
-            .help(name).accessibilityLabel(name)
+    private func tool(_ glyph: Glyph, _ name: String, _ keys: String = "", _ key: KeyEquivalent? = nil, _ modifiers: EventModifiers = .command, action: @escaping () -> Void) -> some View {
+        IconButton(glyph, name, keys: keys, size: 16, action: action).keyboardShortcut(key.map { KeyboardShortcut($0, modifiers: modifiers) })
     }
 }

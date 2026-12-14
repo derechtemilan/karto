@@ -11,7 +11,6 @@ final class LayoutTests: XCTestCase {
         Samples.install(in: library)
         NSApplication.shared.setActivationPolicy(.accessory)
         let host = NSHostingView(rootView: RootView().environment(library).frame(minWidth: 980, minHeight: 640))
-        host.sceneBridgingOptions = .all
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 1240, height: 800),
                               styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -23,12 +22,12 @@ final class LayoutTests: XCTestCase {
         for width in [1240.0, 980, 1100, 1500] {
             window.setContentSize(.init(width: width, height: 800)); settle()
             for route in [Route.today, .deck(deck), .cards, .stats, .deck(deck), .today] {
-                library.route = route; step("\(width) \(route)")
+                library.go(route); step("\(width) \(route)")
                 library.showAgent = true; step("\(width) \(route) + Agent")
                 library.showAgent = false; settle()
             }
             library.showAgent = true; settle()
-            for route in [Route.deck(deck), .today, .cards, .stats] { library.route = route; step("\(width) \(route), Agent offen") }
+            for route in [Route.deck(deck), .today, .cards, .stats] { library.go(route); step("\(width) \(route), Agent offen") }
             library.study(deck); settle()
             library.session = nil; settle()
             library.showAgent = false; settle()

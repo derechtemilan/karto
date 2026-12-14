@@ -12,7 +12,9 @@ struct KartoApp: App {
         catch { _failure = State(initialValue: error.localizedDescription) }
     }
 
-    private var scheme: ColorScheme? { ["light": .light, "dark": .dark][appearance] ?? nil }
+    private func applyAppearance() {
+        NSApp.appearance = ["light": NSAppearance.Name.aqua, "dark": .darkAqua][appearance].flatMap(NSAppearance.init(named:))
+    }
 
     var body: some Scene {
         Window("Karto", id: "main") {
@@ -24,18 +26,11 @@ struct KartoApp: App {
                 }
             }
             .frame(minWidth: 980, minHeight: 640)
-            .tint(Theme.accent)
-            .preferredColorScheme(scheme)
+            .onChange(of: appearance, initial: true) { applyAppearance() }
         }
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1240, height: 800)
-        .windowToolbarStyle(.unified(showsTitle: true))
         .commands { if let library { KartoCommands(library: library) } }
-
-        Settings {
-            if let library {
-                SettingsView().environment(library).tint(Theme.accent).preferredColorScheme(scheme)
-            }
-        }
     }
 }
 
@@ -57,6 +52,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct KartoCommands: Commands {
     @Bindable var library: Library
     var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button("Einstellungen") { library.go(.settings) }.keyboardShortcut(",")
+        }
+        CommandGroup(replacing: .sidebar) {
+            Button(library.sidebarOpen ? "Seitenleiste ausblenden" : "Seitenleiste zeigen") { library.sidebarOpen.toggle() }.keyboardShortcut("s", modifiers: [.command, .control])
+            Button(library.showAgent ? "Agent ausblenden" : "Agent zeigen") { library.showAgent.toggle() }.keyboardShortcut("j")
+            Button("Neuer Chat") { library.agent.newChat(); library.showAgent = true; library.composing += 1 }.keyboardShortcut("j", modifiers: [.command, .shift])
+            Divider()
+        }
         CommandGroup(replacing: .newItem) {
             Button("Neue Karte") { library.sheet = .addNote(deck: library.currentDeckID) }.keyboardShortcut("n")
             Button("Neuer Stapel") { library.sheet = .newDeck(parent: nil) }.keyboardShortcut("n", modifiers: [.command, .shift])
@@ -73,9 +77,9 @@ struct KartoCommands: Commands {
         CommandMenu("Gehe zu") {
             Button("Befehle") { library.showPalette.toggle() }.keyboardShortcut("k")
             Divider()
-            Button("Heute") { library.session = nil; library.route = .today }.keyboardShortcut("1")
-            Button("Karten") { library.session = nil; library.route = .cards }.keyboardShortcut("2")
-            Button("Statistik") { library.session = nil; library.route = .stats }.keyboardShortcut("3")
+            Button("Heute") { library.go(.today) }.keyboardShortcut("1")
+            Button("Alle Karten") { library.go(.cards) }.keyboardShortcut("2")
+            Button("Analyse") { library.go(.stats) }.keyboardShortcut("3")
         }
         CommandMenu("Stapel") {
             Button("Lernen") { if let id = library.currentDeckID { library.study(id) } }
@@ -83,8 +87,6 @@ struct KartoCommands: Commands {
             Button("Optionen") { if let id = library.currentDeckID { library.sheet = .deckOptions(id) } }
                 .keyboardShortcut("o", modifiers: [.command, .shift]).disabled(library.currentDeckID == nil)
             Button("Notiztypen") { library.sheet = .noteTypes }
-            Divider()
-            Button("Agent") { library.showAgent.toggle() }.keyboardShortcut("j")
         }
     }
 

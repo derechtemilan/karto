@@ -18,10 +18,10 @@ struct NoteTypesSheet: View {
                     HStack { Text(item.name).lineLimit(1); Spacer(); Text(item.count, format: .number).foregroundStyle(.secondary).monospacedDigit() }.tag(item.id)
                 }
                 .scrollContentBackground(.hidden).frame(width: 230)
-                Divider()
+                Hairline(vertical: true)
                 if type != nil { editor } else { Color.clear }
             }
-            .frame(height: 500).overlay(alignment: .top) { Divider() }.overlay(alignment: .bottom) { Divider() }
+            .frame(height: 500).overlay(alignment: .top) { Hairline() }.overlay(alignment: .bottom) { Hairline() }
         } footer: {
             Button("Kopieren") { duplicate() }.buttonStyle(QuietButtonStyle()).disabled(type == nil)
             Button("Löschen") { deleting = true }.buttonStyle(QuietButtonStyle()).disabled(type == nil || library.noteTypes.count < 2)
@@ -70,17 +70,17 @@ struct NoteTypesSheet: View {
                 HStack {
                     TextField("Feld", text: bound.fields[i].name).textFieldStyle(.plain)
                     Toggle("Behalten", isOn: bound.fields[i].config.sticky).toggleStyle(.checkbox)
-                    Button { type?.fields.remove(at: i) } label: { Image(systemName: "minus.circle") }.buttonStyle(.plain).foregroundStyle(.secondary)
+                    IconButton(.close, "Feld entfernen", size: 14) { type?.fields.remove(at: i) }
                         .disabled(bound.wrappedValue.fields.count < 2 || bound.wrappedValue.fields[i].config.preventDeletion).accessibilityLabel("Entfernen")
                 }.frame(height: 28)
             }
             .onMove { type?.fields.move(fromOffsets: $0, toOffset: $1) }
-            Button("Feld hinzufügen", systemImage: "plus") {
+            Button("Feld hinzufügen") {
                 var field = Anki_Notetypes_Notetype.Field()
                 field.name = "Feld \(bound.wrappedValue.fields.count + 1)"
                 field.config.fontName = "Arial"; field.config.fontSize = 20
                 type?.fields.append(field)
-            }.buttonStyle(.plain).foregroundStyle(Theme.accent).frame(height: 28)
+            }.buttonStyle(QuietButtonStyle())
         }
         .scrollContentBackground(.hidden)
     }

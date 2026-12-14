@@ -4,7 +4,7 @@ import Observation
 import SwiftUI
 
 enum Route: Hashable {
-    case today, cards, stats
+    case today, cards, stats, settings
     case deck(Int64)
     case tag(String)
 }
@@ -52,12 +52,23 @@ final class Library {
     /// Steigt nach jeder Änderung, damit Listen neu suchen.
     private(set) var revision = 0
 
-    var route: Route? = .today
+    private(set) var route = Route.today
+    var settingsPage = SettingsPage.appearance
     var sheet: Sheet?
-    var session: ReviewSession?
+    var session: ReviewSession? { didSet { if (session == nil) != (oldValue == nil) { sidebarWhileStudying = false } } }
     var showAgent = false
     var showPalette = false
     var selection = Set<Int64>()
+    /// true, wenn der Nutzer die Auswahl selbst getroffen hat.
+    var picked = false
+    /// true, solange im Eingabefeld des Agenten getippt wird. Dann ruhen die Tasten der Lernansicht.
+    var typing = false
+    /// Steigt, wenn das Eingabefeld des Agenten den Fokus bekommen soll.
+    var composing = 0
+    @ObservationIgnored private var beforeSettings = Route.today
+    private var sidebarPreference = UserDefaults.standard.object(forKey: "sidebarOpen") as? Bool ?? true
+    private var sidebarWhileStudying = false
+    let agent: AgentStore
     var errorMessage: String?
     var toast: String?
     var busy: String?
@@ -66,6 +77,7 @@ final class Library {
         let env = ProcessInfo.processInfo.environment["KARTO_HOME"]
         root = custom ?? env.map { URL(filePath: $0) } ?? URL.applicationSupportDirectory.appending(path: "Karto")
         client = try AnkiCoreBackendClient(preferredLangs: ["de", "en"])
+        agent = AgentStore(folder: root)
         try open()
         reload()
     }
@@ -91,6 +103,25 @@ final class Library {
         do { try? client.closeCollection(.init()); try open(); reload() } catch { errorMessage = error.localizedDescription }
     }
 
+    // MARK: Ansicht
+
+    /// Beim Lernen ist die Seitenleiste erst einmal weg, sonst gilt die letzte Wahl.
+    var sidebarOpen: Bool {
+        get { session == nil ? sidebarPreference : sidebarWhileStudying }
+        set {
+            if session != nil { sidebarWhileStudying = newValue; return }
+            sidebarPreference = newValue
+            UserDefaults.standard.set(newValue, forKey: "sidebarOpen")
+        }
+    }
+    func go(_ target: Route) {
+        if target == .settings, route != .settings { beforeSettings = route }
+        session?.end()
+        if target != route { selection = []; picked = false }
+        route = target
+    }
+    func leaveSettings() { go(beforeSettings) }
+
     // MARK: Zustand
 
     func reload() {
@@ -105,7 +136,7 @@ final class Library {
             let undo = try client.getUndoStatus()
             undoLabel = undo.undo; redoLabel = undo.redo
             revision += 1
-            if case .deck(let id) = route, deck(id) == nil { route = .today }
+            if case .deck(let id) = route, deck(id) == nil { go(.today) }
         } catch { errorMessage = error.localizedDescription }
     }
 
@@ -120,7 +151,7 @@ final class Library {
     private static func flatten(_ deck: Deck) -> [Deck] { [deck] + (deck.children ?? []).flatMap(flatten) }
 
     func deck(_ id: Int64) -> Deck? { flatDecks.first { $0.id == id } }
-    var currentDeckID: Int64? { if case .deck(let id) = route { id } else { nil } }
+    var currentDeckID: Int64? { if let session { session.deckID } else if case .deck(let id) = route { id } else { nil } }
     var totalReady: Int { decks.reduce(0) { $0 + $1.ready } }
 
     /// Führt eine Änderung aus, meldet Fehler und lädt danach neu.
@@ -166,7 +197,7 @@ final class Library {
             deck.name = name
             return try client.addDeck(deck).id
         }
-        if let id { route = .deck(id) }
+        if let id { go(.deck(id)) }
     }
     func renameDeck(_ id: Int64, to name: String) {
         perform { var r = Anki_Decks_RenameDeckRequest(); r.deckID = id; r.newName = name; _ = try $0.renameDeck(r) }

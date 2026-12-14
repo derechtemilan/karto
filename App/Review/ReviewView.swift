@@ -6,25 +6,47 @@ struct ReviewView: View {
     let session: ReviewSession
     @State private var editing: Int64?
     @State private var confirmDelete = false
+    @Environment(\.colorScheme) private var scheme
+
+    private var flag: Int { Int((session.queued?.card.flags ?? 0) & 7) }
+    /// Helle Karten brauchen dunkle Bedienelemente und umgekehrt, egal welches Aussehen die App hat.
+    private var cardScheme: ColorScheme {
+        guard let color = session.background else { return scheme }
+        return 0.299 * color.redComponent + 0.587 * color.greenComponent + 0.114 * color.blueComponent > 0.55 ? .light : .dark
+    }
 
     var body: some View {
         VStack(spacing: 0) {
+            bar
             if session.queued != nil { card } else { finished }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .top) { progress }
-        .background(Theme.canvas)
-        .navigationTitle(library.deck(session.deckID)?.name ?? "")
-        .toolbar { bar }
         .sheet(item: $editing) { id in
-            EditNoteSheet(noteID: id) { session.load() }
+            EditNoteSheet(noteID: id) { session.load() }.environment(\.inSheet, true)
         }
         .confirmationDialog("Notiz mit allen Karten löschen?", isPresented: $confirmDelete) {
             Button("Löschen", role: .destructive) { session.delete() }
         }
+        .background { shortcuts }
+        // Auch die Kopfzeile nimmt die Farbe der Karte an, so wirkt nichts abgeschnitten.
+        .background(session.background.map { Color(nsColor: $0) } ?? Theme.canvas)
+        .environment(\.colorScheme, cardScheme)
     }
 
-    /// Feine Linie am oberen Rand.
+    private var bar: some View {
+        PageBar(title: library.deck(session.deckID)?.name ?? "") {
+            IconButton(.back, "Lernen beenden", keys: "Esc") { session.end() }
+        } actions: {
+            if session.queued != nil {
+                if flag > 0 { Icon(.flag, size: 16, filled: true).foregroundStyle(Theme.flags[flag]).padding(.trailing, 4).tip("Markierung \(Theme.flagNames[flag])") }
+                Counts(new: session.new, learn: session.learn, due: session.due, width: 34).padding(.trailing, 10)
+            }
+            IconButton(.undo, "Letzte Antwort widerrufen", keys: "⌘Z") { session.undo() }.disabled(library.undoLabel.isEmpty)
+            IconMenu(.more, "Mehr") { menu }.disabled(session.queued == nil)
+        }
+        .overlay(alignment: .bottom) { progress }
+    }
+
+    /// Feine Linie unter der Kopfzeile.
     private var progress: some View {
         GeometryReader { box in
             Rectangle().fill(Theme.accent).frame(width: box.size.width * session.progress)
@@ -35,57 +57,23 @@ struct ReviewView: View {
         .accessibilityValue(Text(session.progress, format: .percent.precision(.fractionLength(0))))
     }
 
-    private var counts: some View {
-        Counts(new: session.new, learn: session.learn, due: session.due, width: 30).padding(.trailing, 8)
+    @ViewBuilder private var menu: some View {
+        Button("Bearbeiten") { editing = session.queued?.card.noteID }.keyboardShortcut("e")
+        Button("Mit Agent überarbeiten") { library.showAgent = true; library.composing += 1 }
+        Button("Ton erneut abspielen") { session.replay() }.keyboardShortcut("r")
+        Menu("Markierung") { ForEach(0..<8) { i in Button(Theme.flagNames[i]) { session.flag(i) } } }
+        Divider()
+        Button("Bis morgen zurückstellen") { session.bury() }
+        Button("Aussetzen") { session.suspend() }
+        Button("Löschen", role: .destructive) { confirmDelete = true }
     }
 
-    @ToolbarContentBuilder private var bar: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
-            Button { session.end() } label: { Label("Beenden", systemImage: "chevron.left") }.keyboardShortcut(.cancelAction).help("Beenden")
-        }
-        if #available(macOS 26, *) {
-            ToolbarItem(placement: .primaryAction) { counts }.sharedBackgroundVisibility(.hidden)
-        } else {
-            ToolbarItem(placement: .primaryAction) { counts }
-        }
-        ToolbarItemGroup(placement: .primaryAction) {
-            Button { session.undo() } label: { Label("Widerrufen", systemImage: "arrow.uturn.backward") }.disabled(library.undoLabel.isEmpty).help("Widerrufen")
-            menu
-        }
-    }
-
-    private var menu: some View {
-        Menu {
-            Button("Bearbeiten", systemImage: "pencil") { editing = session.queued?.card.noteID }.keyboardShortcut("e")
-            Button("Erneut abspielen", systemImage: "speaker.wave.2") { session.replay() }.keyboardShortcut("r")
-            Menu("Markierung") {
-                ForEach(0..<8) { i in Button(Theme.flagNames[i]) { session.flag(i) } }
-            }
-            Divider()
-            Button("Bis morgen zurückstellen", systemImage: "moon") { session.bury() }
-            Button("Aussetzen", systemImage: "pause") { session.suspend() }
-            Button("Löschen", systemImage: "trash", role: .destructive) { confirmDelete = true }
-        } label: { Label("Mehr", systemImage: "ellipsis") }
-            .menuIndicator(.hidden).disabled(session.queued == nil)
-    }
-
+    /// Die Karte füllt die ganze Fläche. Ihr eigener Hintergrund läuft unter der Bewertung weiter.
     private var card: some View {
-        VStack(spacing: 20) {
-            CardWebView(controller: session.controller, html: session.html)
-                .frame(maxWidth: 820, maxHeight: .infinity)
-                .background(Theme.surface)
-                .clipShape(.rect(cornerRadius: 18))
-                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.line))
-                .overlay(alignment: .topTrailing) {
-                    if let flag = session.queued?.card.flags, flag > 0 {
-                        Image(systemName: "flag.fill").foregroundStyle(Theme.flags[Int(flag & 7)]).padding(16)
-                    }
-                }
-                .shadow(color: .black.opacity(0.05), radius: 16, y: 6)
-            controls.frame(height: 56)
+        VStack(spacing: 0) {
+            CardWebView(controller: session.controller, html: session.html).frame(maxWidth: .infinity, maxHeight: .infinity)
+            controls.frame(height: 56).padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 22)
         }
-        .padding(.horizontal, 32).padding(.top, 20).padding(.bottom, 24)
-        .background { shortcuts }
     }
 
     @ViewBuilder private var controls: some View {
@@ -94,33 +82,35 @@ struct ReviewView: View {
                 rating(.again, "Nochmal", 0); rating(.hard, "Schwer", 1); rating(.good, "Gut", 2); rating(.easy, "Einfach", 3)
             }
             .padding(4)
-            .frame(width: 520, height: 56)
+            .frame(maxWidth: 520).frame(height: 56)
             .background(Theme.surface, in: .capsule)
             .overlay(Capsule().strokeBorder(Theme.line))
         } else {
-            Button("Antwort zeigen") { session.reveal() }.buttonStyle(PrimaryButtonStyle(large: true))
+            Button("Antwort zeigen") { session.reveal() }.buttonStyle(PrimaryButtonStyle(large: true)).tip("Antwort zeigen", "Leertaste")
         }
     }
 
     private func rating(_ value: Anki_Scheduler_CardAnswer.Rating, _ title: String, _ index: Int) -> some View {
-        Button { session.answer(value) } label: {
-            VStack(spacing: 1) {
-                Text(title).font(.system(size: 14, weight: .medium))
-                Text(session.intervals[safe: index] ?? "").font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
-            }
-        }
-        .buttonStyle(RatingButtonStyle())
-        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [])
-        .help("Taste \(index + 1)")
+        RatingButton(title: title, interval: session.intervals[safe: index] ?? "", key: "\(index + 1)") { session.answer(value) }
     }
 
-    /// Leertaste und Return funktionieren unabhängig davon, welche Schaltfläche sichtbar ist.
-    private var shortcuts: some View {
+    /// Alle Tasten der Lernansicht. Sie ruhen, solange im Agenten getippt wird.
+    @ViewBuilder private var shortcuts: some View {
         ZStack {
-            if session.rendered.expected == nil || session.showsAnswer {
-                Button("") { advance() }.keyboardShortcut(.space, modifiers: [])
+            if !library.typing, !library.showPalette {
+                Button("") { session.end() }.keyboardShortcut(.cancelAction)
+                if session.queued != nil {
+                    if session.rendered.expected == nil || session.showsAnswer { Button("") { advance() }.keyboardShortcut(.space, modifiers: []) }
+                    Button("") { advance() }.keyboardShortcut(.return, modifiers: [])
+                }
+                if session.showsAnswer {
+                    ForEach(Array([Anki_Scheduler_CardAnswer.Rating.again, .hard, .good, .easy].enumerated()), id: \.offset) { i, rating in
+                        Button("") { session.answer(rating) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: [])
+                    }
+                }
             }
-            Button("") { advance() }.keyboardShortcut(.return, modifiers: [])
+            Button("") { editing = session.queued?.card.noteID }.keyboardShortcut("e")
+            Button("") { session.replay() }.keyboardShortcut("r")
         }
         .opacity(0).accessibilityHidden(true)
     }
@@ -128,12 +118,14 @@ struct ReviewView: View {
 
     private var finished: some View {
         VStack(spacing: 22) {
-            Icon(.done, size: 52).foregroundStyle(Theme.accent)
-            Text("Fertig für heute").font(.largeTitle.weight(.semibold))
-            if session.answered > 0 {
-                Text("\(session.answered) Karten in \(session.minutes) Min.").font(.title3).foregroundStyle(.secondary)
+            Icon(.done, size: 34).foregroundStyle(Theme.accent)
+            VStack(spacing: 6) {
+                Text("Fertig für heute").font(.system(size: 22, weight: .semibold))
+                if session.answered > 0 {
+                    Text("\(session.answered) \(session.answered == 1 ? "Antwort" : "Antworten") in \(session.minutes) \(session.minutes == 1 ? "Minute" : "Minuten")").font(.system(size: 14)).foregroundStyle(.secondary)
+                }
             }
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 if session.congrats?.haveUserBuried == true || session.congrats?.haveSchedBuried == true {
                     Button("Zurückgestellte zeigen") {
                         library.perform { var r = Anki_Scheduler_UnburyDeckRequest(); r.deckID = session.deckID; _ = try $0.unburyDeck(r) }
@@ -145,6 +137,28 @@ struct ReviewView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Eine Bewertung. Beim Hover steht die Taste an der Stelle des Intervalls, damit nichts verrutscht.
+private struct RatingButton: View {
+    let title: String, interval: String, key: String
+    let action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 1) {
+                Text(title).font(.system(size: 14, weight: .medium))
+                ZStack {
+                    Text(interval).font(.system(size: 11)).foregroundStyle(.secondary).opacity(hover ? 0 : 1)
+                    Text("Taste \(key)").font(.system(size: 11)).foregroundStyle(.secondary).opacity(hover ? 1 : 0).accessibilityHidden(true)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .buttonStyle(WashButtonStyle(radius: 24))
+        .onHover { hover = $0 }
+        .accessibilityLabel("\(title), \(interval)")
     }
 }
 

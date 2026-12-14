@@ -109,25 +109,26 @@ enum CardRenderer {
 
     private static let baseCSS = """
     html{color-scheme:light dark;background:transparent}
-    body{margin:0;padding:40px 32px;overflow-wrap:break-word;-webkit-font-smoothing:antialiased}
+    body{margin:0;padding:40px 32px;box-sizing:border-box;overflow-wrap:break-word;-webkit-font-smoothing:antialiased}
+    #qa{max-width:860px;margin:0 auto}
     img{max-width:100%;height:auto} hr#answer{border:0;border-top:1px solid rgba(128,128,128,.28);margin:28px 0}
     #typeans{font:inherit;text-align:center;width:min(420px,90%);padding:10px 14px;border-radius:10px;border:1px solid rgba(128,128,128,.4);background:rgba(128,128,128,.06);color:inherit;outline:none}
-    #typeans:focus{border-color:#1f7a5c} code#typeans{display:inline-block;border:0}
-    .typeGood{background:#1f7a5c33}.typeBad{background:#c8403a40}.typeMissed{background:#8883}
-    .cloze{font-weight:600;color:#1f7a5c}
+    #typeans:focus{border-color:#008a63} code#typeans{display:inline-block;border:0}
+    .typeGood{background:#008a6333}.typeBad{background:#c8403a40}.typeMissed{background:#8883}
+    .cloze{font-weight:600;color:#008a63}
     .karto-play{display:inline-flex;width:36px;height:36px;border-radius:50%;background:rgba(128,128,128,.16);vertical-align:middle;margin:4px;align-items:center;justify-content:center}
     .karto-play:after{content:"";border-left:11px solid currentColor;border-top:7px solid transparent;border-bottom:7px solid transparent;margin-left:3px;opacity:.75}
     #image-occlusion-container{position:relative;display:inline-block;max-width:100%}
     #image-occlusion-container canvas{display:none} #image-occlusion-container svg{position:absolute;inset:0;width:100%;height:100%}
     button#toggle{font:13px -apple-system;padding:6px 14px;margin-top:14px;border:0;border-radius:8px;background:rgba(128,128,128,.16);color:inherit}
-    @media (prefers-color-scheme:dark){.cloze{color:#4db58f}}
+    @media (prefers-color-scheme:dark){.cloze{color:#1fa67a}}
     """
 
     /// Ankis Standardstil bekommt Kartos Typografie. Eigene Stile bleiben unangetastet.
     private static let stockCSS = """
     body.card{font-family:-apple-system,system-ui;font-size:24px;line-height:1.45;background:transparent;color:CanvasText}
-    body.card{box-sizing:border-box;min-height:100vh;display:grid;align-content:safe center}body.card #qa{width:100%;max-width:680px;margin:0 auto}.card .cloze{color:#1f7a5c}
-    @media (prefers-color-scheme:dark){.card .cloze{color:#4db58f}}
+    body.card{box-sizing:border-box;min-height:100vh;display:grid;align-content:safe center}body.card #qa{width:100%;max-width:680px;margin:0 auto}.card .cloze{color:#008a63}
+    @media (prefers-color-scheme:dark){.card .cloze{color:#1fa67a}}
     """
 
     private static let bootJS = """
@@ -146,7 +147,7 @@ enum CardRenderer {
         else if(d.shape==='ellipse'){s=document.createElementNS(ns,'ellipse');s.setAttribute('cx',n('left')+n('rx'));s.setAttribute('cy',n('top')+n('ry'));s.setAttribute('rx',n('rx'));s.setAttribute('ry',n('ry'))}
         else if(d.shape==='polygon'){s=document.createElementNS(ns,'polygon');s.setAttribute('points',d.points)}
         else return;
-        s.setAttribute('fill',lit?'none':active?'#1f7a5c':'#9aa5a3');s.setAttribute('stroke',lit?'#1f7a5c':'#fff');s.setAttribute('stroke-width',lit?2.5:1);s.setAttribute('vector-effect','non-scaling-stroke');
+        s.setAttribute('fill',lit?'none':active?'#008a63':'#9aa5a3');s.setAttribute('stroke',lit?'#008a63':'#fff');s.setAttribute('stroke-width',lit?2.5:1);s.setAttribute('vector-effect','non-scaling-stroke');
         if(!lit)s.classList.add('mask');svg.append(s)});
       box.append(svg);document.getElementById('toggle')?.addEventListener('click',()=>svg.querySelectorAll('.mask').forEach(m=>m.style.display=m.style.display?'':'none'))};
       document.readyState==='loading'?document.addEventListener('DOMContentLoaded',run):run()}}};

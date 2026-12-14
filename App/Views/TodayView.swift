@@ -8,13 +8,26 @@ struct TodayView: View {
     @State private var graphs: Anki_Stats_GraphsResponse?
 
     private var hasCards: Bool { library.flatDecks.contains { $0.total > 0 } }
+    /// Wiederholungen zuerst, weil sie sonst liegen bleiben. Danach der Stapel mit den meisten neuen Karten.
+    private var next: Deck? { library.decks.filter { $0.ready > 0 }.max { ($0.learn + $0.due, $0.new) < ($1.learn + $1.due, $1.new) } }
 
     var body: some View {
-        Group {
-            if hasCards { content } else { start }
+        let stats = graphs.map { StudyStats($0, days: 30) }
+        let seconds = stats?.secondsPerAnswer ?? 8
+        let minutes = library.decks.reduce(0) { $0 + StudyStats.minutes(new: $1.new, learn: $1.learn, due: $1.due, seconds: seconds) }
+        VStack(spacing: 0) {
+            PageBar(title: "Heute", detail: library.totalReady > 0 ? "\(library.totalReady.asCards), etwa \(minutes.asMinutes)" : "") { EmptyView() }
+            if hasCards {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 36) {
+                        headline(seconds)
+                        decks(seconds)
+                        if let graphs { Activity(graphs: graphs) }
+                    }
+                    .frame(maxWidth: 860).padding(.horizontal, Theme.gutter).padding(.vertical, 36).frame(maxWidth: .infinity)
+                }
+            } else { start }
         }
-        .navigationTitle("Heute")
-        .toolbar { StandardToolbar() }
         .task(id: library.revision) {
             var request = Anki_Stats_GraphsRequest(); request.days = 365
             graphs = try? await library.client.runAsync { [request] in try $0.graphs(request) }
@@ -25,45 +38,50 @@ struct TodayView: View {
         EmptyState(glyph: .cards, title: "Noch keine Karten") {
             Button("Importieren") { library.pickImport() }.buttonStyle(QuietButtonStyle())
             Button("Beispiel laden") { Samples.install(in: library) }.buttonStyle(QuietButtonStyle())
-            Button("Neue Karte") { library.sheet = .addNote(deck: nil) }.buttonStyle(PrimaryButtonStyle())
+            Button("Mit Agent erstellen") { library.agent.draft = "Erstelle 10 Karten zu "; library.showAgent = true; library.composing += 1 }.buttonStyle(PrimaryButtonStyle())
         }
     }
 
-    private var content: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 32) {
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(library.totalReady, format: .number)
-                            .font(.system(size: 76, weight: .semibold, design: .rounded)).monospacedDigit()
-                            .contentTransition(.numericText())
-                        Text(library.totalReady == 1 ? "Karte bereit" : "Karten bereit").font(.title3).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    if let next = library.decks.filter({ $0.ready > 0 }).max(by: { $0.ready < $1.ready }) {
-                        Button("\(next.name) lernen") { library.study(next.id) }
-                            .buttonStyle(PrimaryButtonStyle(large: true)).keyboardShortcut(.defaultAction)
-                    }
+    @ViewBuilder private func headline(_ seconds: Double) -> some View {
+        if let next {
+            HStack(alignment: .center, spacing: 20) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(next.name).font(.system(size: 26, weight: .semibold)).lineLimit(2)
+                    Text("\(next.ready.asCards), etwa \(StudyStats.minutes(new: next.new, learn: next.learn, due: next.due, seconds: seconds).asMinutes)").font(.system(size: 14)).foregroundStyle(.secondary)
                 }
-                Panel {
-                    VStack(spacing: 0) {
-                        HStack {
-                            Text("Stapel"); Spacer()
-                            Text("Neu").frame(width: 52, alignment: .trailing)
-                            Text("Lernen").frame(width: 52, alignment: .trailing)
-                            Text("Fällig").frame(width: 52, alignment: .trailing)
-                        }
-                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                        .padding(.horizontal, 18).frame(height: 36)
-                        ForEach(library.decks) { deck in
-                            Divider().padding(.leading, 18)
-                            TodayRow(deck: deck)
-                        }
-                    }
-                }
-                if let graphs { Activity(graphs: graphs) }
+                Spacer(minLength: 0)
+                Button("Lernen") { library.study(next.id) }.buttonStyle(PrimaryButtonStyle(large: true))
+                    .keyboardShortcut(library.typing || library.showPalette ? nil : .defaultAction).tip("Lernen", "⏎")
             }
-            .frame(maxWidth: 860).padding(Theme.gutter).frame(maxWidth: .infinity)
+        } else {
+            let tomorrow = Int(graphs?.futureDue.futureDue[1] ?? 0)
+            HStack(spacing: 20) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Alles geschafft").font(.system(size: 26, weight: .semibold))
+                    Text(tomorrow > 0 ? "Morgen \(tomorrow == 1 ? "wartet" : "warten") \(tomorrow.asCards)" : "Morgen steht nichts an").font(.system(size: 14)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                if let deck = library.decks.first(where: { $0.total > 0 }) {
+                    Button("Mehr lernen") { library.sheet = .customStudy(deck.id) }.buttonStyle(QuietButtonStyle())
+                }
+            }
+        }
+    }
+
+    private func decks(_ seconds: Double) -> some View {
+        Panel {
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    Text("Stapel"); Spacer()
+                    ForEach(["Neu", "Lernen", "Fällig"], id: \.self) { Text($0).frame(width: 56, alignment: .trailing) }
+                    Text("Dauer").frame(width: 76, alignment: .trailing)
+                }
+                .font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 16).frame(height: 36)
+                ForEach(library.decks) { deck in
+                    Hairline().padding(.leading, 16)
+                    TodayRow(deck: deck, minutes: StudyStats.minutes(new: deck.new, learn: deck.learn, due: deck.due, seconds: seconds))
+                }
+            }
         }
     }
 }
@@ -71,73 +89,24 @@ struct TodayView: View {
 private struct TodayRow: View {
     @Environment(Library.self) private var library
     let deck: Deck
+    let minutes: Int
     @State private var hover = false
     var body: some View {
-        Button { library.route = .deck(deck.id) } label: {
-            HStack {
-                Text(deck.name).font(.body.weight(.medium)).lineLimit(1)
-                Spacer()
-                Counts(new: deck.new, learn: deck.learn, due: deck.due)
+        HStack(spacing: 0) {
+            Text(deck.name).font(.system(size: 13.5)).lineLimit(1)
+            if hover, deck.ready > 0 {
+                IconButton(.play, "Lernen", size: 15) { library.study(deck.id) }.padding(.leading, 4)
             }
-            .padding(.horizontal, 18).frame(height: 46)
-            .background(.primary.opacity(hover ? 0.04 : 0)).contentShape(.rect)
+            Spacer(minLength: 8)
+            Counts(new: deck.new, learn: deck.learn, due: deck.due, width: 56)
+            Text(minutes == 0 ? "" : "\(minutes) Min").font(.system(size: 13)).foregroundStyle(.secondary).monospacedDigit().frame(width: 76, alignment: .trailing)
         }
-        .buttonStyle(.plain).onHover { hover = $0 }
+        .padding(.horizontal, 16).frame(height: 46)
+        .background(Theme.wash(hover: hover)).contentShape(.rect)
+        .onHover { hover = $0 }
+        .onTapGesture { library.go(.deck(deck.id)) }
         .contextMenu { Button("Lernen") { library.study(deck.id) }; Button("Optionen") { library.sheet = .deckOptions(deck.id) } }
-    }
-}
-
-/// Lernaktivität der letzten 26 Wochen.
-struct Activity: View {
-    let graphs: Anki_Stats_GraphsResponse
-    private func total(_ day: Int) -> Int {
-        guard let r = graphs.reviews.count[Int32(day)] else { return 0 }
-        return Int(r.learn + r.relearn + r.young + r.mature + r.filtered)
-    }
-    private var streak: Int {
-        var day = total(0) > 0 ? 0 : -1, count = 0
-        while total(day) > 0 { count += 1; day -= 1 }
-        return count
-    }
-    var body: some View {
-        let today = (Calendar.current.component(.weekday, from: .now) + 5) % 7
-        let peak = max(1, (-181...0).map(total).max() ?? 1)
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 20) {
-                Text("Aktivität").font(.headline)
-                Spacer()
-                Label { Text(streak == 1 ? "1 Tag" : "\(streak) Tage") } icon: { Icon(.fire, size: 16, filled: streak > 0) }
-                    .foregroundStyle(streak > 0 ? AnyShapeStyle(Theme.learn) : AnyShapeStyle(.secondary)).accessibilityLabel("Serie: \(streak) Tage")
-                Label { Text("\(graphs.today.answerCount) heute") } icon: { Icon(.cards, size: 16) }.foregroundStyle(.secondary)
-            }
-            .font(.callout.weight(.medium))
-            Grid(horizontalSpacing: 4, verticalSpacing: 4) {
-                ForEach(0..<7) { weekday in
-                    GridRow {
-                        ForEach(0..<26) { week in
-                            let day = (week - 25) * 7 + weekday - today
-                            let n = day > 0 ? 0 : total(day)
-                            RoundedRectangle(cornerRadius: 3.5)
-                                .fill(day > 0 ? .clear : n == 0 ? Theme.line.opacity(0.7) : Theme.accent.opacity(0.3 + 0.7 * sqrt(Double(n) / Double(peak))))
-                                .frame(height: 20)
-                                .help(day > 0 ? "" : "\(Calendar.current.date(byAdding: .day, value: day, to: .now)!.formatted(date: .abbreviated, time: .omitted)): \(n)")
-                        }
-                    }
-                }
-            }
-            .accessibilityElement().accessibilityLabel("Aktivität der letzten 26 Wochen")
-        }
-    }
-}
-
-struct StandardToolbar: ToolbarContent {
-    @Environment(Library.self) private var library
-    var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            Button { library.showPalette = true } label: { Label("Befehle", systemImage: "command") }.help("Befehle (⌘K)")
-            Button { library.sheet = .addNote(deck: library.currentDeckID) } label: { Label("Neue Karte", systemImage: "plus") }.help("Neue Karte (⌘N)")
-            Button { library.showAgent.toggle() } label: { Label { Text("Agent") } icon: { Icon(.agent, filled: library.showAgent) } }.help("Agent (⌘J)")
-        }
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityAction { library.go(.deck(deck.id)) }
     }
 }
 

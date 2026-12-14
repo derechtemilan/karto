@@ -17,7 +17,7 @@ final class MediaScheme: NSObject, WKURLSchemeHandler {
             data = Data(page.utf8)
         } else if name == ["__karto", "mathjax.js"] {
             type = "text/javascript"
-            data = Bundle.main.url(forResource: "mathjax", withExtension: "js", subdirectory: "Web").flatMap { try? Data(contentsOf: $0) }
+            data = Bundle.karto.url(forResource: "mathjax", withExtension: "js", subdirectory: "Web").flatMap { try? Data(contentsOf: $0) }
         } else if name.count == 1, let file = name.first, file != "..", !file.hasPrefix(".") {
             let path = media.appending(path: file)
             type = UTType(filenameExtension: path.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
@@ -37,6 +37,8 @@ final class CardWebController: NSObject, WKNavigationDelegate {
     let scheme: MediaScheme
     let web: WKWebView
     var onPlay: ((Bool, Int) -> Void)?
+    /// Hintergrund der Karte, damit die Umgebung dieselbe Farbe annehmen kann.
+    var onBackground: ((NSColor?) -> Void)?
     private var serial = 0
 
     init(media: URL) {
@@ -56,6 +58,14 @@ final class CardWebController: NSObject, WKNavigationDelegate {
         scheme.page = html
         serial += 1
         web.load(URLRequest(url: URL(string: "karto-card://card/__page/\(serial)")!))
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let onBackground else { return }
+        let script = "[document.documentElement, document.body].map(e => getComputedStyle(e).backgroundColor).find(c => !/, 0\\)$|transparent/.test(c)) ?? ''"
+        webView.evaluateJavaScript(script) { value, _ in
+            let numbers = (value as? String ?? "").matches(of: /[\d.]+/).compactMap { Double($0.output) }
+            onBackground(numbers.count >= 3 ? NSColor(srgbRed: numbers[0] / 255, green: numbers[1] / 255, blue: numbers[2] / 255, alpha: 1) : nil)
+        }
     }
     func typedAnswer() async -> String? {
         try? await web.evaluateJavaScript("document.getElementById('typeans')?.value ?? ''") as? String
