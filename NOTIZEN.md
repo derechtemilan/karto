@@ -227,6 +227,19 @@ Vergleich mit dem Chat der Claude-App, Maße aus den Screenshots geschätzt.
   - Grok: nach der Anmeldung prüfen. Anbieter ohne Angaben bekommen keinen Kreis, nichts schätzen.
 - Gehört zusammen mit Punkt 13 (Modellauswahl), 16 (Icons) und 18 (Änderungen sofort sehen).
 
+## 27. Knalligere Datenfarben
+- Neu, Lernen und Fällig wirken zu blass.
+- Geprüfte Vorschläge, auch bei Farbfehlsichtigkeit unterscheidbar:
+
+| | Dunkel heute | Dunkel neu | Hell heute | Hell neu |
+| --- | --- | --- | --- | --- |
+| Neu | #4A90E2 | #2F8BFF | #2A6FC9 | #0A6CFF |
+| Lernen | #D97A2B | #F56A00 | #C2570C | #E85D00 |
+| Fällig | #1FA67A | #00B36B | #008A63 | #009A57 |
+
+- Gilt überall, wo diese Farben vorkommen: Stapelübersicht, Heute, Lernleiste, Analyse und Aktivität. Danach die drei zusätzlichen Stapelfarben der Analyse neu abstimmen.
+- Im Screenshot verschwindet der Punkt bei 0 fast. Idee: gedimmt in der eigenen Farbe statt grau.
+
 ## Schon in der letzten Version behoben
 - Durchscheinender Inhalt hinter der Kopfzeile bei „Alle Karten“.
 - Anbieter-Symbol am Modell und unter den Antworten.
