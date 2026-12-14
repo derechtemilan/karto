@@ -165,6 +165,21 @@ Vorbild: Zeile „Milan, Max“ mit rundem Bild und Pfeil in der Claude-App.
 - Idee: „Mit Agent erstellen“ direkt im Dialog.
 - Offen: Dialog behalten oder als eigene Seite in der Mitte, damit der Agent daneben offen bleiben kann. Vorschlag: eigene Seite.
 
+## 24. Übersicht beim Klick auf einen Stapel
+Vorbild: Stapelseite von Anki mit Neu, Lernen, Wiederholen und „Jetzt lernen“, nur cleaner und besser.
+- Ein Klick links öffnet zuerst eine Übersicht des Stapels, nicht sofort die erste Karte. Ersetzt den Direktstart aus Runde 2.
+- Aus dem Vorbild: Name, die drei Zahlen, Jetzt lernen, Einstellungen, benutzerdefiniertes Lernen, Beschreibung.
+- Idee für den Aufbau:
+  - Oben Name mit Pfad, darunter die drei Zahlen und die ungefähre Dauer.
+  - Ein großer Knopf „Jetzt lernen“, Return startet. So bleibt es bei einem Klick und einer Taste.
+  - Darunter die Kapitel mit ihren Zahlen, ein Klick öffnet das Kapitel.
+  - Kleine Aktivität nur für diesen Stapel, Beschreibung nur, wenn es eine gibt.
+  - „Mehr lernen“, „Karten verwalten“ und „Stapeloptionen“ ruhig daneben.
+  - Nichts fällig: sagen, wann es weitergeht, und „Mehr lernen“ anbieten.
+- Passt zu Punkt 19: „Karten verwalten“ kann dann aus der Leiste beim Lernen raus.
+- Agent: Vorschläge für den ganzen Stapel, solange die Übersicht offen ist.
+- Nach dem Lernen zurück auf die Übersicht statt auf die vorige Seite.
+
 ## Schon in der letzten Version behoben
 - Durchscheinender Inhalt hinter der Kopfzeile bei „Alle Karten“.
 - Anbieter-Symbol am Modell und unter den Antworten.
