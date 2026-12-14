@@ -65,6 +65,18 @@ final class SnapshotTests: XCTestCase {
                 library.go(.stats); library.showAgent = true; library.agent.newChat(); library.agent.chat.title = "Schwächen"
                 library.agent.chat.entries = [.init(role: .user, text: "Wo bin ich gerade schwach?"), .init(role: .failure, text: "Grok ist nicht angemeldet. Im Terminal „grok login“ ausführen.")]
             }),
+            ("gescrollt", 1240, {
+                library.go(.cards); library.showAgent = true; library.agent.chat.title = "Ein langer Chat mit viel Inhalt"
+                library.agent.chat.entries = (1...14).flatMap { [.init(role: .user, text: "Frage \($0)"), .init(role: .agent, text: "Antwort \($0) mit etwas mehr Text, damit es etwas zu scrollen gibt.", provider: "claude")] }
+                try? await Task.sleep(for: .seconds(0.6))
+                func visit(_ view: NSView) { if let scroll = view as? NSScrollView { scroll.contentView.scroll(to: .init(x: 0, y: scroll.contentView.bounds.minY + 130)); scroll.reflectScrolledClipView(scroll.contentView) }; view.subviews.forEach(visit) }
+                visit(window.contentView!)
+            }),
+            ("gescrollt-analyse", 1240, {
+                library.go(.stats); try? await Task.sleep(for: .seconds(0.8))
+                func visit(_ view: NSView) { if let scroll = view as? NSScrollView { scroll.contentView.scroll(to: .init(x: 0, y: 260)); scroll.reflectScrolledClipView(scroll.contentView) }; view.subviews.forEach(visit) }
+                visit(window.contentView!)
+            }),
             ("menue-stapel", 1240, {
                 library.go(.today); try? await Task.sleep(for: .seconds(0.3))
                 Menus.shared.show(library.menu(for: big, delete: {}), at: .init(x: 216, y: 333, width: 26, height: 24), owner: UUID()); Menus.shared.row = 4

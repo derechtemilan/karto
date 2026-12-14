@@ -38,6 +38,7 @@ struct AgentPanel: View {
         }
         .padding(.horizontal, 12).frame(height: Theme.bar)
         .background { WindowDrag() }
+        .background(Theme.side)
         .overlay(alignment: .bottom) { Hairline() }
         .zIndex(1)
     }

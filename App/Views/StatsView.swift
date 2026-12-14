@@ -306,7 +306,7 @@ private struct SmallBars: View {
                 }
                 ForEach(marks.filter { $0 < bars.count }, id: \.self) { i in
                     Text(bars[i].label).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize()
-                        .position(x: min(max(8, (CGFloat(i) + 0.5) * slot), box.size.width - 14), y: plot + 12)
+                        .position(x: min(max(min(18, slot * 2), (CGFloat(i) + 0.5) * slot), box.size.width - 14), y: plot + 12)
                 }
             }
         }

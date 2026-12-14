@@ -25,7 +25,11 @@ final class Tips {
     func clear() { pending?.cancel(); current = nil }
 }
 
-extension EnvironmentValues { @Entry var inSheet = false }
+extension EnvironmentValues {
+    @Entry var inSheet = false
+    /// Deckender Grund der Kopfzeile, damit gescrollter Inhalt dahinter verschwindet.
+    @Entry var barColor = Theme.canvas
+}
 
 private struct TipModifier: ViewModifier {
     let text: String, keys: String
@@ -108,6 +112,7 @@ struct WindowDrag: View {
 /// Kopfzeile der mittleren Spalte. Rechts steht immer das Symbol für den Agenten.
 struct PageBar<Leading: View, Actions: View>: View {
     @Environment(Library.self) private var library
+    @Environment(\.barColor) private var barColor
     let title: String
     var detail = ""
     @ViewBuilder var leading: Leading
@@ -138,6 +143,7 @@ struct PageBar<Leading: View, Actions: View>: View {
         .padding(.leading, library.sidebarOpen ? 12 : 8).padding(.trailing, 12)
         .frame(height: Theme.bar)
         .background { WindowDrag() }
+        .background(barColor)
         .overlay(alignment: .bottom) { Hairline() }
         // Scrollbereiche darunter dehnen sich bis zur Fensterkante aus und würden sonst alle Klicks schlucken.
         .zIndex(1)

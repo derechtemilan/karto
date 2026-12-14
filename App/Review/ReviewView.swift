@@ -29,6 +29,7 @@ struct ReviewView: View {
         .background { shortcuts }
         // Auch die Kopfzeile nimmt die Farbe der Karte an, so wirkt nichts abgeschnitten.
         .background(session.background.map { Color(nsColor: $0) } ?? Theme.canvas)
+        .environment(\.barColor, .clear)
         .environment(\.colorScheme, cardScheme)
     }
 
