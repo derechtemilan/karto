@@ -180,6 +180,31 @@ Vorbild: Stapelseite von Anki mit Neu, Lernen, Wiederholen und „Jetzt lernen�
 - Agent: Vorschläge für den ganzen Stapel, solange die Übersicht offen ist.
 - Nach dem Lernen zurück auf die Übersicht statt auf die vorige Seite.
 
+## 25. Stapeloptionen: voller Umfang wie Anki
+Der Nutzer vermisst viele Einstellungen. Ziel: alles, was Anki kann, nur übersichtlicher.
+
+| Bereich | Fehlt in Karto | Aufwand |
+| --- | --- | --- |
+| Tageshöchstwerte | Je Vorgabe, dieser Stapel oder nur heute. Neue Karten ignorieren das Wiederholungslimit. Limits auch für Unterstapel | Oberfläche |
+| Neue Karten | Aufstiegsintervall, Intervall für „Einfach“ | Oberfläche |
+| Fehlversuche | Mindestintervall | Oberfläche |
+| Anzeigereihenfolge | Einsammeln, Sortieren, wann neue Karten, wann tagesübergreifendes Lernen, Reihenfolge der Wiederholungen | Oberfläche |
+| Aufschieben | Neu, Wiederholung und Tagesübergreifend einzeln. Karto hat nur einen gemeinsamen Schalter | Oberfläche |
+| Ruhigere Tage | Regler je Wochentag | Oberfläche |
+| Erweitert | Leichtigkeitsgrad, Faktoren für Einfach, Schwer und allgemein, Intervall nach Fehlversuch, eigene Zeitplanung | Oberfläche, eigene Zeitplanung braucht mehr |
+| Audio | Automatisches Abspielen je Stapel, Frage beim Wiederholen auslassen | Lernansicht anpassen |
+| Timer | Höchste Antwortzeit, Timer anzeigen, bei Antwort anhalten | Lernansicht anpassen |
+| Automatisches Aufdecken | Dauer für Frage und Antwort, auf Audio warten, Aktionen danach | Lernansicht anpassen |
+
+- Schon da: Profile mit Kopieren, Limits je Profil, Lernschritte, Schritte nach Fehler, neue Karten der Reihe nach oder zufällig, FSRS mit Zielquote und Optimieren, Höchstintervall, Problemkarten, für Unterstapel übernehmen.
+- Ankis Kern unterstützt alle Werte. Importierte Werte bleiben erhalten, aber Audio, Timer und Aufdecken werden beim Lernen noch ignoriert. Die Antwortzeit ist fest auf 60 Sekunden gedeckelt.
+- Profile zusätzlich: umbenennen geht, löschen fehlt.
+- Aufbau: eigene Seite statt Dialog, Bereiche links, Häufiges zuerst, Seltenes unter „Erweitert“. SM-2-Werte nur zeigen, wenn FSRS aus ist.
+- Fragezeichen von Anki: kurze Erklärung erst beim Hover oder Klick, keine Dauertexte. Ein Knopf zum Zurücksetzen je Wert.
+- Verständlichere Namen als bei Anki, zum Beispiel „Problemkarten“ statt „Lernbremse“.
+- Der Agent soll alle diese Einstellungen auch ändern können.
+- Wichtig für Punkt 20: Das Anki des Nutzers hat 221 Stapel mit einem Profil. Seitenleiste und Übernahme müssen damit flüssig bleiben.
+
 ## Schon in der letzten Version behoben
 - Durchscheinender Inhalt hinter der Kopfzeile bei „Alle Karten“.
 - Anbieter-Symbol am Modell und unter den Antworten.
