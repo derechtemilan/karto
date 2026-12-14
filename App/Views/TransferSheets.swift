@@ -4,7 +4,7 @@ import SwiftUI
 
 struct ImportSheet: View {
     @Environment(Library.self) private var library
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeSheet) private var dismiss
     let url: URL
     @State private var preview: ApkgInspection?
     @State private var csv: Anki_ImportExport_CsvMetadata?
@@ -29,13 +29,13 @@ struct ImportSheet: View {
                     notice("Ersetzt deine ganze Sammlung. Vorher wird gesichert.")
                 } else { table }
             }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 22)
         } footer: {
             if result != nil || failure != nil {
                 Button("Fertig") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(PrimaryButtonStyle())
             } else {
                 if working { ProgressView().controlSize(.small) }
-                Button("Abbrechen") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(QuietButtonStyle())
+                Button("Abbrechen") { dismiss() }.buttonStyle(QuietButtonStyle())
                 Button(kind == "colpkg" ? "Ersetzen" : "Importieren") { Task { await run() } }
                     .keyboardShortcut(.defaultAction).buttonStyle(PrimaryButtonStyle())
                     .disabled(working || (kind == "apkg" && preview == nil) || (!["apkg", "colpkg"].contains(kind) && csv == nil))
@@ -59,8 +59,8 @@ struct ImportSheet: View {
                     }.padding(.vertical, 4)
                 }.frame(maxHeight: 180).fixedSize(horizontal: false, vertical: true)
             }
-            if preview.hasScheduling { Toggle("Lernfortschritt übernehmen", isOn: $scheduling) }
-            Toggle("Stapeloptionen übernehmen", isOn: $presets)
+            if preview.hasScheduling { SwitchLine(title: "Lernstand und Statistik übernehmen", isOn: $scheduling) }
+            SwitchLine(title: "Stapeloptionen übernehmen", isOn: $presets)
         } else { ProgressView().frame(maxWidth: .infinity, minHeight: 80) }
     }
 
@@ -75,9 +75,10 @@ struct ImportSheet: View {
                     }.padding(14)
                 }
             }
-            DeckPicker(deck: $csvDeck)
-            Picker("Typ", selection: $csvType) { ForEach(library.noteTypes) { Text($0.name).tag($0.id) } }
-                .onChange(of: csvType) { Task { await inspect() } }
+            VStack(spacing: 0) {
+                FormRow(title: "Stapel") { DeckPicker(deck: $csvDeck) }
+                FormRow(title: "Notiztyp") { ChoiceButton(title: library.noteTypes.first { $0.id == csvType }?.name ?? "", filled: true) { for item in library.noteTypes { MenuEntry.item(item.name, checked: item.id == csvType) { csvType = item.id; Task { await inspect() } } } } }
+            }.padding(.horizontal, -16)
         } else { ProgressView().frame(maxWidth: .infinity, minHeight: 80) }
     }
 
@@ -132,7 +133,7 @@ struct ImportSheet: View {
 
 struct ExportSheet: View {
     @Environment(Library.self) private var library
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeSheet) private var dismiss
     let initialDeck: Int64?
     enum Format: String, CaseIterable { case apkg = "Anki-Stapel", colpkg = "Ganze Sammlung", text = "Text" }
     @State private var format: Format = .apkg
@@ -143,18 +144,15 @@ struct ExportSheet: View {
     var body: some View {
         SheetFrame(title: "Exportieren", width: 440) {
             VStack(alignment: .leading, spacing: 14) {
-                Picker("Format", selection: $format) { ForEach(Format.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented).labelsHidden()
+                OptionList(options: Format.allCases.map { ($0, $0.rawValue) }, selection: $format).padding(.horizontal, -8)
                 if format != .colpkg {
-                    Picker("Stapel", selection: $deck) {
-                        Text("Alle").tag(Int64(0))
-                        ForEach(library.flatDecks) { Text($0.path.replacingOccurrences(of: "::", with: " / ")).tag($0.id) }
-                    }
+                    HStack { Text("Stapel").font(.system(size: 13.5)); Spacer(); DeckMenuButton(deck: $deck, all: "Alle", filled: true) }
                 }
-                if format == .apkg { Toggle("Lernfortschritt", isOn: $scheduling) }
-                if format != .text { Toggle("Medien", isOn: $media) }
-            }.padding(.horizontal, 24)
+                if format == .apkg { SwitchLine(title: "Lernstand und Statistik", isOn: $scheduling) }
+                if format != .text { SwitchLine(title: "Medien", isOn: $media) }
+            }.padding(.horizontal, 22)
         } footer: {
-            Button("Abbrechen") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(QuietButtonStyle())
+            Button("Abbrechen") { dismiss() }.buttonStyle(QuietButtonStyle())
             Button("Sichern unter") { save() }.keyboardShortcut(.defaultAction).buttonStyle(PrimaryButtonStyle())
         }
         .onAppear { deck = initialDeck ?? 0 }
@@ -192,5 +190,13 @@ struct ExportSheet: View {
             if format == .colpkg { library.reopen() }
             if done == true { library.toast = "Exportiert" }
         }
+    }
+}
+
+struct SwitchLine: View {
+    let title: String
+    @Binding var isOn: Bool
+    var body: some View {
+        HStack { Text(title).font(.system(size: 13.5)); Spacer(); Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(Theme.accent) }.frame(minHeight: 30)
     }
 }

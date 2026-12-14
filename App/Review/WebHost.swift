@@ -13,7 +13,8 @@ final class MediaScheme: NSObject, WKURLSchemeHandler {
         guard let url = task.request.url else { return }
         let name = url.path(percentEncoded: false).split(separator: "/").map(String.init)
         var data: Data?, type = "text/html; charset=utf-8"
-        if name.first == "__page" {
+        // Die Seite liegt ganz oben, damit Bilder mit bloßem Dateinamen gefunden werden.
+        if name.isEmpty {
             data = Data(page.utf8)
         } else if name == ["__karto", "mathjax.js"] {
             type = "text/javascript"
@@ -23,6 +24,13 @@ final class MediaScheme: NSObject, WKURLSchemeHandler {
             type = UTType(filenameExtension: path.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
             data = try? Data(contentsOf: path)
         }
+        // Anki kodiert ein % im Dateinamen nicht. Solche Adressen zerlegt URL nicht, der Name steht dann nur im Ganzen darin.
+        if data == nil, let raw = url.absoluteString.range(of: "://[^/]*/", options: .regularExpression).map({ String(url.absoluteString[$0.upperBound...]) }) {
+            for plain in [Self.decoded(raw), Self.decoded(Self.decoded(raw))] where data == nil && !plain.isEmpty && !plain.contains("/") && !plain.hasPrefix(".") {
+                data = try? Data(contentsOf: media.appending(path: plain))
+                if data != nil { type = UTType(filenameExtension: (plain as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream" }
+            }
+        }
         let response = HTTPURLResponse(url: url, statusCode: data == nil ? 404 : 200, httpVersion: "HTTP/1.1",
                                        headerFields: ["Content-Type": type, "Cache-Control": "no-store"])!
         task.didReceive(response)
@@ -30,6 +38,13 @@ final class MediaScheme: NSObject, WKURLSchemeHandler {
         task.didFinish()
     }
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+    private static func decoded(_ name: String) -> String {
+        var bytes: [UInt8] = [], rest = Array(name.utf8)[...]
+        while let byte = rest.popFirst() {
+            if byte == UInt8(ascii: "%"), let value = UInt8(String(decoding: rest.prefix(2), as: UTF8.self), radix: 16), rest.count >= 2 { bytes.append(value); rest = rest.dropFirst(2) } else { bytes.append(byte) }
+        }
+        return String(decoding: bytes, as: UTF8.self)
+    }
 }
 
 @MainActor
@@ -39,15 +54,17 @@ final class CardWebController: NSObject, WKNavigationDelegate {
     var onPlay: ((Bool, Int) -> Void)?
     /// Hintergrund der Karte, damit die Umgebung dieselbe Farbe annehmen kann.
     var onBackground: ((NSColor?) -> Void)?
+    /// Höhe des Inhalts, für Karten im Chat.
+    var onHeight: ((CGFloat) -> Void)?
     private var serial = 0
 
-    init(media: URL) {
+    init(media: URL, scrolls: Bool = true) {
         scheme = MediaScheme(media: media)
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(scheme, forURLScheme: "karto-card")
         config.websiteDataStore = .nonPersistent()
         config.mediaTypesRequiringUserActionForPlayback = []
-        web = WKWebView(frame: .zero, configuration: config)
+        web = scrolls ? WKWebView(frame: .zero, configuration: config) : StillWebView(frame: .zero, configuration: config)
         super.init()
         web.setValue(false, forKey: "drawsBackground")
         web.navigationDelegate = self
@@ -57,9 +74,16 @@ final class CardWebController: NSObject, WKNavigationDelegate {
         guard html != scheme.page else { return }
         scheme.page = html
         serial += 1
-        web.load(URLRequest(url: URL(string: "karto-card://card/__page/\(serial)")!))
+        web.load(URLRequest(url: URL(string: "karto-card://card/?\(serial)")!))
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if onHeight != nil { Task { [weak self] in
+            // Formeln und Bilder kommen etwas später dazu.
+            for wait in [0.0, 0.25, 0.9] {
+                try? await Task.sleep(for: .seconds(wait))
+                if let height = try? await self?.web.evaluateJavaScript("document.body.getBoundingClientRect().height * .82") as? Double { self?.onHeight?(height) }
+            }
+        } }
         guard let onBackground else { return }
         let script = "[document.documentElement, document.body].map(e => getComputedStyle(e).backgroundColor).find(c => !/, 0\\)$|transparent/.test(c)) ?? ''"
         webView.evaluateJavaScript(script) { value, _ in
@@ -84,6 +108,29 @@ final class CardWebController: NSObject, WKNavigationDelegate {
             return .cancel
         default: return .cancel
         }
+    }
+}
+
+/// Gibt das Scrollen an den Chat weiter.
+private final class StillWebView: WKWebView {
+    override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
+}
+
+/// Karte in voller Gestaltung, so hoch wie ihr Inhalt.
+struct CardSnippet: View {
+    @Environment(Library.self) private var library
+    let card: RenderedCard
+    @State private var controller: CardWebController?
+    @State private var height: CGFloat = 90
+    private static let limit: CGFloat = 420
+    var body: some View {
+        Group { if let controller { CardWebView(controller: controller, html: CardRenderer.page(card, answer: true, typed: nil, library: library, compact: true)) } else { Color.clear } }
+            .frame(height: min(height, Self.limit))
+            .onAppear {
+                let new = CardWebController(media: library.mediaFolder, scrolls: false)
+                new.onHeight = { height = max(40, $0) }
+                controller = new
+            }
     }
 }
 

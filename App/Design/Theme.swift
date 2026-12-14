@@ -9,6 +9,7 @@ extension Bundle {
 enum Theme {
     static let canvas = Color("Canvas", bundle: .karto)
     static let side = Color("Side", bundle: .karto)
+    static let sideTint = Color("SideTint", bundle: .karto)
     static let surface = Color("Surface", bundle: .karto)
     static let line = Color("Line", bundle: .karto)
 
@@ -42,13 +43,14 @@ enum Glyph: String {
     case today = "home_7", cards = "copy_2", stats = "chart_vertical", settings = "settings_1"
     case sidebar = "panel_left", panel = "panel_right"
     case right = "right_small", down = "down_small", back = "arrow_left", more = "more_1", close, check
-    case send = "arrow_up", stop, retry = "refresh_1", copy, attach = "attachment_2", file, chat = "chat_1"
-    case agent = "sparkles", claude, grok, openai, gemini = "google_gemini"
-    case edit = "pencil", delete = "delete_3", undo = "back_2", move = "transfer", split = "scissors", bulb = "bulb_2", broom
+    case send = "arrow_up", stop, retry = "refresh_anticlockwise_1", copy = "documents", attach = "attachment_2", file, chat = "chat_1"
+    case agent = "sparkles"
+    case edit = "pencil", delete = "delete_3", undo = "corner_up_left", move = "transfer", split = "scissors", bulb = "bulb_2", broom
     case deck = "book_6", newDeck = "new_folder", tag, flag = "flag_3", pause, volume, play
     case filter = "filter_2", sort = "sort_descending", eye = "eye_2", link = "external_link"
-    case noteTypes = "classify", picture = "pic_2", box, history, time, streak = "lightning", flash, brain, target
-    case palette, storage, user = "user_3", sun, moon, warning = "alert", done = "check_circle", empty = "round", inbox
+    case noteTypes = "classify", picture = "pic_2", box, history = "history_anticlockwise", time, streak = "lightning", flash, brain, target
+    case palette, calendar, storage, user = "user_3", sun, moon, warning = "alert", done = "check_circle", empty = "round", inbox
+    case jump = "arrow_down", login = "exit", minus = "minus_thin"
     case bold, italic, underline, list = "list_check", formula, cloze = "braces"
 
     func name(filled: Bool) -> String { "Icons/\(rawValue)_\(filled ? "fill" : "line")" }
@@ -76,11 +78,14 @@ struct Icon: View {
 /// Hauptaktion: neutrale Kapsel in Textfarbe.
 struct PrimaryButtonStyle: ButtonStyle {
     var large = false
-    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, large: large) }
+    /// Nur für Endgültiges wie Löschen.
+    var tint: Color?
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, large: large, tint: tint) }
 
     private struct Face: View {
         let configuration: Configuration
         let large: Bool
+        let tint: Color?
         @Environment(\.isEnabled) private var enabled
         @State private var hover = false
         var body: some View {
@@ -89,8 +94,8 @@ struct PrimaryButtonStyle: ButtonStyle {
                 .foregroundStyle(Theme.canvas)
                 .padding(.horizontal, large ? 26 : 15)
                 .frame(height: large ? 44 : 30)
-                .background(.primary.opacity(configuration.isPressed ? 0.72 : hover ? 0.84 : 0.94), in: .capsule)
-                .opacity(enabled ? 1 : 0.28)
+                .background((tint ?? .primary).opacity(configuration.isPressed ? 0.72 : hover ? 0.84 : 0.94), in: .capsule)
+                .opacity(enabled ? 1 : 0.4)
                 .contentShape(.capsule)
                 .onHover { hover = $0 }
         }
@@ -204,6 +209,73 @@ struct Switcher<Value: Hashable>: View {
     }
 }
 
+// MARK: Eingaben
+
+private struct FieldFace: ViewModifier {
+    @FocusState private var focused: Bool
+    func body(content: Content) -> some View {
+        content.textFieldStyle(.plain).font(.system(size: 13)).focused($focused)
+            .padding(.horizontal, 11).frame(height: 32)
+            .background(.primary.opacity(0.05), in: .rect(cornerRadius: 8))
+            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(focused ? 0.28 : 0.07)) }
+    }
+}
+extension View {
+    /// Einheitliches Aussehen aller einzeiligen Textfelder.
+    func field() -> some View { modifier(FieldFace()) }
+}
+
+/// Zahl mit Minus und Plus.
+struct NumberField: View {
+    let name: String
+    @Binding var value: Int
+    var range = 1...9999
+    var body: some View {
+        HStack(spacing: 2) {
+            step(.minus, "Weniger", -1)
+            TextField(name, value: Binding(get: { value }, set: { value = min(max($0, range.lowerBound), range.upperBound) }), format: .number.grouping(.never))
+                .textFieldStyle(.plain).font(.system(size: 14, weight: .medium)).multilineTextAlignment(.center).frame(width: 56)
+            step(.add, "Mehr", 1)
+        }
+        .padding(.horizontal, 3).frame(height: 36).background(.primary.opacity(0.05), in: .rect(cornerRadius: 10))
+    }
+    private func step(_ glyph: Glyph, _ label: String, _ by: Int) -> some View {
+        Button { value = min(max(value + by, range.lowerBound), range.upperBound) } label: { Icon(glyph, size: 15).frame(width: 30, height: 30) }
+            .buttonStyle(WashButtonStyle(radius: 8)).buttonRepeatBehavior(.enabled).accessibilityLabel(label)
+    }
+}
+
+/// Auswahl aus wenigen Zeilen, die gewählte trägt einen Haken.
+struct OptionList<Value: Hashable>: View {
+    let options: [(value: Value, name: String)]
+    @Binding var selection: Value
+    var body: some View {
+        VStack(spacing: 1) {
+            ForEach(options, id: \.value) { option in
+                Button { selection = option.value } label: {
+                    HStack { Text(option.name).font(.system(size: 13.5)); Spacer(); if option.value == selection { Icon(.check, size: 16) } }
+                        .padding(.horizontal, 12).frame(height: 36)
+                }
+                .buttonStyle(WashButtonStyle(selected: option.value == selection, radius: 9))
+                .accessibilityAddTraits(option.value == selection ? .isSelected : [])
+            }
+        }
+    }
+}
+
+/// Auswahl als Text mit Pfeil, öffnet ein eigenes Menü.
+struct ChoiceButton: View {
+    let title: String
+    var filled = false
+    @MenuBuilder let entries: () -> [MenuEntry]
+    var body: some View {
+        MenuButton(selected: filled, radius: 8, entries: entries) {
+            HStack(spacing: 4) { Text(title).font(.system(size: 13)).lineLimit(1).truncationMode(.head); Icon(.down, size: 15).foregroundStyle(.secondary) }
+                .padding(.leading, 10).padding(.trailing, 6).frame(height: 30)
+        }
+    }
+}
+
 // MARK: Flächen
 
 struct Panel<Content: View>: View {
@@ -269,11 +341,10 @@ struct SheetFrame<Content: View, Footer: View>: View {
     @ViewBuilder var footer: Footer
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.system(size: 17, weight: .semibold)).padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 16)
+            Text(title).font(.system(size: 17, weight: .semibold)).padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 14)
             content
-            HStack(spacing: 8) { Spacer(); footer }.padding(.horizontal, 24).padding(.vertical, 18)
+            HStack(spacing: 8) { Spacer(); footer }.padding(.horizontal, 22).padding(.vertical, 18)
         }
         .frame(width: width)
-        .background(Theme.canvas)
     }
 }

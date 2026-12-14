@@ -3,39 +3,44 @@ import SwiftUI
 
 struct NoteTypesSheet: View {
     @Environment(Library.self) private var library
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeSheet) private var dismiss
     @State private var selected: Int64?
     @State private var type: Anki_Notetypes_Notetype?
     @State private var original: Anki_Notetypes_Notetype?
     @State private var tab = 0
     @State private var template = 0
-    @State private var deleting = false
 
     var body: some View {
         SheetFrame(title: "Notiztypen", width: 980) {
             HStack(spacing: 0) {
-                List(library.noteTypes, selection: $selected) { item in
-                    HStack { Text(item.name).lineLimit(1); Spacer(); Text(item.count, format: .number).foregroundStyle(.secondary).monospacedDigit() }.tag(item.id)
-                }
-                .scrollContentBackground(.hidden).frame(width: 230)
+                ScrollView {
+                    VStack(spacing: 1) {
+                        ForEach(library.noteTypes) { item in
+                            Button { selected = item.id } label: {
+                                HStack { Text(item.name).font(.system(size: 13)).lineLimit(1); Spacer(); Text(item.count, format: .number).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit() }.padding(.horizontal, 10).frame(height: 32)
+                            }.buttonStyle(WashButtonStyle(selected: item.id == selected, radius: 8))
+                        }
+                    }.padding(8)
+                }.frame(width: 230)
                 Hairline(vertical: true)
                 if type != nil { editor } else { Color.clear }
             }
             .frame(height: 500).overlay(alignment: .top) { Hairline() }.overlay(alignment: .bottom) { Hairline() }
         } footer: {
             Button("Kopieren") { duplicate() }.buttonStyle(QuietButtonStyle()).disabled(type == nil)
-            Button("Löschen") { deleting = true }.buttonStyle(QuietButtonStyle()).disabled(type == nil || library.noteTypes.count < 2)
-            Button("Schließen") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(QuietButtonStyle())
+            Button("Löschen") { askDelete() }.buttonStyle(QuietButtonStyle()).disabled(type == nil || library.noteTypes.count < 2)
+            Button("Schließen") { dismiss() }.buttonStyle(QuietButtonStyle())
             Button("Sichern") { save() }.buttonStyle(PrimaryButtonStyle()).disabled(type == original || type == nil)
         }
         .onAppear { selected = library.noteTypes.first?.id }
         .onChange(of: selected) { load() }
-        .confirmationDialog("„\(type?.name ?? "")“ und alle zugehörigen Karten löschen?", isPresented: $deleting) {
-            Button("Löschen", role: .destructive) {
-                guard let id = selected else { return }
-                library.perform("Gelöscht") { var r = Anki_Notetypes_NotetypeId(); r.ntid = id; _ = try $0.removeNotetype(r) }
-                selected = library.noteTypes.first?.id
-            }
+    }
+
+    private func askDelete() {
+        guard let type, let id = selected else { return }
+        library.confirmation = .init(title: "\(type.name) löschen?", detail: "Alle Karten mit diesem Notiztyp werden mit gelöscht.", button: "Löschen") {
+            library.perform("Gelöscht") { var r = Anki_Notetypes_NotetypeId(); r.ntid = id; _ = try $0.removeNotetype(r) }
+            selected = library.noteTypes.first?.id
         }
     }
 
@@ -44,16 +49,15 @@ struct NoteTypesSheet: View {
     private var editor: some View {
         VStack(spacing: 12) {
             HStack {
-                TextField("Name", text: bound.name).textFieldStyle(.roundedBorder).frame(width: 220)
+                TextField("Name", text: bound.name).field().frame(width: 220)
                 Spacer()
-                Picker("Bereich", selection: $tab) { Text("Felder").tag(0); Text("Vorderseite").tag(1); Text("Rückseite").tag(2); Text("Stil").tag(3) }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                Switcher(options: [(0, "Felder"), (1, "Vorderseite"), (2, "Rückseite"), (3, "Stil")], selection: $tab)
             }
             if tab == 0 { fields } else {
                 HStack(spacing: 14) {
                     VStack(spacing: 8) {
                         if tab < 3, bound.wrappedValue.templates.count > 1 {
-                            Picker("Karte", selection: $template) { ForEach(Array(bound.wrappedValue.templates.enumerated()), id: \.offset) { Text($1.name).tag($0) } }
+                            HStack { ChoiceButton(title: bound.wrappedValue.templates[template].name, filled: true) { for (i, item) in bound.wrappedValue.templates.enumerated() { MenuEntry.item(item.name, checked: i == template) { template = i } } }; Spacer() }
                         }
                         CodeEditor(text: tab == 3 ? bound.config.css : tab == 1 ? bound.templates[template].config.qFormat : bound.templates[template].config.aFormat)
                     }

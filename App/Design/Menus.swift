@@ -46,35 +46,72 @@ final class Menus {
     private(set) var entries: [MenuEntry] = []
     private(set) var anchor = CGRect.zero
     private(set) var owner: UUID?
+    struct DeckRequest { var selected: Int64; var all: String?; let pick: @MainActor (Int64) -> Void }
+    private(set) var decks: DeckRequest?
     var row: Int?
     /// Zeile, deren Untermenü offen ist.
     var open: Int?
     var subrow: Int?
     /// Flächen der offenen Menüs, in Fensterkoordinaten von oben links.
     @ObservationIgnored var frames: [CGRect] = []
+    /// true, solange ein Dialog offen ist. Rechtsklicks darunter zählen dann nicht.
+    @ObservationIgnored var suspended = false
     @ObservationIgnored private var monitor: Any?
 
     func show(_ entries: [MenuEntry], at anchor: CGRect, owner: UUID) {
         guard !entries.isEmpty else { return }
         close(); Tips.shared.clear()
         self.entries = entries; self.anchor = anchor; self.owner = owner
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in MainActor.assumeIsolated { Menus.shared.handle(event) } ? nil : event }
+        watch()
+    }
+    private func watch() {
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]) { event in
+            MainActor.assumeIsolated { event.type == .keyDown ? Menus.shared.handle(event) : Menus.shared.handleMouse(event) } ? nil : event
+        }
+    }
+    /// Stapelauswahl. Ohne eigene Stelle erscheint sie dort, wo zuletzt ein Menü aufging.
+    func chooseDeck(selected: Int64 = -1, all: String? = nil, at place: CGRect? = nil, owner: UUID = UUID(), pick: @escaping @MainActor (Int64) -> Void) {
+        let place = place ?? anchor
+        close(); Tips.shared.clear()
+        anchor = place; self.owner = owner; decks = .init(selected: selected, all: all, pick: pick); watch()
     }
     func close() {
         if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil; entries = []; frames = []; owner = nil; row = nil; open = nil; subrow = nil
+        monitor = nil; entries = []; decks = nil; frames = []; owner = nil; row = nil; open = nil; subrow = nil
+    }
+    /// SwiftUI meldet den Zeiger manchmal noch, wenn das Menü schon zu ist. Dann gibt es die Zeile nicht mehr.
+    func hover(_ index: Int) {
+        guard let entry = entries[safe: index] else { return }
+        row = index; subrow = nil; open = entry.children.isEmpty ? nil : index
+    }
+    func hover(sub index: Int) {
+        guard let open, entries[safe: open]?.children.indices.contains(index) == true else { return }
+        subrow = index
     }
     func run(_ entry: MenuEntry) {
         guard entry.selectable, entry.children.isEmpty else { return }
         close(); entry.action()
     }
 
+    /// Der erste Klick daneben schließt, ebenso Scrollen außerhalb. true, wenn das Ereignis damit erledigt ist.
+    func handleMouse(_ event: NSEvent) -> Bool {
+        guard owner != nil else { return false }
+        if let content = event.window?.contentView {
+            let p = content.convert(event.locationInWindow, from: nil), point = CGPoint(x: p.x, y: content.isFlipped ? p.y : content.bounds.height - p.y)
+            if frames.contains(where: { $0.contains(point) }) { return false }
+        }
+        close()
+        return event.type == .leftMouseDown && !event.modifierFlags.contains(.control)
+    }
+
     /// true, wenn das Menü die Taste verbraucht hat.
     func handle(_ event: NSEvent) -> Bool {
         guard owner != nil else { return false }
         if event.modifierFlags.contains(.command) { close(); return false }
-        let inSub = open != nil && subrow != nil
-        let list = inSub ? entries[open!].children : entries, current = inSub ? subrow : row
+        // In der Stapelauswahl wird getippt, nur Esc gehört dem Menü.
+        if decks != nil { if event.keyCode == 53 { close(); return true }; return false }
+        let sub = subrow == nil ? nil : open.flatMap { entries[safe: $0]?.children }, inSub = sub != nil
+        let list = sub ?? entries, current = inSub ? subrow : row
         func step(_ by: Int) {
             var i = current ?? (by > 0 ? -1 : list.count)
             repeat { i += by } while list.indices.contains(i) && !list[i].selectable
@@ -87,7 +124,7 @@ final class Menus {
         case 126: step(-1)
         case 123: subrow = nil; open = nil
         case 124: enter(current, list)
-        case 36, 76, 49: if let current { list[current].children.isEmpty ? run(list[current]) : enter(current, list) }
+        case 36, 76, 49: if let current, list.indices.contains(current) { list[current].children.isEmpty ? run(list[current]) : enter(current, list) }
         default:
             let key = event.keyCode == 51 ? "⌫" : (event.charactersIgnoringModifiers ?? "").uppercased()
             if let entry = list.first(where: { $0.keys == key && $0.selectable }) { run(entry) }
@@ -95,7 +132,7 @@ final class Menus {
         return true
     }
     private func enter(_ index: Int?, _ list: [MenuEntry]) {
-        guard let index, !list[index].children.isEmpty, open == nil || subrow == nil else { return }
+        guard let index, list.indices.contains(index), !list[index].children.isEmpty, open == nil || subrow == nil else { return }
         open = index; subrow = list[index].children.firstIndex(where: \.selectable)
     }
 }
@@ -119,7 +156,7 @@ struct MenuButton<Label: View>: View {
 }
 
 extension View {
-    /// Rechtsklickmenü.
+    /// Rechtsklickmenü. Ruht, solange ein Dialog offen ist.
     func cardMenu(_ prepare: @escaping () -> Void = {}, @MenuBuilder _ entries: @escaping () -> [MenuEntry]) -> some View {
         overlay { RightClick { point in prepare(); Menus.shared.show(entries(), at: CGRect(origin: point, size: .zero), owner: UUID()) }.allowsHitTesting(false) }
     }
@@ -153,14 +190,7 @@ final class RightClickArea: NSView {
             let p = view.convert(event.locationInWindow, from: nil)
             return CGPoint(x: p.x, y: view.isFlipped ? p.y : view.bounds.height - p.y)
         }
-        // Ein Klick neben das offene Menü schließt es und tut sonst nichts.
-        if Menus.shared.owner != nil {
-            let point = top(content)
-            if Menus.shared.frames.contains(where: { $0.contains(point) }) { return false }
-            Menus.shared.close()
-            if event.type == .leftMouseDown { return true }
-        }
-        guard event.type == .rightMouseDown || event.modifierFlags.contains(.control), event.window?.attachedSheet == nil,
+        guard event.type == .rightMouseDown || event.modifierFlags.contains(.control), !Menus.shared.suspended,
               let area = areas.allObjects.filter({ $0.window === event.window && $0.visibleRect.intersection($0.bounds).contains($0.convert(event.locationInWindow, from: nil)) }).min(by: { $0.bounds.height < $1.bounds.height }) else { return false }
         area.open(top(content))
         return true
@@ -182,16 +212,18 @@ struct MenuLayer: View {
                 let origin = place(anchor, in: box.size)
                 ZStack(alignment: .topLeading) {
                     Color.clear.contentShape(.rect)
-                    MenuPanel(entries: menus.entries, row: menus.row, limit: box.size.height - 16) { menus.row = $0; menus.subrow = nil; menus.open = menus.entries[$0].children.isEmpty ? nil : $0 } run: { menus.run(menus.entries[$0]) }
+                    Group {
+                        if let decks = menus.decks { DeckTreePanel(request: decks, limit: box.size.height - 16) }
+                        else { MenuPanel(entries: menus.entries, row: menus.row, limit: box.size.height - 16) { menus.hover($0) } run: { if let entry = menus.entries[safe: $0] { menus.run(entry) } } }
+                    }
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
                         .offset(x: origin.x, y: origin.y)
                         .onChange(of: CGRect(origin: CGPoint(x: origin.x + shift.x, y: origin.y + shift.y), size: size), initial: true) { menus.frames = [$1] + menus.frames.dropFirst() }
                         .opacity(size == .zero ? 0 : 1)
-                    if let open = menus.open, size != .zero {
-                        let children = menus.entries[open].children
+                    if let open = menus.open, let children = menus.entries[safe: open]?.children, size != .zero {
                         let right = origin.x + size.width - 3, fits = right + subsize.width < box.size.width - 8
                         let y = origin.y + MenuPanel.offset(of: open, in: menus.entries)
-                        MenuPanel(entries: children, row: menus.subrow, limit: box.size.height - 16) { menus.subrow = $0 } run: { menus.run(children[$0]) }
+                        MenuPanel(entries: children, row: menus.subrow, limit: box.size.height - 16) { menus.hover(sub: $0) } run: { if let entry = children[safe: $0] { menus.run(entry) } }
                             .onGeometryChange(for: CGSize.self) { $0.size } action: { subsize = $0 }
                             .offset(x: fits ? right : max(8, origin.x - subsize.width + 3), y: max(8, min(y, box.size.height - subsize.height - 8)))
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { _ in
@@ -204,6 +236,7 @@ struct MenuLayer: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in menus.close() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResizeNotification)) { _ in if menus.owner != nil { menus.close() } }
     }
 
     /// Unter dem Auslöser, an dem Rand ausgerichtet, an dem Platz ist.
@@ -239,7 +272,7 @@ private struct MenuPanel: View {
         .frame(height: min(content, limit - 10))
         .padding(5)
         .frame(minWidth: 190, maxWidth: 340).fixedSize(horizontal: true, vertical: false)
-        .background(Theme.menu, in: .rect(cornerRadius: 15))
+        .background(Theme.menu).clipShape(.rect(cornerRadius: 15))
         .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.primary.opacity(0.1)))
         .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
     }

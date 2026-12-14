@@ -5,20 +5,27 @@ import SwiftUI
 
 enum Route: Hashable {
     case today, cards, stats, settings
-    case deck(Int64)
+    /// Übersicht, Kartenliste und Optionen eines Stapels.
+    case deck(Int64), manage(Int64), options(Int64)
     case tag(String)
+    case compose, anki
+
+    /// Seiten mit Zurück-Knopf.
+    var isDetail: Bool { switch self { case .settings, .manage, .options, .compose, .anki: true; default: false } }
+    var deckID: Int64? { switch self { case .deck(let id), .manage(let id), .options(let id): id; default: nil } }
 }
 
 enum Sheet: Identifiable {
-    case addNote(deck: Int64?)
     case importFile(URL)
     case export(deck: Int64?)
-    case deckOptions(Int64)
     case customStudy(Int64)
     case noteTypes
     case occlusion(deck: Int64?)
     case newDeck(parent: Int64?)
     case renameDeck(Int64, String)
+    case deckText(Int64)
+    case editNote(Int64)
+    case profile
     var id: String { String(describing: self) }
 }
 
@@ -56,6 +63,15 @@ final class Library {
     var settingsPage = SettingsPage.appearance
     var sheet: Sheet?
     var session: ReviewSession?
+    var confirmation: Confirmation?
+    var question: Question?
+    /// Bereich der Stapeloptionen, zu dem gesprungen werden soll.
+    var optionsJump: Setting.Section?
+    /// Offene Karte der Seite „Neue Karte“. Bleibt erhalten, wenn man zwischendurch woanders hinsieht.
+    var draft = NoteDraft()
+    var hasModal: Bool { sheet != nil || confirmation != nil || question != nil || errorMessage != nil }
+    /// true, solange Tasten der Seite darunter ruhen müssen.
+    var keysBusy: Bool { typing || showPalette || hasModal || Menus.shared.owner != nil || agent.pickingModel }
     var showAgent = false
     var showPalette = false
     var selection = Set<Int64>()
@@ -65,7 +81,9 @@ final class Library {
     var typing = false
     /// Steigt, wenn das Eingabefeld des Agenten den Fokus bekommen soll.
     var composing = 0
-    @ObservationIgnored private var beforeSettings = Route.today
+    private struct Stop { let route: Route; let session: ReviewSession? }
+    /// Seiten, zu denen „Zurück“ führt, samt angefangener Lernrunde.
+    private var trail: [Stop] = []
     var sidebarOpen = UserDefaults.standard.object(forKey: "sidebarOpen") as? Bool ?? true {
         didSet { UserDefaults.standard.set(sidebarOpen, forKey: "sidebarOpen") }
     }
@@ -106,17 +124,35 @@ final class Library {
 
     // MARK: Ansicht
 
-    /// Öffnet einen Stapel wie in Anki: direkt mit der ersten Karte. Leere Stapel zeigen die Kartenliste.
+    /// Öffnet die Übersicht eines Stapels.
     func open(_ deck: Deck) {
-        if deck.total == 0 { go(.deck(deck.id)) } else if session?.deckID != deck.id { study(deck.id) }
+        go(.deck(deck.id))
     }
     func go(_ target: Route) {
-        if target == .settings, route != .settings { beforeSettings = route }
-        session?.end()
-        if target != route { selection = []; picked = false }
+        if target.isDetail, let session {
+            // Optionen, Kartenliste und Co. unterbrechen das Lernen nur. „Zurück“ führt wieder genau zu dieser Karte.
+            session.pause(); self.session = nil
+            trail.append(.init(route: route, session: session))
+        } else {
+            session?.end()
+            guard target != route else { return }
+            if target.isDetail { trail.removeAll { $0.route == target }; trail.append(.init(route: route, session: nil)) } else { trail = [] }
+        }
+        selection = []; picked = false
         route = target
     }
-    func leaveSettings() { go(beforeSettings) }
+    /// Zurück zur Seite, von der aus geöffnet wurde.
+    func back() {
+        session?.end()
+        selection = []; picked = false
+        let stop = trail.popLast(), target = stop?.route ?? .today, gone = target.deckID.map { deck($0) == nil } == true
+        route = gone ? .today : target
+        if !gone, let paused = stop?.session { session = paused; paused.resume() }
+    }
+    func compose(in deck: Int64?) {
+        if let deck, self.deck(deck)?.filtered == false { draft.deck = deck }
+        go(.compose)
+    }
 
     // MARK: Zustand
 
@@ -132,7 +168,7 @@ final class Library {
             let undo = try client.getUndoStatus()
             undoLabel = undo.undo; redoLabel = undo.redo
             revision += 1
-            if case .deck(let id) = route, deck(id) == nil { go(.today) }
+            if let id = route.deckID, deck(id) == nil { trail = []; go(.today) }
         } catch { errorMessage = error.localizedDescription }
     }
 
@@ -147,7 +183,7 @@ final class Library {
     private static func flatten(_ deck: Deck) -> [Deck] { [deck] + (deck.children ?? []).flatMap(flatten) }
 
     func deck(_ id: Int64) -> Deck? { flatDecks.first { $0.id == id } }
-    var currentDeckID: Int64? { if let session { session.deckID } else if case .deck(let id) = route { id } else { nil } }
+    var currentDeckID: Int64? { if let session { session.deckID } else { route.deckID } }
     var totalReady: Int { decks.reduce(0) { $0 + $1.ready } }
 
     /// Führt eine Änderung aus, meldet Fehler und lädt danach neu.
@@ -185,7 +221,8 @@ final class Library {
 
     // MARK: Stapel
 
-    func study(_ id: Int64) { session?.end(); session = ReviewSession(library: self, deckID: id) }
+    /// Nach dem Lernen steht man wieder auf der Übersicht.
+    func study(_ id: Int64) { go(.deck(id)); session = ReviewSession(library: self, deckID: id) }
 
     func createDeck(_ name: String) {
         let id = perform { client -> Int64 in
@@ -322,6 +359,8 @@ final class Library {
         } catch { errorMessage = error.localizedDescription }
     }
 
+    /// Ohne eigene Anki-Sammlung auf diesem Mac geht es gleich zur Dateiauswahl.
+    func startImport() { if AnkiProfile.exists { go(.anki) } else { pickImport() } }
     func openFile(_ url: URL) { sheet = .importFile(url) }
     func pickImport() {
         let panel = NSOpenPanel()

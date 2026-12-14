@@ -13,7 +13,7 @@ final class SnapshotTests: XCTestCase {
         let only = env["KARTO_ONLY"]?.split(separator: ",").map(String.init)
         let root = FileManager.default.temporaryDirectory.appending(path: "karto-shots-\(UUID().uuidString)")
         try FileManager.default.copyItem(atPath: demo, toPath: root.path)
-        for key in ["openDecks", "detailOpen", "sidebarOpen", "agentWidth", "sidebarWidth", "detailWidth"] { UserDefaults.standard.removeObject(forKey: key) }
+        for key in ["openDecks", "detailOpen", "sidebarOpen", "agentWidth", "sidebarWidth", "detailShare", "agent.gemini.path", "agentProvider", "agent.claude.model", "agentEffort"] { UserDefaults.standard.removeObject(forKey: key) }
         let library = try Library(root: root)
         NSApplication.shared.setActivationPolicy(.accessory)
         let host = NSHostingView(rootView: RootView().environment(library).frame(minWidth: 980, minHeight: 640))
@@ -23,6 +23,8 @@ final class SnapshotTests: XCTestCase {
 
         // Für öffentliche Bilder bleiben nur die Beispielstapel.
         if env["KARTO_SAMPLES"] != nil { for deck in library.decks where !["Hauptstädte", "Mathematik"].contains(deck.name) { library.deleteDeck(deck.id) }; library.toast = nil }
+        if let path = env["KARTO_GEMINI"] { Provider.gemini.customPath = path }
+        defer { Provider.gemini.customPath = "" }
         let decks = library.decks
         let big = try XCTUnwrap(decks.max { $0.total < $1.total }), math = decks.first { $0.name == "Mathematik" } ?? big
         let scenes: [(String, CGFloat, () async -> Void)] = [
@@ -30,6 +32,16 @@ final class SnapshotTests: XCTestCase {
             ("heute-agent", 1240, { library.go(.today); library.showAgent = true }),
             ("stapel", 1240, { library.go(.deck(big.id)) }),
             ("stapel-agent", 1240, { library.go(.deck(big.id)); library.showAgent = true }),
+            ("verwalten", 1240, { library.go(.manage(big.id)) }),
+            ("optionen", 1240, { library.go(.options(big.id)) }),
+            ("optionen-hoch", 1240, { library.go(.options(big.id)); window.setContentSize(.init(width: 1240, height: 3300)) }),
+            ("stapelwahl", 1240, { library.go(.today); library.showAgent = true; try? await Task.sleep(for: .seconds(0.3)); Menus.shared.chooseDeck(selected: library.flatDecks.first { $0.level == 4 }?.id ?? big.id, all: "Alle Stapel", at: .init(x: 930, y: 720, width: 120, height: 30)) { _ in } }),
+            ("analysewahl", 1240, { library.go(.stats); try? await Task.sleep(for: .seconds(0.8)); Menus.shared.chooseDeck(selected: big.id, all: "Alle Stapel", at: .init(x: 850, y: 11, width: 110, height: 30)) { _ in } }),
+            ("mehr-lernen", 1240, { library.go(.deck(big.id)); library.sheet = .customStudy(big.id) }),
+            ("loeschen", 1240, { library.go(.deck(big.id)); library.confirmation = .init(title: "\(big.name) löschen?", detail: "33 Karten werden mit gelöscht. Mit ⌘Z lässt sich das widerrufen.", button: "Löschen") {} }),
+            ("anki", 1240, { library.go(.anki) }),
+            ("modelle", 1240, { library.go(.today); library.showAgent = true; await library.agent.check(); library.agent.pickingModel = true }),
+            ("profil", 1240, { library.go(.today); Menus.shared.show([.item("Profil", glyph: .user) {}, .item("Einstellungen", keys: ",", glyph: .settings) {}, .menu("Darstellung", glyph: .palette) { MenuEntry.item("Hell") {} }, .divider, .item("Anki übernehmen", glyph: .importFile) {}, .item("Jetzt sichern", glyph: .storage) {}], at: .init(x: 8, y: 750, width: 240, height: 42), owner: UUID()) }),
             ("unterstapel", 1240, { library.go(.deck(big.children?.first?.id ?? big.id)) }),
             ("karten-schmal", 980, { library.go(.cards); library.showAgent = true }),
             ("frage", 1240, { library.study(big.id) }),
@@ -41,7 +53,7 @@ final class SnapshotTests: XCTestCase {
             ("einstellungen", 1240, { library.settingsPage = .learning; library.go(.settings) }),
             ("einstellungen-agent", 1240, { library.settingsPage = .agent; library.go(.settings); library.showAgent = true; await library.agent.check() }),
             ("chat-vorschlag", 1240, {
-                library.go(.deck(math.id)); library.showAgent = true
+                library.go(.manage(math.id)); library.showAgent = true
                 let ids = library.noteIDs(for: (try? library.search("deck:Mathematik", sort: "noteCrt", reverse: false)) ?? [])
                 library.agent.newChat()
                 library.agent.chat.title = "Ableitungen ergänzen"
@@ -79,7 +91,7 @@ final class SnapshotTests: XCTestCase {
             }),
             ("menue-stapel", 1240, {
                 library.go(.today); try? await Task.sleep(for: .seconds(0.3))
-                Menus.shared.show(library.menu(for: big, delete: {}), at: .init(x: 216, y: 333, width: 26, height: 24), owner: UUID()); Menus.shared.row = 4
+                Menus.shared.show(library.menu(for: big), at: .init(x: 216, y: 333, width: 26, height: 24), owner: UUID()); Menus.shared.row = 4
             }),
             ("menue-markierung", 1240, {
                 library.study(big.id); try? await Task.sleep(for: .seconds(0.5))
@@ -87,20 +99,18 @@ final class SnapshotTests: XCTestCase {
                 Menus.shared.row = 2; Menus.shared.open = 2; Menus.shared.subrow = 2
             }),
             ("palette", 1240, { library.go(.today); library.showPalette = true }),
-            ("neue-karte", 1240, { library.go(.today); library.sheet = .addNote(deck: big.id) }),
+            ("neue-karte", 1240, { library.draft = NoteDraft(); library.compose(in: math.id) }),
+            ("neue-karte-inhalt", 1240, { library.draft = NoteDraft(); library.draft.deck = big.id; library.draft.type = library.usualType(in: big.id) ?? 0; library.draft.fields = ["What is <b>market research</b>?", "Systematic gathering of information", "Kurz: sammeln und deuten"]; library.go(.compose); library.showAgent = false }),
         ]
         for dark in [true, false] {
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             for (name, width, prepare) in scenes where only.map({ $0.contains { name.hasPrefix($0) } }) ?? true {
-                Menus.shared.close(); library.session = nil; library.agent.newChat(); library.showAgent = false; library.showPalette = false; library.sheet = nil
+                Menus.shared.close(); library.session = nil; library.agent.newChat(); library.showAgent = false; library.showPalette = false; library.sheet = nil; library.confirmation = nil; library.agent.pickingModel = false
                 window.setContentSize(.init(width: width, height: 800))
                 await prepare()
-                try await Task.sleep(for: .seconds(0.3))
-                keepDrawing(window)
+                for _ in 0..<3 { keepDrawing(window); try await Task.sleep(for: .seconds(0.25)) }
                 try await Task.sleep(for: .seconds(1.4))
-                let target = window.attachedSheet ?? window
-                try shoot(target).write(to: URL(filePath: folder).appending(path: "\(name)-\(dark ? "dunkel" : "hell").png"))
-                if let sheet = window.attachedSheet { window.endSheet(sheet); library.sheet = nil; try await Task.sleep(for: .seconds(0.5)) }
+                try shoot(window).write(to: URL(filePath: folder).appending(path: "\(name)-\(dark ? "dunkel" : "hell").png"))
             }
         }
         XCTAssertNil(library.errorMessage)
@@ -115,7 +125,7 @@ final class SnapshotTests: XCTestCase {
             }
             view.subviews.forEach(visit)
         }
-        (window.attachedSheet ?? window).contentView.map(visit)
+        window.contentView.map(visit)
     }
 
     /// Eigene Fenster darf jede App abbilden, auch die Webansichten darin.

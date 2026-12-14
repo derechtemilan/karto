@@ -1,13 +1,12 @@
 import AnkiCore
 import SwiftUI
 
-struct DeckView: View {
+/// Kartenliste eines Stapels.
+struct ManageView: View {
     @Environment(Library.self) private var library
     let deckID: Int64
     var body: some View {
-        if let deck = library.deck(deckID) {
-            CardsView(scope: "deck:" + quoted(deck.path), title: deck.name, deck: deck)
-        }
+        if let deck = library.deck(deckID) { CardsView(scope: "deck:" + quoted(deck.path), title: "Karten", deck: deck) }
     }
 }
 
@@ -24,17 +23,14 @@ struct CardsView: View {
     @State private var loaded = false
     @State private var invalid = false
     @State private var detail: Detail = .preview
-    @State private var deleting = false
-    @State private var prompt: Prompt?
-    @State private var text = ""
     @State private var fits = true
     @AppStorage("sort") private var sort = "noteCrt"
     @AppStorage("sortReverse") private var reverse = true
     @AppStorage("detailOpen") private var detailOpen = true
-    @AppStorage("detailWidth") private var detailWidth = 400.0
+    /// Anteil der Breite. Standard ist die Hälfte.
+    @AppStorage("detailShare") private var detailShare = 0.5
 
     enum Detail: String, CaseIterable { case preview = "Vorschau", edit = "Bearbeiten", info = "Verlauf" }
-    enum Prompt: String { case addTag = "Tag hinzufügen", removeTag = "Tag entfernen", due = "Fällig in Tagen" }
 
     private static let tableWidth: CGFloat = 300, detailMinimum: CGFloat = 300
     private static let sorts = [("noteCrt", "Erstellt"), ("noteFld", "Vorderseite"), ("cardDue", "Fällig"), ("cardIvl", "Intervall"),
@@ -63,7 +59,7 @@ struct CardsView: View {
     var body: some View {
         VStack(spacing: 0) {
             PageBar(title: title, detail: rows.isEmpty ? "" : rows.count == 1 ? "1 Karte" : "\(rows.count.formatted()) Karten") {
-                if let deck, deck.level > 1 { Breadcrumb(path: deck.path) }
+                if let deck { IconButton(.back, "Zurück", keys: "Esc") { library.back() }; Breadcrumb(path: deck.path, whole: true) }
             } actions: {
                 if !rows.isEmpty || !query.isEmpty {
                     SearchField(prompt: "Suchen", text: $query).frame(minWidth: 110, maxWidth: 220).padding(.trailing, 4)
@@ -72,24 +68,24 @@ struct CardsView: View {
                     IconButton(.eye, showsDetail ? "Vorschau ausblenden" : "Vorschau zeigen", selected: showsDetail) { if showsDetail { detailOpen = false } else { openDetail() } }
                 }
             }
-            if let deck { DeckHeader(deck: deck) }
             if rows.isEmpty && query.isEmpty {
                 if loaded {
                     EmptyState(glyph: .cards, title: "Noch keine Karten") {
                         Button("Mit Agent erstellen") {
                             library.agent.draft = "Erstelle 10 Karten zu "; library.showAgent = true; library.composing += 1
                         }.buttonStyle(QuietButtonStyle())
-                        Button("Neue Karte") { library.sheet = .addNote(deck: deck?.id) }.buttonStyle(PrimaryButtonStyle())
+                        Button("Neue Karte") { library.compose(in: deck?.id) }.buttonStyle(PrimaryButtonStyle())
                     }
                 } else { Color.clear }
             } else {
                 GeometryReader { box in
                     let room = box.size.width - Self.tableWidth, split = detailOpen && room >= Self.detailMinimum
+                    let width = Binding(get: { max(Self.detailMinimum, min(box.size.width * detailShare, room)) }, set: { detailShare = $0 / box.size.width })
                     HStack(spacing: 0) {
-                        list(width: box.size.width - (split ? max(Self.detailMinimum, min(detailWidth, room)) : 0)).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        list(width: box.size.width - (split ? width.wrappedValue : 0)).frame(maxWidth: .infinity, maxHeight: .infinity)
                         if split {
-                            ResizeLine(width: $detailWidth, range: Self.detailMinimum...max(Self.detailMinimum, min(760, room)), leading: false)
-                            inspector.frame(width: max(Self.detailMinimum, min(detailWidth, room)))
+                            ResizeLine(width: width, range: Self.detailMinimum...max(Self.detailMinimum, room), leading: false)
+                            inspector.frame(width: width.wrappedValue)
                         }
                     }
                 }
@@ -101,21 +97,13 @@ struct CardsView: View {
             guard !Task.isCancelled else { return }
             search()
         }
-        .confirmationDialog("\(selected.count == 1 ? "Notiz" : "\(selected.count) Karten") mit zugehörigen Karten löschen?", isPresented: $deleting) {
-            Button("Löschen", role: .destructive) { library.delete(cards: selected) }
+        .background {
+            if deck != nil, !library.keysBusy { Button("") { library.back() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
         }
-        .alert(prompt?.rawValue ?? "", isPresented: .init(get: { prompt != nil }, set: { if !$0 { prompt = nil } }), presenting: prompt) { kind in
-            TextField(kind == .due ? "3" : "Tag", text: $text)
-            Button("Abbrechen", role: .cancel) {}
-            Button("OK") {
-                switch kind {
-                case .addTag: library.tag(selected, text)
-                case .removeTag: library.tag(selected, text, remove: true)
-                case .due: library.setDue(selected, days: text)
-                }
-                text = ""
-            }
-        }
+    }
+
+    private func askDelete(_ ids: [Int64]) {
+        library.confirmation = .init(title: ids.count == 1 ? "Karte löschen?" : "\(ids.count) Karten löschen?", detail: "Alle Karten derselben Notizen werden mit gelöscht. Mit ⌘Z lässt sich das widerrufen.", button: "Löschen") { library.delete(cards: ids) }
     }
 
     /// Macht bei Platzmangel den Agenten zu, damit die Vorschau sichtbar wird.
@@ -146,26 +134,24 @@ struct CardsView: View {
         .scrollContentBackground(.hidden)
         .overlay { if rows.isEmpty { EmptyState(glyph: .search, title: invalid ? "Suche nicht lesbar" : "Nichts gefunden") } }
         .contextMenu(forSelectionType: Int64.self) { _ in } primaryAction: { _ in openDetail(); detail = .edit }
-        .onDeleteCommand { if !selected.isEmpty { deleting = true } }
+        .onDeleteCommand { if !selected.isEmpty { askDelete(selected) } }
     }
 
     @MenuBuilder private func actions(_ ids: [Int64]) -> [MenuEntry] {
         MenuEntry.item("Bearbeiten", keys: "E", enabled: ids.count == 1, glyph: .edit) { openDetail(); detail = .edit }
         MenuEntry.item("Mit Agent bearbeiten", keys: "A", glyph: .agent) { library.picked = true; library.showAgent = true; library.composing += 1 }
         MenuEntry.divider
-        MenuEntry.menu("Verschieben", glyph: .move) {
-            for d in library.flatDecks where !d.filtered { MenuEntry.item(d.path.replacingOccurrences(of: "::", with: " / ")) { library.move(ids, to: d.id) } }
-        }
+        MenuEntry.item("Verschieben", keys: "V", glyph: .move) { Menus.shared.chooseDeck(selected: ids.first.flatMap { library.card($0)?.deckID } ?? -1) { library.move(ids, to: $0) } }
         MenuEntry.menu("Markierung", glyph: .flag) { library.flagMenu(current: nil) { library.flag(ids, $0) } }
-        MenuEntry.item("Tag hinzufügen", keys: "T", glyph: .tag) { prompt = .addTag }
-        MenuEntry.item("Tag entfernen", glyph: .close) { prompt = .removeTag }
+        MenuEntry.item("Tag hinzufügen", keys: "T", glyph: .tag) { library.question = .init(title: "Tag hinzufügen", placeholder: "Tag") { library.tag(ids, $0) } }
+        MenuEntry.item("Tag entfernen", glyph: .close) { library.question = .init(title: "Tag entfernen", placeholder: "Tag") { library.tag(ids, $0, remove: true) } }
         MenuEntry.divider
-        MenuEntry.item("Fälligkeit setzen", keys: "F", glyph: .time) { prompt = .due }
+        MenuEntry.item("Fälligkeit setzen", keys: "F", glyph: .time) { library.question = .init(title: "Fällig in wie vielen Tagen?", placeholder: "3") { library.setDue(ids, days: $0) } }
         MenuEntry.item("Aussetzen", keys: "S", glyph: .pause) { library.suspend(ids) }
         MenuEntry.item("Fortsetzen", glyph: .play) { library.restore(ids) }
         MenuEntry.item("Zurücksetzen", glyph: .undo) { library.reset(ids) }
         MenuEntry.divider
-        MenuEntry.item("Löschen", keys: "⌫", destructive: true, glyph: .delete) { deleting = true }
+        MenuEntry.item("Löschen", keys: "⌫", destructive: true, glyph: .delete) { askDelete(ids) }
     }
 
     @ViewBuilder private var inspector: some View {
@@ -185,54 +171,6 @@ struct CardsView: View {
                 }
             }
         } else { Color.clear }
-    }
-}
-
-/// Oberstapel als anklickbarer Pfad.
-private struct Breadcrumb: View {
-    @Environment(Library.self) private var library
-    let path: String
-    var body: some View {
-        HStack(spacing: 2) {
-            let parts = path.components(separatedBy: "::")
-            ForEach(1..<parts.count, id: \.self) { n in
-                if let deck = library.flatDecks.first(where: { $0.path == parts.prefix(n).joined(separator: "::") }) {
-                    Button { library.go(.deck(deck.id)) } label: { Text(deck.name).font(.system(size: 13.5)).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 8).frame(height: 28) }
-                        .buttonStyle(WashButtonStyle())
-                    Text("/").foregroundStyle(.tertiary)
-                }
-            }
-        }
-        .layoutPriority(-1)
-    }
-}
-
-private struct DeckHeader: View {
-    @Environment(Library.self) private var library
-    let deck: Deck
-    var body: some View {
-        HStack(spacing: 24) {
-            figure(deck.new, "Neu", Theme.new); figure(deck.learn, "Lernen", Theme.learn); figure(deck.due, "Fällig", Theme.due)
-            Spacer()
-            HStack(spacing: 8) {
-                IconButton(.settings, "Stapeloptionen", keys: "⇧⌘O") { library.sheet = .deckOptions(deck.id) }.disabled(deck.filtered)
-                if deck.ready > 0 {
-                    Button("Lernen") { library.study(deck.id) }.buttonStyle(PrimaryButtonStyle()).tip("Lernen", "⌘⏎")
-                } else {
-                    Button("Mehr lernen") { library.sheet = .customStudy(deck.id) }.buttonStyle(QuietButtonStyle()).disabled(deck.total == 0)
-                }
-            }
-        }
-        .padding(.leading, 20).padding(.trailing, 14).frame(height: 60)
-        .overlay(alignment: .bottom) { Hairline() }
-    }
-    private func figure(_ n: Int, _ label: String, _ color: Color) -> some View {
-        HStack(spacing: 7) {
-            Circle().fill(n == 0 ? Theme.line : color).frame(width: 7, height: 7)
-            Text(n, format: .number).font(.system(size: 15, weight: .semibold)).foregroundStyle(n == 0 ? .secondary : .primary)
-            Text(label).font(.system(size: 13)).foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 

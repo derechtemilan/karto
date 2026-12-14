@@ -9,16 +9,18 @@ final class AudioPlayer: NSObject, AVSpeechSynthesizerDelegate {
     private var player: AVPlayer?
     private var observer: NSObjectProtocol?
     private let speech = AVSpeechSynthesizer()
+    /// true, bis alle Töne durch sind.
+    private(set) var playing = false
 
     override init() { super.init(); speech.delegate = self }
 
     func play(_ tags: [Anki_CardRendering_AVTag], media: URL) {
         stop()
-        queue = tags; self.media = media
+        queue = tags; self.media = media; playing = !tags.isEmpty
         next()
     }
     func stop() {
-        queue = []
+        queue = []; playing = false
         player?.pause(); player = nil
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
@@ -26,7 +28,7 @@ final class AudioPlayer: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     private func next() {
-        guard !queue.isEmpty else { return }
+        guard !queue.isEmpty else { playing = false; return }
         switch queue.removeFirst().value {
         case .soundOrVideo(let file):
             let url = media.appending(path: (file as NSString).lastPathComponent)

@@ -5,7 +5,7 @@ import SwiftUI
 /// Verdeckt Bereiche eines Bildes. Jeder Bereich wird eine Karte.
 struct OcclusionSheet: View {
     @Environment(Library.self) private var library
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeSheet) private var dismiss
     let initialDeck: Int64?
     @State private var deck: Int64 = 1
     @State private var url: URL?
@@ -28,14 +28,14 @@ struct OcclusionSheet: View {
                     .dropDestination(for: URL.self) { urls, _ in urls.first.map(load) != nil }
                 }
                 HStack(spacing: 16) {
-                    TextField("Titel", text: $header).textFieldStyle(.roundedBorder)
-                    DeckPicker(deck: $deck).frame(width: 220)
-                    Toggle("Alle verdecken", isOn: $hideAll)
+                    TextField("Titel", text: $header).field()
+                    DeckPicker(deck: $deck)
+                    Toggle("Alle verdecken", isOn: $hideAll).toggleStyle(.switch).controlSize(.small).tint(Theme.accent).font(.system(size: 13))
                 }
-            }.padding(.horizontal, 24)
+            }.padding(.horizontal, 22)
         } footer: {
             if !masks.isEmpty { Button("Letzte entfernen") { masks.removeLast() }.buttonStyle(QuietButtonStyle()) }
-            Button("Abbrechen") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(QuietButtonStyle())
+            Button("Abbrechen") { dismiss() }.buttonStyle(QuietButtonStyle())
             Button(masks.count == 1 ? "1 Karte erstellen" : "\(masks.count) Karten erstellen") { save() }
                 .keyboardShortcut(.defaultAction).buttonStyle(PrimaryButtonStyle()).disabled(masks.isEmpty)
         }

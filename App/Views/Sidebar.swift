@@ -3,7 +3,6 @@ import SwiftUI
 /// Linke Spalte. Wie ein Chatverlauf, nur mit den eigenen Stapeln.
 struct Sidebar: View {
     @Environment(Library.self) private var library
-    @State private var deleting: Deck?
     @AppStorage("openDecks") private var openIDs = ""
     @AppStorage("decksOpen") private var decksOpen = true
     @AppStorage("tagsOpen") private var tagsOpen = false
@@ -23,13 +22,13 @@ struct Sidebar: View {
             }
             .padding(.horizontal, 12).frame(height: Theme.bar).background { WindowDrag() }
 
-            if library.route == .settings, library.session == nil { settings } else { main }
+            switch library.route {
+            case .settings where library.session == nil: settings
+            case .options(let id) where library.session == nil: options(id)
+            default: main
+            }
         }
-        .background(Theme.side)
-        .confirmationDialog("„\(deleting?.name ?? "")“ mit \(deleting?.total ?? 0) Karten löschen?",
-                            isPresented: .init(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            Button("Löschen", role: .destructive) { if let deleting { library.deleteDeck(deleting.id) } }
-        }
+        .background { SideBackground() }
         .onChange(of: library.route, initial: true) { reveal() }
     }
 
@@ -43,12 +42,12 @@ struct Sidebar: View {
 
     @ViewBuilder private var main: some View {
         VStack(spacing: 1) {
-            SideRow(glyph: .add, title: "Neue Karte", keys: "⌘N") { library.sheet = .addNote(deck: library.currentDeckID) }
-            SideRow(glyph: .search, title: "Suchen", keys: "⌘K") { library.showPalette = true }
-            SideRow(glyph: .importFile, title: "Importieren", keys: "⇧⌘I") { library.pickImport() }
             SideRow(glyph: .today, title: "Heute", keys: "⌘1", selected: shows(.today)) { library.go(.today) }
             SideRow(glyph: .cards, title: "Alle Karten", keys: "⌘2", selected: shows(.cards)) { library.go(.cards) }
             SideRow(glyph: .stats, title: "Analyse", keys: "⌘3", selected: shows(.stats)) { library.go(.stats) }
+            SideRow(glyph: .add, title: "Neue Karte", keys: "⌘N", selected: shows(.compose)) { library.compose(in: library.currentDeckID) }.padding(.top, 10)
+            SideRow(glyph: .search, title: "Suchen", keys: "⌘K") { library.showPalette = true }
+            SideRow(glyph: .importFile, title: "Importieren", keys: "⇧⌘I", selected: shows(.anki)) { library.startImport() }
         }
         .padding(.horizontal, 8)
 
@@ -59,8 +58,8 @@ struct Sidebar: View {
                 }
                 if decksOpen {
                     ForEach(visible) { deck in
-                        DeckRow(deck: deck, isOpen: open.contains(deck.id), selected: library.session?.deckID == deck.id || shows(.deck(deck.id)),
-                                toggle: { set(deck.id, open: !open.contains(deck.id)) }, delete: { deleting = deck })
+                        DeckRow(deck: deck, isOpen: open.contains(deck.id), selected: library.currentDeckID == deck.id,
+                                toggle: { set(deck.id, open: !open.contains(deck.id)) })
                     }
                 }
                 if !library.tags.isEmpty {
@@ -77,8 +76,7 @@ struct Sidebar: View {
         .scrollIndicators(.never)
 
         Hairline()
-        SideRow(glyph: .settings, title: "Einstellungen", keys: "⌘,") { library.go(.settings) }
-            .padding(8)
+        ProfileRow().padding(8)
     }
 
     private func shows(_ route: Route) -> Bool { library.session == nil && library.route == route }
@@ -93,13 +91,109 @@ struct Sidebar: View {
 
     private var settings: some View {
         VStack(spacing: 1) {
-            SideRow(glyph: .back, title: "Zurück", keys: "Esc") { library.leaveSettings() }.padding(.bottom, 10)
+            SideRow(glyph: .back, title: "Zurück", keys: "Esc") { library.back() }.padding(.bottom, 10)
             ForEach(SettingsPage.allCases) { page in
                 SideRow(glyph: page.glyph, title: page.rawValue, selected: library.settingsPage == page) { library.settingsPage = page }
             }
             Spacer()
         }
         .padding(.horizontal, 8)
+    }
+}
+
+extension Sidebar {
+    /// Sprungmarken der Stapeloptionen.
+    fileprivate func options(_ id: Int64) -> some View {
+        let fsrs = library.value(of: .fsrs) == "true"
+        return VStack(spacing: 1) {
+            SideRow(glyph: .back, title: "Zurück", keys: "Esc") { library.back() }.padding(.bottom, 10)
+            ForEach(Setting.Section.allCases.filter { $0 != .general && !($0 == .advanced && fsrs) }) { section in
+                SideRow(glyph: section.glyph, title: section.rawValue) { library.optionsJump = section }
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 8)
+    }
+}
+
+/// Profil unten links. Öffnet ein Menü mit allem, was die App betrifft.
+private struct ProfileRow: View {
+    @Environment(Library.self) private var library
+    @AppStorage("profileName") private var name = ""
+    @AppStorage("appearance") private var appearance = "system"
+    var body: some View {
+        MenuButton(radius: 10) {
+            MenuEntry.item("Profil", glyph: .user) { library.sheet = .profile }
+            MenuEntry.item("Einstellungen", keys: ",", glyph: .settings) { library.go(.settings) }
+            MenuEntry.menu("Darstellung", glyph: .palette) {
+                for (value, title) in [("system", "System"), ("light", "Hell"), ("dark", "Dunkel")] { MenuEntry.item(title, checked: appearance == value) { appearance = value } }
+            }
+            MenuEntry.divider
+            MenuEntry.item("Anki übernehmen", glyph: .importFile) { library.go(.anki) }
+            MenuEntry.item("Jetzt sichern", glyph: .storage) { do { try library.backup(); library.toast = "Gesichert" } catch { library.errorMessage = error.localizedDescription } }
+        } label: {
+            HStack(spacing: 10) {
+                Avatar(size: 26)
+                Text(Profile.name(name)).font(.system(size: 13.5)).lineLimit(1)
+                Spacer(minLength: 4)
+                Icon(.down, size: 16).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 8).frame(height: 42)
+        }
+        .accessibilityLabel("Profil und Einstellungen")
+    }
+}
+
+enum Profile {
+    static func name(_ own: String) -> String { own.isEmpty ? NSFullUserName().components(separatedBy: " ").first ?? "Profil" : own }
+    static var picture: URL { URL.applicationSupportDirectory.appending(path: "Karto/profil.jpg") }
+}
+
+struct Avatar: View {
+    var size: CGFloat = 26
+    @AppStorage("profileName") private var name = ""
+    @AppStorage("profilePicture") private var picture = 0
+    var body: some View {
+        Group {
+            if picture > 0, let image = NSImage(contentsOf: Profile.picture) { Image(nsImage: image).resizable().scaledToFill() } else {
+                Text(Profile.name(name).prefix(1).uppercased()).font(.system(size: size * 0.48, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: size, height: size).background(LinearGradient(colors: [Color(red: 0.27, green: 0.83, blue: 0.52), Color(red: 0.02, green: 0.56, blue: 0.63)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
+        }
+        .frame(width: size, height: size).clipShape(.circle).id(picture)
+    }
+}
+
+struct ProfileSheet: View {
+    @Environment(Library.self) private var library
+    @Environment(\.closeSheet) private var close
+    @AppStorage("profileName") private var name = ""
+    @AppStorage("profilePicture") private var picture = 0
+    @State private var text = ""
+    var body: some View {
+        SheetFrame(title: "Profil", width: 380) {
+            VStack(spacing: 16) {
+                Avatar(size: 72)
+                HStack(spacing: 8) {
+                    Button("Bild wählen") { choose() }.buttonStyle(QuietButtonStyle())
+                    if picture > 0 { Button("Entfernen") { picture = 0 }.buttonStyle(QuietButtonStyle()) }
+                }
+                TextField("Name", text: $text).field()
+            }
+            .frame(maxWidth: .infinity).padding(.horizontal, 22)
+        } footer: {
+            Button("Abbrechen") { close() }.buttonStyle(QuietButtonStyle())
+            Button("Sichern") { name = text.trimmingCharacters(in: .whitespaces); close() }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)
+        }
+        .onAppear { text = Profile.name(name) }
+    }
+    private func choose() {
+        let panel = NSOpenPanel(); panel.allowedContentTypes = [.image]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            guard let data = try Attachment(url).image else { return }
+            try data.write(to: Profile.picture); picture += 1
+        } catch { library.errorMessage = error.localizedDescription }
     }
 }
 
@@ -156,15 +250,17 @@ private struct DeckRow: View {
     let isOpen: Bool
     let selected: Bool
     let toggle: () -> Void
-    let delete: () -> Void
     @State private var hover = false
     @State private var dropping = false
 
     private var hasChildren: Bool { deck.children != nil }
+    /// Kapitel zusammen haben oft mehr Karten, als das Limit des Oberstapels zulässt.
+    private var below: Int { (deck.children ?? []).reduce(0) { $0 + $1.ready } }
+    private var limited: Bool { below > deck.ready }
 
     var body: some View {
         HStack(spacing: 2) {
-            Text(deck.name).font(.system(size: 13)).lineLimit(1).foregroundStyle(deck.level > 1 && !selected ? .secondary : .primary)
+            Text(deck.name).font(.system(size: 13)).lineLimit(1)
             if hasChildren {
                 Button(action: toggle) {
                     Icon(.right, size: 15).foregroundStyle(.tertiary).rotationEffect(.degrees(isOpen ? 90 : 0)).frame(width: 18, height: 24).contentShape(.rect)
@@ -177,7 +273,7 @@ private struct DeckRow: View {
                     Text(deck.ready, format: .number).font(.system(size: 12).monospacedDigit()).foregroundStyle(.tertiary)
                         .opacity(hover ? 0 : 1).accessibilityLabel("\(deck.ready) bereit")
                 }
-                MenuButton { library.menu(for: deck, delete: delete) } label: { Icon(.more, size: 16).frame(width: 26, height: 24) }
+                MenuButton { library.menu(for: deck) } label: { Icon(.more, size: 16).frame(width: 26, height: 24) }
                     .opacity(hover ? 1 : 0).accessibilityLabel("Aktionen für \(deck.name)")
                     .padding(.trailing, -4)
             }
@@ -187,45 +283,49 @@ private struct DeckRow: View {
         .contentShape(.rect)
         .onHover { hover = $0 }
         .onTapGesture(perform: open)
-        .cardMenu { library.menu(for: deck, delete: delete) }
+        .cardMenu { library.menu(for: deck) }
         .draggable(String(deck.id))
         .dropDestination(for: String.self) { items, _ in
             guard let id = items.first.flatMap(Int64.init) else { return false }
             library.moveDeck(id, under: deck.id); return true
         } isTargeted: { dropping = $0 }
+        .tipIf(limited ? "Das Tageslimit lässt heute \(deck.ready) von \(below) zu" : "")
         .focusable(interactions: .activate)
         .onKeyPress(keys: [.return, .space]) { _ in open(); return .handled }
         .accessibilityElement(children: .contain).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel(deck.name).accessibilityAction { open() }
     }
 
-    /// Beginnt direkt mit den Karten und klappt die Kapitel auf. Ein weiterer Klick klappt sie wieder zu.
+    /// Öffnet die Übersicht und klappt die Kapitel auf. Ein weiterer Klick klappt sie wieder zu.
     private func open() {
-        if selected { if hasChildren { toggle() }; return }
+        if selected, library.session == nil, library.route == .deck(deck.id) { if hasChildren { toggle() }; return }
         library.open(deck)
         if hasChildren, !isOpen { toggle() }
     }
 }
 
 extension Library {
-    @MenuBuilder func menu(for deck: Deck, delete: @escaping () -> Void) -> [MenuEntry] {
-        MenuEntry.item("Lernen", keys: "L", glyph: .play) { self.study(deck.id) }
-        MenuEntry.item("Karten verwalten", keys: "K", glyph: .cards) { self.go(.deck(deck.id)) }
-        MenuEntry.item("Mehr lernen", keys: "M", glyph: .flash) { self.sheet = .customStudy(deck.id) }
+    @MenuBuilder func menu(for deck: Deck) -> [MenuEntry] {
+        MenuEntry.item("Jetzt lernen", keys: "L", enabled: deck.ready > 0, glyph: .play) { self.study(deck.id) }
+        MenuEntry.item("Mehr lernen", keys: "M", enabled: deck.total > 0, glyph: .flash) { self.sheet = .customStudy(deck.id) }
+        MenuEntry.item("Karten verwalten", keys: "K", glyph: .cards) { self.go(.manage(deck.id)) }
         MenuEntry.divider
         if deck.filtered {
             MenuEntry.item("Neu aufbauen", glyph: .retry) { self.perform { var r = DeckID(); r.did = deck.id; _ = try $0.rebuildFilteredDeck(r) } }
             MenuEntry.item("Leeren", glyph: .broom) { self.perform { var r = DeckID(); r.did = deck.id; _ = try $0.emptyFilteredDeck(r) } }
         } else {
-            MenuEntry.item("Neue Karte", keys: "N", glyph: .add) { self.sheet = .addNote(deck: deck.id) }
+            MenuEntry.item("Neue Karte", keys: "N", glyph: .add) { self.compose(in: deck.id) }
             MenuEntry.item("Neuer Unterstapel", keys: "U", glyph: .newDeck) { self.sheet = .newDeck(parent: deck.id) }
-            MenuEntry.item("Stapeloptionen", keys: "O", glyph: .settings) { self.sheet = .deckOptions(deck.id) }
+            MenuEntry.item("Stapeloptionen", keys: "O", glyph: .settings) { self.go(.options(deck.id)) }
         }
         MenuEntry.divider
         MenuEntry.item("Umbenennen", keys: "R", glyph: .edit) { self.sheet = .renameDeck(deck.id, deck.name) }
+        if !deck.filtered { MenuEntry.item("Beschreibung", keys: "B", glyph: .list) { self.sheet = .deckText(deck.id) } }
         if deck.level > 1 { MenuEntry.item("Auf oberste Ebene", glyph: .send) { self.moveDeck(deck.id, under: 0) } }
         MenuEntry.item("Exportieren", keys: "E", glyph: .exportFile) { self.sheet = .export(deck: deck.id) }
         MenuEntry.divider
-        MenuEntry.item("Löschen", keys: "⌫", destructive: true, glyph: .delete, action: delete)
+        MenuEntry.item("Löschen", keys: "⌫", destructive: true, glyph: .delete) {
+            self.confirmation = .init(title: "\(deck.name) löschen?", detail: "\(deck.total.asCards) werden mit gelöscht. Mit ⌘Z lässt sich das widerrufen.", button: "Löschen") { self.deleteDeck(deck.id) }
+        }
     }
 }

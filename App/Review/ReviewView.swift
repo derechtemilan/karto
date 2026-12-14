@@ -4,8 +4,6 @@ import SwiftUI
 struct ReviewView: View {
     @Environment(Library.self) private var library
     let session: ReviewSession
-    @State private var editing: Int64?
-    @State private var confirmDelete = false
     @Environment(\.colorScheme) private var scheme
 
     private var flag: Int { Int((session.queued?.card.flags ?? 0) & 7) }
@@ -20,12 +18,7 @@ struct ReviewView: View {
             bar
             if session.queued != nil { card } else { finished }
         }
-        .sheet(item: $editing) { id in
-            EditNoteSheet(noteID: id) { session.load() }.environment(\.inSheet, true)
-        }
-        .confirmationDialog("Notiz mit allen Karten löschen?", isPresented: $confirmDelete) {
-            Button("Löschen", role: .destructive) { session.delete() }
-        }
+        .onChange(of: library.revision) { session.refresh() }
         .background { shortcuts }
         // Auch die Kopfzeile nimmt die Farbe der Karte an, so wirkt nichts abgeschnitten.
         .background(session.background.map { Color(nsColor: $0) } ?? Theme.canvas)
@@ -34,41 +27,45 @@ struct ReviewView: View {
     }
 
     private var bar: some View {
-        PageBar(title: library.deck(session.deckID)?.name ?? "") {
+        PageBar(title: deck?.name ?? "") {
             IconButton(.back, "Lernen beenden", keys: "Esc") { session.end() }
         } actions: {
             if session.queued != nil {
-                if flag > 0 { Icon(.flag, size: 16, filled: true).foregroundStyle(Theme.flags[flag]).padding(.trailing, 4).tip("Markierung \(Theme.flagNames[flag])") }
-                Counts(new: session.new, learn: session.learn, due: session.due, width: 34).padding(.trailing, 10)
+                if flag > 0 { Icon(.flag, size: 15, filled: true).foregroundStyle(Theme.flags[flag]).padding(.trailing, 6).tip("Markierung \(Theme.flagNames[flag])") }
+                if session.config.showTimer {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        let seconds = session.elapsed(at: context.date)
+                        Text("\(seconds / 60):\(String(format: "%02d", seconds % 60))").font(.system(size: 12.5).monospacedDigit()).foregroundStyle(session.reminder ? Theme.warning : .secondary)
+                    }
+                    .padding(.trailing, 10).tip("Zeit für diese Karte")
+                }
+                StudyMeter(session: session).padding(.trailing, 8)
             }
-            IconButton(.cards, "Karten verwalten") { library.go(.deck(session.deckID)) }
-            IconButton(.undo, "Letzte Antwort widerrufen", keys: "⌘Z") { session.undo() }.disabled(library.undoLabel.isEmpty)
-            IconMenu(.more, "Mehr") { menu() }.disabled(session.queued == nil)
+            IconButton(.undo, "Letzte Antwort widerrufen", keys: "⌘Z", size: 16) { session.undo() }.disabled(library.undoLabel.isEmpty)
+            IconMenu(.more, "Mehr") { menu() }
         }
-        .overlay(alignment: .bottom) { progress }
     }
-
-    /// Feine Linie unter der Kopfzeile.
-    private var progress: some View {
-        GeometryReader { box in
-            Rectangle().fill(Theme.accent).frame(width: box.size.width * session.progress)
-        }
-        .frame(height: 2)
-        .animation(.snappy, value: session.progress)
-        .accessibilityElement().accessibilityLabel("Fortschritt")
-        .accessibilityValue(Text(session.progress, format: .percent.precision(.fractionLength(0))))
-    }
+    private var deck: Deck? { library.deck(session.deckID) }
 
     @MenuBuilder private func menu() -> [MenuEntry] {
-        MenuEntry.item("Bearbeiten", keys: "E", glyph: .edit) { editing = session.queued?.card.noteID }
-        MenuEntry.item("Mit Agent überarbeiten", keys: "A", glyph: .agent) { library.showAgent = true; library.composing += 1 }
-        MenuEntry.item("Ton erneut abspielen", keys: "R", glyph: .volume) { session.replay() }
-        MenuEntry.menu("Markierung", glyph: .flag) { library.flagMenu(current: flag) { session.flag($0) } }
-        MenuEntry.divider
-        MenuEntry.item("Bis morgen zurückstellen", keys: "M", glyph: .moon) { session.bury() }
-        MenuEntry.item("Aussetzen", keys: "S", glyph: .pause) { session.suspend() }
-        MenuEntry.divider
-        MenuEntry.item("Löschen", keys: "⌫", destructive: true, glyph: .delete) { confirmDelete = true }
+        if let note = session.queued?.card.noteID {
+            MenuEntry.item("Bearbeiten", keys: "E", glyph: .edit) { library.sheet = .editNote(note) }
+            MenuEntry.item("Mit Agent überarbeiten", keys: "A", glyph: .agent) { library.showAgent = true; library.composing += 1 }
+            MenuEntry.item("Ton erneut abspielen", keys: "R", glyph: .volume) { session.replay() }
+            MenuEntry.menu("Markierung", glyph: .flag) { library.flagMenu(current: flag) { session.flag($0) } }
+            MenuEntry.divider
+            MenuEntry.item("Bis morgen zurückstellen", keys: "M", glyph: .moon) { session.bury() }
+            MenuEntry.item("Aussetzen", keys: "S", glyph: .pause) { session.suspend() }
+            MenuEntry.divider
+        }
+        MenuEntry.item("Karten verwalten", keys: "K", glyph: .cards) { library.go(.manage(session.deckID)) }
+        MenuEntry.item("Stapeloptionen", keys: "O", glyph: .settings) { library.go(.options(session.deckID)) }
+        if session.queued != nil {
+            MenuEntry.divider
+            MenuEntry.item("Karte löschen", keys: "⌫", destructive: true, glyph: .delete) {
+                library.confirmation = .init(title: "Karte löschen?", detail: "Alle Karten dieser Notiz werden gelöscht. Mit ⌘Z lässt sich das widerrufen.", button: "Löschen") { session.delete() }
+            }
+        }
     }
 
     /// Die Karte füllt die ganze Fläche. Ihr eigener Hintergrund läuft unter der Bewertung weiter.
@@ -100,7 +97,7 @@ struct ReviewView: View {
     /// Alle Tasten der Lernansicht. Sie ruhen, solange im Agenten getippt wird.
     @ViewBuilder private var shortcuts: some View {
         ZStack {
-            if !library.typing, !library.showPalette {
+            if !library.keysBusy {
                 Button("") { session.end() }.keyboardShortcut(.cancelAction)
                 if session.queued != nil {
                     if session.rendered.expected == nil || session.showsAnswer { Button("") { advance() }.keyboardShortcut(.space, modifiers: []) }
@@ -112,7 +109,7 @@ struct ReviewView: View {
                     }
                 }
             }
-            Button("") { editing = session.queued?.card.noteID }.keyboardShortcut("e")
+            Button("") { library.sheet = session.queued.map { .editNote($0.card.noteID) } }.keyboardShortcut("e")
             Button("") { session.replay() }.keyboardShortcut("r")
         }
         .opacity(0).accessibilityHidden(true)
@@ -135,11 +132,35 @@ struct ReviewView: View {
                         session.load()
                     }.buttonStyle(QuietButtonStyle())
                 }
-                Button("Karten verwalten") { library.go(.deck(session.deckID)) }.buttonStyle(QuietButtonStyle())
+                Button("Zur Übersicht") { session.end() }.buttonStyle(QuietButtonStyle())
                 Button("Mehr lernen") { library.sheet = .customStudy(session.deckID) }.buttonStyle(PrimaryButtonStyle())
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Ruhige Anzeige, wie viel noch kommt. Die Zahlen im Einzelnen stehen im Hinweis.
+private struct StudyMeter: View {
+    let session: ReviewSession
+    var body: some View {
+        let parts = [(session.new, Theme.new), (session.learn, Theme.learn), (session.due, Theme.due)], total = max(1, session.answered + session.left)
+        HStack(spacing: 10) {
+            GeometryReader { box in
+                HStack(spacing: 1.5) {
+                    ForEach(parts.indices, id: \.self) { i in
+                        if parts[i].0 > 0 { Capsule().fill(parts[i].1).frame(width: max(3, box.size.width * Double(parts[i].0) / Double(total))) }
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            .frame(width: 110, height: 5).background(.primary.opacity(0.09), in: .capsule)
+            Text("\(session.left) übrig").font(.system(size: 12.5).monospacedDigit()).foregroundStyle(.secondary)
+        }
+        .frame(height: 30).contentShape(.rect)
+        .animation(.snappy, value: session.left)
+        .tip("\(session.new) neu, \(session.learn) lernen, \(session.due) fällig")
+        .accessibilityElement(children: .combine).accessibilityLabel("\(session.left) Karten übrig: \(session.new) neu, \(session.learn) lernen, \(session.due) fällig")
     }
 }
 

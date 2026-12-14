@@ -106,7 +106,7 @@ final class LibraryTests: XCTestCase {
         library.selection = [card]; XCTAssertEqual(library.agentFocus, .deck(id))
         library.picked = true; XCTAssertEqual(library.agentFocus, .cards([card]))
         library.go(.settings); XCTAssertEqual(library.agentFocus, .settings)
-        library.leaveSettings(); XCTAssertEqual(library.route, .deck(id))
+        library.back(); XCTAssertEqual(library.route, .deck(id))
         library.study(id)
         guard case .card(let note) = library.agentFocus else { return XCTFail() }
         XCTAssertEqual(AgentContext(.card(note), library: library).notes, [note])
@@ -130,7 +130,144 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(output.changes.message, "Hi"); XCTAssertEqual(output.tokens, 7)
         var failed = StreamParser()
         _ = failed.read(#"{"type":"result","is_error":true,"errors":["Not signed in. To authenticate"]}"#)
-        XCTAssertThrowsError(try failed.finish(errors: "", provider: .grok)) { XCTAssertTrue($0.localizedDescription.contains("grok login")) }
+        XCTAssertThrowsError(try failed.finish(errors: "", provider: .grok)) { XCTAssertTrue($0.localizedDescription.contains("nicht angemeldet")) }
+    }
+
+    /// Jede Option lässt sich lesen, ändern und wieder lesen.
+    func testEveryDeckOption() throws {
+        let library = try makeLibrary(), math = try deck("Mathematik", library).id
+        for setting in Setting.all where setting.scope != .app {
+            let old = library.value(of: setting, deck: math)
+            XCTAssertEqual(setting.normalize(old), old, "\(setting.key): \(old)")
+            let new: String = switch setting.kind {
+            case .toggle: old == "true" ? "false" : "true"
+            case .number(let range, _): String(min(range.upperBound, (Int(old) ?? range.lowerBound) + 1))
+            case .decimal(let range, _, let digits): Setting.decimal((range.lowerBound + range.upperBound) / 2, digits)
+            case .percent: "0.85"
+            case .steps: "2m 15m"
+            case .choice(let options): options.first { $0.value != old }!.value
+            case .week: "1.0 1.0 1.0 1.0 1.0 0.5 0.0"
+            }
+            try library.set(setting, to: new, deck: math)
+            XCTAssertEqual(library.value(of: setting, deck: math), new, setting.key)
+        }
+        XCTAssertEqual(Set(Setting.all.map(\.key)).count, Setting.all.count)
+    }
+
+    func testLimitOnlyForThisDeck() throws {
+        let library = try makeLibrary(), math = try deck("Mathematik", library).id
+        try library.set(Setting(rawValue: "new_this_deck")!, to: "1", deck: math)
+        XCTAssertEqual(library.deck(math)?.new, 1)
+        XCTAssertGreaterThan(try deck("Hauptstädte", library).new, 1)
+        try library.set(Setting(rawValue: "new_this_deck")!, to: "", deck: math)
+        XCTAssertGreaterThan(library.deck(math)?.new ?? 0, 1)
+    }
+
+    /// Änderungen an der offenen Karte gelten sofort, bleiben aufgedeckt und lassen sich zurücknehmen.
+    func testOpenCardChangesAtOnce() throws {
+        let library = try makeLibrary()
+        library.study(try deck("Hauptstädte", library).id)
+        let session = try XCTUnwrap(library.session), note = try XCTUnwrap(session.queued?.card.noteID), old = try XCTUnwrap(library.note(note)), card = session.queued?.card.id
+        let id = library.agent.propose(Changeset(update: [.init(note_id: String(note), fields: [old.fields[0], "Neu und besser"], tags: [])]), allowed: [note])
+        library.agent.applyOpenCard(library.agent.chat.entries.last!, focus: .card(note), library: library)
+        XCTAssertEqual(library.note(note)?.fields[1], "Neu und besser")
+        session.refresh()
+        XCTAssertTrue(session.showsAnswer); XCTAssertTrue(session.html.contains("Neu und besser")); XCTAssertEqual(session.queued?.card.id, card)
+        library.agent.restore(id, library: library)
+        XCTAssertEqual(library.note(note)?.fields, old.fields)
+        // Mehrere Karten warten weiter auf die Freigabe.
+        library.agent.propose(Changeset(update: [.init(note_id: String(note), fields: ["a", "b"], tags: [])], delete: [String(note)]), allowed: [note])
+        library.agent.applyOpenCard(library.agent.chat.entries.last!, focus: .card(note), library: library)
+        XCTAssertEqual(library.agent.chat.entries.last?.status, .open)
+    }
+
+    func testOtherProvidersAreUnderstood() throws {
+        var gemini = StreamParser()
+        XCTAssertTrue(gemini.read(#"{"event":"step_update","step_update":{"step_type":"agent_response","text_delta":"{\"message\":\"Ho"}}"#))
+        XCTAssertFalse(gemini.read(#"{"event":"result","result":{"status":"SUCCESS","response":"","structured_output":{"message":"Hallo","create":[],"update":[],"move":[],"delete":[],"settings":[]},"usage":{"input_tokens":5,"output_tokens":4,"total_tokens":9}}}"#))
+        let answer = try gemini.finish(errors: "", provider: .gemini)
+        XCTAssertEqual(answer.changes.message, "Hallo"); XCTAssertEqual(answer.tokens, 9)
+        var empty = StreamParser()
+        _ = empty.read(#"{"event":"result","result":{"status":"ERROR","error":"Your AI credits balance is too low to continue."}}"#)
+        XCTAssertThrowsError(try empty.finish(errors: "", provider: .gemini)) { XCTAssertTrue($0.localizedDescription.contains("Limit")) }
+        var codex = StreamParser()
+        _ = codex.read(#"{"type":"item.completed","item":{"type":"agent_message","text":"{\"message\":\"Ja\",\"create\":[],\"update\":[],\"move\":[],\"delete\":[],\"settings\":[]}"}}"#)
+        _ = codex.read(#"{"type":"turn.completed","usage":{"input_tokens":3,"output_tokens":2}}"#)
+        XCTAssertEqual(try codex.finish(errors: "", provider: .codex).changes.message, "Ja")
+        let models = AgentRunner.antigravityModels("gemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-neon-low\tGemini 4 Neon (Low)\ngemini-pro-orchestrator\tOrchestrator (Carbon)")
+        XCTAssertEqual(models.map(\.name), ["Gemini 4 Neon"]); XCTAssertEqual(models.first?.efforts, [.low, .high])
+    }
+
+    /// Das Ende eines Programms wird nie verpasst, auch nicht bei vielen kurzen hintereinander.
+    func testManyShortCallsNeverHang() async throws {
+        let echo = URL(filePath: "/bin/echo")
+        let texts = await withTaskGroup(of: String.self) { group in
+            for i in 0..<60 { group.addTask { await AgentRunner.call(echo, ["\(i)"]).text } }
+            return await group.reduce(into: [String]()) { $0.append($1) }
+        }
+        XCTAssertEqual(texts.count, 60); XCTAssertFalse(texts.contains(""))
+    }
+
+    func testUsage() throws {
+        var claude = StreamParser()
+        _ = claude.read(#"{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"five_hour":{"utilization":0.2,"resetsAt":1797273600},"seven_day":{"utilization":0.42,"resetsAt":1797458400}}}}"#)
+        XCTAssertEqual(claude.usage?.windows.map(\.name), ["5 Stunden", "Woche"]); XCTAssertEqual(claude.usage?.windows.last?.used, 0.42)
+        let data = Data(#"{"command":{"data":{"groups":[{"name":"Gemini Models","buckets":[{"window":"5h","remaining_fraction":0.25,"reset_time":"2026-12-14T19:15:38Z"}]},{"name":"Claude and GPT models","buckets":[{"window":"weekly","remaining_fraction":0.5}]}]}}}"#.utf8)
+        let usage = try XCTUnwrap(AgentRunner.antigravityUsage(data))
+        XCTAssertEqual(usage.windows(for: .init(id: "", name: "Gemini 4 Neon")).map(\.used), [0.75])
+        XCTAssertEqual(usage.windows(for: .init(id: "", name: "Claude Opus 5.5")).map(\.used), [0.5])
+        XCTAssertEqual(AgentStore.versionName("claude-haiku-5-5"), "Haiku 5.5")
+    }
+
+    // MARK: Anki übernehmen
+
+    /// Legt eine kleine Anki-Sammlung mit Lernstand an.
+    private func makeAnki() throws -> AnkiProfile {
+        let source = try makeLibrary()
+        source.renameDeck(try deck("Mathematik", source).id, to: "Aus Anki")
+        try source.set(.newPerDay, to: "33", deck: try deck("Aus Anki", source).id)
+        try source.set(.dayStart, to: "6")
+        source.study(try deck("Aus Anki", source).id)
+        let session = try XCTUnwrap(source.session)
+        for _ in 0..<2 { answer(session) }
+        source.session?.end(); source.close()
+        return AnkiProfile(name: "Test", folder: source.root)
+    }
+    private func answer(_ session: ReviewSession) { session.revealNow(); session.answer(.easy) }
+    private func reviews(_ library: Library) throws -> Int { let c = try AnkiTransfer.copy(.init(name: "", folder: library.root), media: false); defer { c.remove() }; return try AnkiTransfer.contents(of: c).reviews }
+
+    func testTakeAnkiMerged() async throws {
+        let anki = try makeAnki(), before = try Data(contentsOf: anki.collection)
+        let found = try await AnkiTransfer.look(into: anki); XCTAssertEqual(found.reviews, 2); XCTAssertGreaterThan(found.decks, 1)
+        let library = try makeLibrary(); let own = library.flatDecks.count
+        try await library.take(anki, .init())
+        XCTAssertNotNil(library.flatDecks.first { $0.path == "Aus Anki" }); XCTAssertNotNil(library.flatDecks.first { $0.path == "Mathematik" }); XCTAssertGreaterThan(library.flatDecks.count, own)
+        XCTAssertEqual(try reviews(library), 2)
+        XCTAssertEqual(library.value(of: .dayStart), "6")
+        XCTAssertEqual(try cards("deck:\"Aus Anki\" is:review", library).count, 2)
+        XCTAssertEqual(try Data(contentsOf: anki.collection), before, "Das Original bleibt unberührt")
+    }
+
+    func testTakeAnkiReplaced() async throws {
+        let anki = try makeAnki(), library = try makeLibrary()
+        try await library.take(anki, .init(mode: .replace))
+        XCTAssertNil(library.flatDecks.first { $0.path == "Mathematik" })
+        XCTAssertEqual(library.value(of: .newPerDay, deck: try deck("Aus Anki", library).id), "33"); XCTAssertEqual(try reviews(library), 2)
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: library.backupFolder.path).contains { $0.hasPrefix("vor-anki-") })
+    }
+
+    func testTakeAnkiOnlyCards() async throws {
+        let anki = try makeAnki(), library = try makeLibrary()
+        try await library.take(anki, .init(progress: false, statistics: false, settings: false, mode: .replace))
+        XCTAssertEqual(try reviews(library), 0)
+        XCTAssertEqual(try cards("deck:\"Aus Anki\" -is:new", library).count, 0); XCTAssertGreaterThan(try cards("deck:\"Aus Anki\"", library).count, 1)
+        XCTAssertNotEqual(library.value(of: .newPerDay, deck: try deck("Aus Anki", library).id), "33")
+    }
+
+    func testTakeAnkiProgressWithoutStatistics() async throws {
+        let anki = try makeAnki(), library = try makeLibrary()
+        try await library.take(anki, .init(statistics: false, mode: .replace))
+        XCTAssertEqual(try reviews(library), 0); XCTAssertEqual(try cards("deck:\"Aus Anki\" is:review", library).count, 2)
     }
 
     func testImageOcclusion() throws {

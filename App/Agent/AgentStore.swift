@@ -58,6 +58,9 @@ struct AgentEntry: Codable, Identifiable {
     var status = Status.open
     /// Vorherige Werte geänderter Einstellungen.
     var previous: [Old] = []
+    /// Alte Fassung sofort übernommener Karten.
+    var before: [Before]?
+    struct Before: Codable, Equatable { var id: Int64; var fields: [String]; var tags: [String] }
 }
 
 struct AgentChat: Codable, Identifiable {
@@ -81,6 +84,10 @@ final class AgentStore {
     private(set) var liveChanges = 0
     private(set) var status: [String: ProviderStatus] = [:]
     private(set) var checking = false
+    private(set) var usage: [String: Usage] = [:]
+    /// Modellauswahl offen, samt Platz des Knopfs.
+    var pickingModel = false
+    @ObservationIgnored var pickerAnchor = CGRect.zero
 
     @ObservationIgnored private let file: URL
     @ObservationIgnored private var runner: AgentRunner?
@@ -90,6 +97,7 @@ final class AgentStore {
 
     init(folder: URL) {
         file = folder.appending(path: "Agent/chats.json")
+        if let data = UserDefaults.standard.data(forKey: "agentUsage"), let saved = try? JSONDecoder().decode([String: Usage].self, from: data) { usage = saved }
         if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([AgentChat].self, from: data) { chats = saved }
     }
 
@@ -101,16 +109,23 @@ final class AgentStore {
         get { _ = settingsRevision; return Provider.all.first { $0.id == defaults.string(forKey: "agentProvider") } ?? .claude }
         set { defaults.set(newValue.id, forKey: "agentProvider"); settingsRevision += 1 }
     }
+    /// Modelle, die der Anbieter selbst nennt, sonst die bekannten. Claude verrät die genaue Version mit jeder Antwort.
+    func models(of provider: Provider) -> [AgentModel] {
+        _ = settingsRevision
+        if let found = status[provider.id]?.models, !found.isEmpty { return found }
+        return provider.models.map { model in var model = model; if let name = defaults.string(forKey: "agent.\(provider.id).name.\(model.id)") { model.name = name }; return model }
+    }
     func model(for provider: Provider) -> AgentModel {
         _ = settingsRevision
-        return provider.models.first { $0.id == defaults.string(forKey: "agent.\(provider.id).model") } ?? provider.models.first ?? .init(id: "", name: "")
+        let models = models(of: provider)
+        return models.first { $0.id == defaults.string(forKey: "agent.\(provider.id).model") } ?? models.first ?? .init(id: "", name: "")
     }
     func set(_ model: AgentModel, for provider: Provider) { defaults.set(model.id, forKey: "agent.\(provider.id).model"); settingsRevision += 1 }
     var effort: Effort {
         get {
             _ = settingsRevision
-            let chosen = Effort(rawValue: defaults.string(forKey: "agentEffort") ?? "") ?? .medium
-            return provider.efforts.contains(chosen) ? chosen : provider.efforts.last ?? .medium
+            let chosen = Effort(rawValue: defaults.string(forKey: "agentEffort") ?? "") ?? .medium, allowed = model(for: provider).efforts
+            return allowed.isEmpty || allowed.contains(chosen) ? chosen : allowed.last ?? .medium
         }
         set { defaults.set(newValue.rawValue, forKey: "agentEffort"); settingsRevision += 1 }
     }
@@ -124,9 +139,37 @@ final class AgentStore {
             for provider in Provider.all { group.addTask { (provider.id, await AgentRunner.status(of: provider)) } }
             for await (id, result) in group { status[id] = result }
         }
+        for provider in Provider.all where status[provider.id]?.ready == true { await refreshUsage(provider) }
+    }
+    func refreshUsage(_ provider: Provider) async { if let fresh = await AgentRunner.usage(of: provider) { keep(fresh, for: provider) } }
+    private func keep(_ fresh: Usage, for provider: Provider) {
+        usage[provider.id] = fresh
+        defaults.set(try? JSONEncoder().encode(usage), forKey: "agentUsage")
+    }
+    /// Führt Installation oder Anmeldung sichtbar im Terminal aus und prüft danach, ob es geklappt hat.
+    func openTerminal(_ command: String, for provider: Provider) {
+        let file = FileManager.default.temporaryDirectory.appending(path: "Karto \(provider.name).command")
+        do {
+            try "#!/bin/zsh -l\nclear\necho '\(command)'\necho\n\(command)\necho\necho 'Fertig. Dieses Fenster kann zu.'\n".write(to: file, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+            NSWorkspace.shared.open(file)
+        } catch { return }
+        let before = status[provider.id]
+        Task {
+            for _ in 0..<100 {
+                try? await Task.sleep(for: .seconds(3))
+                let now = await AgentRunner.status(of: provider)
+                if now.path != before?.path || now.login != before?.login { status[provider.id] = now; touch(); return }
+            }
+        }
+    }
+    func signOut(_ provider: Provider) async {
+        guard let executable = provider.executable else { return }
+        _ = await AgentRunner.call(executable, Array(provider.logout.split(separator: " ").dropFirst().map(String.init)))
+        status[provider.id] = await AgentRunner.status(of: provider); touch()
     }
     /// Anbieter, die sich gerade benutzen lassen.
-    var available: [Provider] { _ = settingsRevision; return Provider.all.filter { $0.supported && $0.enabled && status[$0.id]?.ready != false && $0.executable != nil } }
+    var available: [Provider] { _ = settingsRevision; return Provider.all.filter { $0.enabled && status[$0.id]?.ready != false && $0.executable != nil } }
 
     // MARK: Unterhaltungen
 
@@ -190,6 +233,9 @@ final class AgentStore {
             }
             entry.text = output.changes.message; entry.tokens = output.tokens
             if output.changes.count > 0 { entry.changes = output.changes }
+            if let fresh = output.usage { keep(fresh, for: provider) }
+            if provider.id == "claude", let name = Self.versionName(output.model) { defaults.set(name, forKey: "agent.claude.name.\(model.id)"); entry.model = name }
+            if provider.id == "gemini" { Task { await refreshUsage(provider) } }
         } catch is CancellationError {
             entry.text = live.isEmpty ? "Gestoppt" : live
         } catch {
@@ -198,6 +244,29 @@ final class AgentStore {
         chat.entries.append(entry)
         running = false; live = ""; liveChanges = 0; self.runner = nil
         keep()
+        if entry.role == .agent { applyOpenCard(entry, focus: focus, library: library) }
+    }
+
+    /// Aus „claude-haiku-5-5“ wird „Haiku 5.5“.
+    static func versionName(_ id: String) -> String? {
+        guard let match = id.firstMatch(of: /claude-([a-z]+)-(\d+)-(\d+)/) else { return nil }
+        return "\(match.1.capitalized) \(match.2).\(match.3)"
+    }
+
+    /// Änderungen nur an der offenen Karte gelten sofort. Alles andere wartet auf die Freigabe.
+    func applyOpenCard(_ entry: AgentEntry, focus: AgentFocus, library: Library) {
+        guard case .card(let note) = focus, let changes = entry.changes, changes.update.count == 1, changes.count == 1, changes.update[0].note_id == String(note),
+              let old = library.note(note), let i = chat.entries.firstIndex(where: { $0.id == entry.id }) else { return }
+        chat.entries[i].before = [.init(id: note, fields: old.fields, tags: old.tags)]
+        apply(entry.id, library: library)
+    }
+    /// Setzt eine sofort geänderte Karte auf die alte Fassung zurück.
+    func restore(_ id: UUID, library: Library) {
+        guard let i = chat.entries.firstIndex(where: { $0.id == id }), let before = chat.entries[i].before else { return }
+        var request = Anki_Notes_UpdateNotesRequest()
+        request.notes = before.compactMap { old in library.note(old.id).map { note in var note = note; note.fields = old.fields; note.tags = old.tags; return note } }
+        guard library.perform("Alte Fassung wiederhergestellt", { try $0.updateNotes(request) }) != nil else { return }
+        chat.entries[i].before = nil; chat.entries[i].status = .discarded; keep()
     }
 
     func stop() { runner?.cancel() }
@@ -262,8 +331,7 @@ final class AgentStore {
             }
             chat.entries[i].previous = previous
             chat.entries[i].status = .applied
-            library.toast = changes.count == 1 ? "1 Änderung übernommen" : "\(changes.count) Änderungen übernommen"
-            library.session?.load()
+            library.toast = entry.before != nil || chat.entries[i].before != nil ? "Karte geändert" : changes.count == 1 ? "1 Änderung übernommen" : "\(changes.count) Änderungen übernommen"
             touch(); keep()
         } catch { library.reload(); library.errorMessage = error.localizedDescription }
     }

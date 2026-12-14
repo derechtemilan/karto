@@ -8,7 +8,7 @@ Native Lernkarten-App für den Mac, kompatibel mit Anki. SwiftUI-Oberfläche auf
 
 ## Aufbau
 
-Links stehen die Stapel wie ein Chatverlauf, ein Klick beginnt sofort mit den Karten. In der Mitte liegt der Inhalt, rechts kommt mit ⌘J der Agent dazu. Er kennt die offene Karte, den Stapel oder die Einstellungen und schlägt Passendes vor.
+Links stehen die Stapel wie ein Chatverlauf, ein Klick zeigt die Übersicht des Stapels. In der Mitte liegt der Inhalt, rechts kommt mit ⌘J der Agent dazu. Er kennt die offene Karte, den Stapel oder die Einstellungen und schlägt Passendes vor.
 
 ## Funktionen
 
@@ -17,7 +17,9 @@ Links stehen die Stapel wie ein Chatverlauf, ein Klick beginnt sofort mit den Ka
 - Editor mit Lücken, Formeln und Medien, dazu Bild abdecken
 - Import von `.apkg`, `.colpkg` und CSV, Export als `.apkg`, `.colpkg` und Text
 - Statistik, Stapeloptionen, Notiztypen, zusätzliche Lernrunden
-- Agent über lokal installierte Programme mit eigenem Login: Claude Code, vorbereitet für Grok. Antworten laufen live mit, Text, PDF und Bilder lassen sich anhängen. Änderungen werden erst nach Freigabe übernommen, Kartenänderungen lassen sich in einem Schritt widerrufen.
+- Agent über lokal installierte Programme mit eigenem Login: Claude, Gemini über Antigravity, Grok Build und Codex. Antworten laufen live mit, Text, PDF und Bilder lassen sich anhängen. Änderungen an der offenen Karte gelten sofort und lassen sich zurücknehmen, alles andere wartet auf die Freigabe.
+- Ganzes Anki übernehmen, mit Lernstand, Statistik und Einstellungen
+- Alle Stapeloptionen von Anki
 - Heller und dunkler Modus
 
 Konto und Synchronisierung sind in dieser Version nur eine Demo.
@@ -28,7 +30,7 @@ Benötigt macOS 15, Xcode und `brew install xcodegen rustup protobuf swift-proto
 
 ```bash
 ./scripts/bootstrap.sh   # baut Ankis Kern, einmalig und nach Kern-Updates
-./scripts/build.sh       # baut die App nach build/Build/Products/Debug
+./scripts/build.sh       # baut die App und legt sie in den Programme-Ordner
 ```
 
 Icons: `scripts/import-icons.py` übernimmt MingCute-Symbole.

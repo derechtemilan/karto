@@ -136,8 +136,14 @@ Ohne Widerspruch gilt jeweils der Vorschlag.
 
 Etappen 1 bis 6 umgesetzt am 14.12.2026. Offen: Grok ist eingebaut, aber erst nach `grok login` prüfbar. Dialoge für Löschen und Fehler sowie Auswahlfelder in Dialogen sind noch von Apple.
 
-## Nächste Runde
+## Runde 3
 
-Die Reihenfolge folgt beim Planen, alle Punkte stehen in `NOTIZEN.md` unter Runde 3. Schon festgelegt:
+Umgesetzt am 14.12.2026, alle Punkte 10 bis 28 aus `NOTIZEN.md`. Entschieden wurde dabei:
 
-- **Anki komplett übernehmen:** Karten, Stapel und Medien kommen immer mit. Lernstand, Statistik und Einstellungen lassen sich einzeln an- und abwählen und sind anfangs an. Vorher Sicherung, das Original wird nur gelesen. Einzelheiten unter Punkt 20.
+- Stapel haben keine bunten Symbole. Farbe tragen nur Daten und die Logos der Anbieter.
+- Änderungen des Agenten an der offenen Karte gelten sofort, mit „Rückgängig“. Alles andere wartet auf die Freigabe.
+- Anki-Übernahme: Behalten und ergänzen ist vorausgewählt, Ersetzen geht auch.
+- Gemini läuft über Antigravity, Grok Build ist der gemeinsame Nachfolger von Grok und Cursor.
+- `scripts/build.sh` legt die App in den Programme-Ordner, damit es nur eine gibt.
+
+Offen: Grok Build und Codex sind eingebaut, aber ohne Anmeldung nicht geprüft. Konto und Sync sind weiter Demo. Ankis „Benutzerdefinierte Zeitplanung“ per Skript bleibt erhalten, hat aber keine Oberfläche.

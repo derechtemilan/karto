@@ -46,7 +46,13 @@ enum CardRenderer {
         }
         func audio(_ html: String, question: Bool) throws -> (String, [Anki_CardRendering_AVTag]) {
             var request = Anki_CardRendering_ExtractAvTagsRequest()
-            request.text = html; request.questionSide = question
+            // Dateinamen mit %, # oder ? müssen kodiert sein, sonst findet der Browser sie nicht.
+            var raw = Anki_Generic_String()
+            raw.val = html.replacing(/(<(?:img|audio|video|source|object)\b[^>]*?\b(?:src|data)\s*=\s*["'])([^"']*%[^"']*)/.ignoresCase()) { match in
+                let name = String(match.2)
+                return match.1 + (name.contains("://") || name.hasPrefix("data:") ? name : name.replacingOccurrences(of: "%", with: "%25"))
+            }
+            request.text = try library.client.encodeIriPaths(raw).val; request.questionSide = question
             let result = try library.client.extractAvTags(request)
             return (result.text, result.avTags)
         }
@@ -75,7 +81,7 @@ enum CardRenderer {
 
     private static let typePattern = /\[\[type:.+?\]\]/
 
-    static func page(_ card: RenderedCard, answer: Bool, typed: String?, library: Library) -> String { MainActor.assumeIsolated {
+    static func page(_ card: RenderedCard, answer: Bool, typed: String?, library: Library, compact: Bool = false) -> String { MainActor.assumeIsolated {
         var html = answer ? card.answer : card.question
         if answer {
             var comparison = ""
@@ -97,7 +103,7 @@ enum CardRenderer {
         return """
         <!doctype html><html><head><meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; img-src * data: blob:; media-src * data: blob:; font-src * data:; style-src * 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; connect-src 'none'; form-action 'none'; frame-src https:">
-        <style>\(baseCSS)</style><style>\(card.css)</style>\(stock ? "<style>\(stockCSS)</style>" : "")
+        <style>\(baseCSS)</style><style>\(card.css)</style>\(stock ? "<style>\(stockCSS)</style>" : "")\(compact ? "<style>\(compactCSS)</style>" : "")
         <script>\(bootJS)</script></head>
         <body class="card card\(card.ordinal + 1) mac"><div id="qa">\(html)</div>
         <script src="/__karto/mathjax.js" async></script>
@@ -113,23 +119,26 @@ enum CardRenderer {
     #qa{max-width:860px;margin:0 auto}
     img{max-width:100%;height:auto} hr#answer{border:0;border-top:1px solid rgba(128,128,128,.28);margin:28px 0}
     #typeans{font:inherit;text-align:center;width:min(420px,90%);padding:10px 14px;border-radius:10px;border:1px solid rgba(128,128,128,.4);background:rgba(128,128,128,.06);color:inherit;outline:none}
-    #typeans:focus{border-color:#008a63} code#typeans{display:inline-block;border:0}
-    .typeGood{background:#008a6333}.typeBad{background:#c8403a40}.typeMissed{background:#8883}
-    .cloze{font-weight:600;color:#008a63}
+    #typeans:focus{border-color:#009a57} code#typeans{display:inline-block;border:0}
+    .typeGood{background:#009a5733}.typeBad{background:#c8403a40}.typeMissed{background:#8883}
+    .cloze{font-weight:600;color:#009a57}
     .karto-play{display:inline-flex;width:36px;height:36px;border-radius:50%;background:rgba(128,128,128,.16);vertical-align:middle;margin:4px;align-items:center;justify-content:center}
     .karto-play:after{content:"";border-left:11px solid currentColor;border-top:7px solid transparent;border-bottom:7px solid transparent;margin-left:3px;opacity:.75}
     #image-occlusion-container{position:relative;display:inline-block;max-width:100%}
     #image-occlusion-container canvas{display:none} #image-occlusion-container svg{position:absolute;inset:0;width:100%;height:100%}
     button#toggle{font:13px -apple-system;padding:6px 14px;margin-top:14px;border:0;border-radius:8px;background:rgba(128,128,128,.16);color:inherit}
-    @media (prefers-color-scheme:dark){.cloze{color:#1fa67a}}
+    @media (prefers-color-scheme:dark){.cloze{color:#00b36b}}
     """
 
     /// Ankis Standardstil bekommt Kartos Typografie. Eigene Stile bleiben unangetastet.
     private static let stockCSS = """
     body.card{font-family:-apple-system,system-ui;font-size:24px;line-height:1.45;background:transparent;color:CanvasText}
-    body.card{box-sizing:border-box;min-height:100vh;display:grid;align-content:safe center}body.card #qa{width:100%;max-width:680px;margin:0 auto}.card .cloze{color:#008a63}
-    @media (prefers-color-scheme:dark){.card .cloze{color:#1fa67a}}
+    body.card{box-sizing:border-box;min-height:100vh;display:grid;align-content:safe center}body.card #qa{width:100%;max-width:680px;margin:0 auto}.card .cloze{color:#009a57}
+    @media (prefers-color-scheme:dark){.card .cloze{color:#00b36b}}
     """
+
+    /// Für Karten im Chat: nur so hoch wie der Inhalt und etwas kleiner.
+    private static let compactCSS = "html{zoom:.82}body.card{min-height:0!important;padding:20px 22px!important;display:block!important}"
 
     private static let bootJS = """
     if(matchMedia('(prefers-color-scheme:dark)').matches)document.addEventListener('DOMContentLoaded',()=>document.body.classList.add('nightMode','night_mode'));
@@ -147,7 +156,7 @@ enum CardRenderer {
         else if(d.shape==='ellipse'){s=document.createElementNS(ns,'ellipse');s.setAttribute('cx',n('left')+n('rx'));s.setAttribute('cy',n('top')+n('ry'));s.setAttribute('rx',n('rx'));s.setAttribute('ry',n('ry'))}
         else if(d.shape==='polygon'){s=document.createElementNS(ns,'polygon');s.setAttribute('points',d.points)}
         else return;
-        s.setAttribute('fill',lit?'none':active?'#008a63':'#9aa5a3');s.setAttribute('stroke',lit?'#008a63':'#fff');s.setAttribute('stroke-width',lit?2.5:1);s.setAttribute('vector-effect','non-scaling-stroke');
+        s.setAttribute('fill',lit?'none':active?'#009a57':'#9aa5a3');s.setAttribute('stroke',lit?'#009a57':'#fff');s.setAttribute('stroke-width',lit?2.5:1);s.setAttribute('vector-effect','non-scaling-stroke');
         if(!lit)s.classList.add('mask');svg.append(s)});
       box.append(svg);document.getElementById('toggle')?.addEventListener('click',()=>svg.querySelectorAll('.mask').forEach(m=>m.style.display=m.style.display?'':'none'))};
       document.readyState==='loading'?document.addEventListener('DOMContentLoaded',run):run()}}};

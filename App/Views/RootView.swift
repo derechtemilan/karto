@@ -10,7 +10,6 @@ struct RootView: View {
     @State private var dropping = false
 
     var body: some View {
-        @Bindable var library = library
         GeometryReader { box in
             let side = library.sidebarOpen ? sideWidth : 0
             let room = box.size.width - side - 380
@@ -27,10 +26,12 @@ struct RootView: View {
             }
         }
         .overlay { if library.showPalette { CommandPalette() } }
+        .overlay { ModalLayer() }
         .overlay(alignment: .bottom) { notice }
         .overlay {
             if dropping { RoundedRectangle(cornerRadius: 12).strokeBorder(.primary.opacity(0.5), lineWidth: 2).padding(6).allowsHitTesting(false) }
         }
+        .overlay { ModelPickerLayer() }
         .overlay { TipLayer() }
         .overlay { MenuLayer() }
         .ignoresSafeArea(.container, edges: .top)
@@ -39,10 +40,6 @@ struct RootView: View {
             guard let url = urls.first(where: { ["apkg", "colpkg", "csv", "txt", "tsv"].contains($0.pathExtension.lowercased()) }) else { return false }
             library.openFile(url); return true
         } isTargeted: { dropping = $0 }
-        .sheet(item: $library.sheet) { sheet in SheetContent(sheet: sheet).environment(\.inSheet, true) }
-        .alert("Das hat nicht geklappt", isPresented: .init(get: { library.errorMessage != nil }, set: { if !$0 { library.errorMessage = nil } })) {
-            Button("OK") {}
-        } message: { Text(library.errorMessage ?? "") }
     }
 
     @ViewBuilder private var content: some View {
@@ -55,6 +52,10 @@ struct RootView: View {
             case .stats: StatsView()
             case .settings: SettingsView()
             case .deck(let id): DeckView(deckID: id).id(id)
+            case .manage(let id): ManageView(deckID: id).id(id)
+            case .options(let id): OptionsView(deckID: id).id(id)
+            case .compose: ComposeView()
+            case .anki: AnkiView()
             case .tag(let tag): CardsView(scope: "tag:" + quoted(tag), title: tag).id(tag)
             }
         }
@@ -78,34 +79,36 @@ private struct NoticeStyle: ViewModifier {
     }
 }
 
-private struct SheetContent: View {
+struct SheetContent: View {
     let sheet: Sheet
     var body: some View {
         switch sheet {
-        case .addNote(let deck): AddNoteSheet(initialDeck: deck)
         case .importFile(let url): ImportSheet(url: url)
         case .export(let deck): ExportSheet(initialDeck: deck)
-        case .deckOptions(let id): DeckOptionsSheet(deckID: id)
         case .customStudy(let id): CustomStudySheet(deckID: id)
         case .noteTypes: NoteTypesSheet()
         case .occlusion(let deck): OcclusionSheet(initialDeck: deck)
         case .newDeck(let parent): DeckNameSheet(parent: parent)
         case .renameDeck(let id, let name): DeckNameSheet(renaming: id, name: name)
+        case .deckText(let id): DeckTextSheet(deckID: id)
+        case .editNote(let id): EditNoteSheet(noteID: id)
+        case .profile: ProfileSheet()
         }
     }
 }
 
 struct DeckNameSheet: View {
     @Environment(Library.self) private var library
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeSheet) private var dismiss
     var parent: Int64?
     var renaming: Int64?
     @State var name = ""
+    @FocusState private var focused: Bool
     var body: some View {
         SheetFrame(title: renaming == nil ? "Neuer Stapel" : "Umbenennen", width: 380) {
-            TextField("Name", text: $name).textFieldStyle(.roundedBorder).controlSize(.large).padding(.horizontal, 24).onSubmit(save)
+            TextField("Name", text: $name).focused($focused).field().padding(.horizontal, 22).onSubmit(save).onAppear { focused = true }
         } footer: {
-            Button("Abbrechen") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(QuietButtonStyle())
+            Button("Abbrechen") { dismiss() }.buttonStyle(QuietButtonStyle())
             Button("Sichern", action: save).keyboardShortcut(.defaultAction).buttonStyle(PrimaryButtonStyle())
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
         }

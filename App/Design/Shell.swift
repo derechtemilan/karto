@@ -171,7 +171,7 @@ struct ResizeLine: View {
                 ResizeHandle(active: $active, start: { min(max(range.lowerBound, width), range.upperBound) }) { base, distance in
                     width = min(max(range.lowerBound, base + (leading ? 1 : -1) * distance), range.upperBound)
                 }
-                .frame(width: 9)
+                .frame(width: 9).pointerStyle(.columnResize)
             }
             .zIndex(2)
             .accessibilityHidden(true)
@@ -196,10 +196,12 @@ private struct ResizeHandle: NSViewRepresentable {
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func updateTrackingAreas() {
             trackingAreas.forEach(removeTrackingArea)
-            addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow], owner: self))
+            addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .cursorUpdate, .activeInKeyWindow], owner: self))
         }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
         override func cursorUpdate(with event: NSEvent) { NSCursor.resizeLeftRight.set() }
-        override func mouseEntered(with event: NSEvent) { activate(true) }
+        override func mouseMoved(with event: NSEvent) { NSCursor.resizeLeftRight.set() }
+        override func mouseEntered(with event: NSEvent) { activate(true); NSCursor.resizeLeftRight.set() }
         override func mouseExited(with event: NSEvent) { if origin == nil { activate(false) } }
         override func mouseDown(with event: NSEvent) { origin = (event.locationInWindow.x, start()); activate(true) }
         override func mouseDragged(with event: NSEvent) {
@@ -217,19 +219,21 @@ struct DeckMenuButton: View {
     @Binding var deck: Int64
     /// Name der Auswahl „alle“. Ohne ihn gibt es nur einzelne Stapel.
     var all: String?
+    var filled = false
+    var strong = false
+    @State private var id = UUID()
+    @State private var frame = CGRect.zero
     var body: some View {
-        MenuButton {
-            if let all { MenuEntry.item(all, checked: library.deck(deck) == nil) { deck = 0 }; MenuEntry.divider }
-            for item in library.flatDecks where !item.filtered {
-                MenuEntry.item(item.path.replacingOccurrences(of: "::", with: " / "), checked: item.id == deck) { deck = item.id }
-            }
-        } label: {
+        Button { Menus.shared.owner == id ? Menus.shared.close() : Menus.shared.chooseDeck(selected: deck, all: all, at: frame, owner: id) { deck = $0 } } label: {
             HStack(spacing: 4) {
-                Text(library.deck(deck)?.name ?? all ?? "Stapel").font(.system(size: 13)).lineLimit(1)
+                Text(library.deck(deck)?.name ?? all ?? "Stapel wählen").font(.system(size: 13.5, weight: strong ? .medium : .regular)).lineLimit(1)
                 Icon(.down, size: 15).foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 9).frame(height: 30)
+            .padding(.leading, 10).padding(.trailing, 6).frame(height: 30)
         }
+        .buttonStyle(WashButtonStyle(selected: filled || Menus.shared.owner == id, radius: 8))
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+        .tipIf(library.deck(deck).map { $0.level > 1 ? $0.path.replacingOccurrences(of: "::", with: " / ") : "" } ?? "")
     }
 }
 

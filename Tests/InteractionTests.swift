@@ -54,7 +54,7 @@ final class InteractionTests: XCTestCase {
     private func click(_ x: CGFloat, _ y: CGFloat) async {
         // Wie in der App: Erst prüft die Menüebene den Klick, dann die Oberfläche.
         let down = NSEvent.mouseEvent(with: .leftMouseDown, location: .init(x: x, y: window.frame.height - y), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
-        if !RightClickArea.handle(down) { mouse(.leftMouseDown, x, y); mouse(.leftMouseUp, x, y) }
+        if !Menus.shared.handleMouse(down), !RightClickArea.handle(down) { mouse(.leftMouseDown, x, y); mouse(.leftMouseUp, x, y) }
         await pause(0.35)
     }
     private func deck(_ name: String) throws -> Int64 { try XCTUnwrap(library.flatDecks.first { $0.path == name }).id }
@@ -115,15 +115,18 @@ final class InteractionTests: XCTestCase {
     func testSidebarClicks() async throws {
         library.createDeck("Mathematik::Analysis"); library.go(.today); await pause(0.5)
         let math = try deck("Mathematik"), chapter = try deck("Mathematik::Analysis")
-        await click(80, 233); XCTAssertEqual(library.route, .stats)
-        await click(80, 312); XCTAssertEqual(library.session?.deckID, try deck("Hauptstädte"), "Klick beginnt sofort mit den Karten")
-        XCTAssertNotNil(library.session?.queued); XCTAssertTrue(library.sidebarOpen)
-        await click(80, 345); XCTAssertEqual(library.session?.deckID, math, "Wechsel wie zwischen Chats")
-        await click(90, 378); XCTAssertEqual(library.route, .deck(chapter), "Leeres Kapitel zeigt die Kartenliste"); XCTAssertNil(library.session)
-        await click(80, 345); XCTAssertEqual(library.session?.deckID, math)
-        await click(80, 345); await click(90, 378); XCTAssertEqual(library.session?.deckID, math, "Zweiter Klick klappt die Kapitel zu")
-        await click(80, 775); XCTAssertEqual(library.route, .settings)
-        await press("\u{1b}", code: 53); XCTAssertEqual(library.route, .deck(chapter))
+        await click(80, 134); XCTAssertEqual(library.route, .stats)
+        await click(80, 322); XCTAssertEqual(library.route, .deck(try deck("Hauptstädte")), "Klick öffnet die Übersicht"); XCTAssertNil(library.session)
+        await press("\r", code: 36); XCTAssertEqual(library.session?.deckID, try deck("Hauptstädte"), "Return beginnt mit den Karten")
+        await press("\u{1b}", code: 53); XCTAssertNil(library.session); XCTAssertEqual(library.route, .deck(try deck("Hauptstädte")), "Danach wieder die Übersicht")
+        await click(80, 355); XCTAssertEqual(library.route, .deck(math))
+        await click(90, 388); XCTAssertEqual(library.route, .deck(chapter), "Kapitel sind aufgeklappt")
+        await click(80, 355); XCTAssertEqual(library.route, .deck(math))
+        await click(80, 355); await click(90, 388); XCTAssertEqual(library.route, .deck(math), "Zweiter Klick klappt die Kapitel zu")
+        await click(80, 177); XCTAssertEqual(library.route, .compose)
+        await press("\u{1b}", code: 53); XCTAssertEqual(library.route, .deck(math), "Esc geht zurück")
+        await click(80, 771); XCTAssertEqual(Menus.shared.entries.first?.title, "Profil", "Profilzeile öffnet das Menü")
+        await click(700, 500); XCTAssertNil(Menus.shared.owner, "Ein Klick daneben genügt")
         await click(229, 26); XCTAssertFalse(library.sidebarOpen)
         await click(96, 26); XCTAssertTrue(library.sidebarOpen)
         await click(1213, 26); XCTAssertTrue(library.showAgent)
@@ -132,7 +135,7 @@ final class InteractionTests: XCTestCase {
 
     /// Scrollbereiche dürfen die Kopfzeile nicht verdecken.
     func testHeaderButtonsWorkOnEveryPage() async throws {
-        for route in [Route.today, .cards, .stats, .settings, .deck(try deck("Mathematik"))] {
+        for route in [Route.today, .cards, .stats, .settings, .compose, .anki, .deck(try deck("Mathematik")), .manage(try deck("Mathematik")), .options(try deck("Mathematik"))] {
             library.go(route); await pause(0.5)
             let target = window.contentView!.superview!.hitTest(.init(x: 1213, y: window.frame.height - 26))
             XCTAssertFalse(target is NSScrollView || String(describing: type(of: target!)).contains("Scroll"), "\(route): \(type(of: target!))")
@@ -163,18 +166,136 @@ final class InteractionTests: XCTestCase {
         XCTAssertFalse(key("x", 7), "Ohne Menü bleiben Tasten frei")
     }
 
+    /// Absturz vom 14.12.: Der Zeiger meldet sich, nachdem das Menü schon zu ist.
+    func testLateHoverAfterClosing() async throws {
+        Menus.shared.show([.item("Eins") {}, .menu("Mehr") { MenuEntry.item("Innen") {} }], at: .init(x: 600, y: 300, width: 30, height: 30), owner: UUID()); await pause(0.2)
+        Menus.shared.hover(1); XCTAssertEqual(Menus.shared.open, 1)
+        Menus.shared.close()
+        Menus.shared.hover(0); Menus.shared.hover(1); Menus.shared.hover(sub: 0)
+        XCTAssertNil(Menus.shared.row); XCTAssertNil(Menus.shared.open)
+        Menus.shared.show([.item("Kurz") {}], at: .init(x: 600, y: 300, width: 30, height: 30), owner: UUID())
+        Menus.shared.hover(1); XCTAssertNil(Menus.shared.row)
+    }
+
     func testRightClick() async throws {
         library.go(.today); await pause(0.3)
         func right(_ x: CGFloat, _ y: CGFloat) -> Bool {
             RightClickArea.handle(NSEvent.mouseEvent(with: .rightMouseDown, location: .init(x: x, y: window.frame.height - y), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!)
         }
-        XCTAssertTrue(right(80, 345)); await pause(0.3)
-        XCTAssertEqual(Menus.shared.entries.first?.title, "Lernen")
-        await click(130, 395)
-        XCTAssertNil(Menus.shared.owner); XCTAssertEqual(library.route, .deck(try deck("Mathematik")), "Zweiter Eintrag: Karten verwalten")
+        XCTAssertTrue(right(80, 355)); await pause(0.3)
+        XCTAssertEqual(Menus.shared.entries.first?.title, "Jetzt lernen")
+        await click(130, 442)
+        XCTAssertNil(Menus.shared.owner); XCTAssertEqual(library.route, .manage(try deck("Mathematik")), "Dritter Eintrag: Karten verwalten")
         await pause(0.4)
-        XCTAssertTrue(right(420, 150 + 36)); XCTAssertEqual(library.selection.count, 1); XCTAssertEqual(Menus.shared.entries.first?.title, "Bearbeiten")
+        XCTAssertTrue(right(420, 116)); XCTAssertEqual(library.selection.count, 1); XCTAssertEqual(Menus.shared.entries.first?.title, "Bearbeiten")
         Menus.shared.close(); XCTAssertFalse(right(700, 26))
+    }
+
+    /// Dialoge schließen mit Esc, und die Tasten der Seite darunter ruhen.
+    func testDeckTree() async throws {
+        library.createDeck("Mathematik::Analysis::Reihen"); library.go(.today); await pause(0.4)
+        let deep = try deck("Mathematik::Analysis::Reihen"); var picked: Int64?
+        func choose() async { picked = nil; Menus.shared.chooseDeck(at: .init(x: 600, y: 200, width: 60, height: 30)) { picked = $0 }; await pause(0.5) }
+        await choose()
+        for (key, code) in [("r", UInt16(15)), ("e", 14), ("i", 34)] { await press(key, code: code) }
+        await press("\r", code: 36); XCTAssertEqual(picked, deep, "Suchen und Return"); XCTAssertNil(Menus.shared.owner)
+        await choose(); await click(622, 339); XCTAssertNil(picked, "Pfeil klappt nur auf")
+        await click(700, 371); XCTAssertEqual(picked, try deck("Mathematik::Analysis"))
+        await choose()
+        XCTAssertTrue(Menus.shared.handle(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!))
+        XCTAssertNil(Menus.shared.owner); XCTAssertNil(picked)
+    }
+
+    /// Aus dem Lernen in die Optionen und zurück: dieselbe Karte, dieselbe Seite.
+    func testBackToTheSameCard() async throws {
+        let id = try deck("Hauptstädte"); library.study(id); let session = try XCTUnwrap(library.session)
+        session.reveal(); session.answer(.easy); session.reveal(); await pause(0.4)
+        let card = session.queued?.card.id, html = session.html
+        for target in [Route.options(id), .manage(id), .settings, .compose] {
+            library.go(target); await pause(0.4); XCTAssertNil(library.session)
+            if case .options = target { try library.set(.newPerDay, to: "11", deck: id) }
+            await press("\u{1b}", code: 53)
+            XCTAssertTrue(library.session === session, "\(target)"); XCTAssertEqual(session.queued?.card.id, card); XCTAssertTrue(session.showsAnswer); XCTAssertEqual(session.html, html); XCTAssertEqual(session.answered, 1)
+        }
+        session.answer(.good); XCTAssertEqual(session.answered, 2); XCTAssertNil(library.errorMessage)
+        library.go(.options(id)); library.go(.today); XCTAssertNil(library.session)
+    }
+
+    /// Im Agenten: Menü, „Anderer Stapel“, aufklappen, wählen.
+    func testOtherDeckForTheAgent() async throws {
+        library.createDeck("Mathematik::Analysis"); library.go(.today); library.showAgent = true; await pause(0.6)
+        await click(950, 727); XCTAssertEqual(Menus.shared.entries.first?.title, "Alle Stapel"); await pause(0.2)
+        let frame = try XCTUnwrap(Menus.shared.frames.first), row = try XCTUnwrap(Menus.shared.entries.firstIndex { $0.title == "Anderer Stapel" })
+        let above = Menus.shared.entries.prefix(row).reduce(CGFloat(0)) { $0 + ($1.kind == .divider ? 13 : 32) }
+        await click(frame.minX + 60, frame.minY + 5 + above + 16); await pause(0.4)
+        XCTAssertNotNil(Menus.shared.decks)
+        let tree = try XCTUnwrap(Menus.shared.frames.first); XCTAssertEqual(tree.width, 320, accuracy: 1); XCTAssertLessThan(tree.maxY, 792); XCTAssertGreaterThan(tree.minY, 0)
+        await click(tree.minX + 16, tree.minY + 43 + 5 + 32 + 16); XCTAssertNotNil(Menus.shared.decks, "Aufklappen lässt die Auswahl offen")
+        let open = try XCTUnwrap(Menus.shared.frames.first); XCTAssertEqual(open, tree, "Nichts verrutscht")
+        await click(open.minX + 80, open.minY + 43 + 5 + 64 + 16)
+        XCTAssertNil(Menus.shared.owner); XCTAssertEqual(library.agent.chosen, .deck(try deck("Mathematik::Analysis")))
+    }
+
+    func testDialogs() async throws {
+        let math = try deck("Mathematik")
+        library.go(.deck(math)); await pause(0.4)
+        library.sheet = .customStudy(math); await pause(0.4)
+        await press("\u{1b}", code: 53); XCTAssertNil(library.sheet); XCTAssertEqual(library.route, .deck(math))
+        var asked = false
+        library.confirmation = .init(title: "Sicher?", button: "Ja") { asked = true }; await pause(0.4)
+        await press("\r", code: 36); XCTAssertTrue(asked); XCTAssertNil(library.confirmation); XCTAssertNil(library.session, "Return startet nicht nebenbei das Lernen")
+        library.question = .init(title: "Name?") { self.library.toast = $0 }; await pause(0.5)
+        await press("a", code: 0); await press("b", code: 11); await press("\r", code: 36)
+        XCTAssertEqual(library.toast, "ab")
+    }
+
+    /// Bilder erscheinen auf Karten und im Editor, auch mit schwierigen Dateinamen.
+    func testPicturesLoad() async throws {
+        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")!
+        for name in ["IMG_C7AA45023C7B-1.jpeg", "Übung 50% a#b.png", "mit leer zeichen.png"] {
+            try png.write(to: library.mediaFolder.appending(path: name))
+            let check = "Promise.all([...document.images].map(i => i.decode().then(() => i.naturalWidth, () => 0)))"
+            var note = try XCTUnwrap(library.note(try XCTUnwrap(library.card(try library.search("deck:Mathematik", sort: "noteCrt", reverse: false)[0])).noteID))
+            note.fields[1] = "<img src=\"\(name.replacingOccurrences(of: "\"", with: "&quot;"))\">"
+            let card = try CardRenderer.render(note: note, ordinal: 0, type: try XCTUnwrap(library.noteType(note.notetypeID)), library: library)
+            let controller = CardWebController(media: library.mediaFolder)
+            window.contentView?.addSubview(controller.web); controller.web.frame = .init(x: 400, y: 100, width: 300, height: 300)
+            controller.show(CardRenderer.page(card, answer: true, typed: nil, library: library))
+            for _ in 0..<40 { await pause(0.15); if try await controller.web.evaluateJavaScript("document.readyState === 'complete' && document.images.length > 0") as? Bool == true { break } }
+            let sizes = try await controller.web.callAsyncJavaScript("return await " + check, contentWorld: .page) as? [Int]
+            XCTAssertEqual(sizes, [1], "Karte: \(name)"); controller.web.removeFromSuperview()
+        }
+        let editor = FieldEditorController(library: library)
+        window.contentView?.addSubview(editor.web); editor.web.frame = .init(x: 400, y: 100, width: 300, height: 300)
+        editor.load(names: ["A"], values: ["<img src=\"IMG_C7AA45023C7B-1.jpeg\">"], key: "bild"); await pause(0.7)
+        let sizes = try await editor.web.callAsyncJavaScript("return await Promise.all([...document.images].map(i => i.decode().then(() => i.naturalWidth, () => 0)))", contentWorld: .page) as? [Int]
+        XCTAssertEqual(sizes, [1], "Editor")
+    }
+
+    func testAutoReveal() async throws {
+        let math = try deck("Mathematik")
+        try library.set(Setting(rawValue: "question_seconds")!, to: "1", deck: math)
+        library.study(math); let session = try XCTUnwrap(library.session)
+        XCTAssertFalse(session.showsAnswer); await pause(2); XCTAssertTrue(session.showsAnswer, "Deckt nach einer Sekunde auf")
+    }
+
+    /// Die Vorschau richtet sich nach dem gewählten Stapel.
+    func testTypeFollowsTheDeck() async throws {
+        let math = try deck("Mathematik"), capitals = try deck("Hauptstädte")
+        library.compose(in: capitals); await pause(0.5)
+        XCTAssertEqual(library.draft.type, library.usualType(in: capitals))
+        let other = try XCTUnwrap(library.noteTypes.first { $0.id != library.usualType(in: math) })
+        let note = try XCTUnwrap(library.noteType(other.id))
+        var id = Anki_Notetypes_NotetypeId(); id.ntid = other.id
+        library.createDeck("Eigen"); let own = try deck("Eigen")
+        for i in 0..<2 {
+            var request = Anki_Notes_AddNoteRequest(); request.note = try library.client.newNote(id)
+            request.note.fields = note.fields.map { _ in "{{c1::x\(i)}}" }; request.deckID = own
+            _ = try library.client.addNote(request)
+        }
+        library.reload(); library.compose(in: capitals); await pause(0.4)
+        library.draft.deck = own; await pause(0.4)
+        XCTAssertEqual(library.draft.type, other.id)
     }
 
     func testResizingColumns() async throws {

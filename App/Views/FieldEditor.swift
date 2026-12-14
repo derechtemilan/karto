@@ -12,8 +12,9 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
     private var loadedKey = ""
     private var nonce = UUID().uuidString
 
-    init(library: Library) {
-        self.library = library
+    private let large: Bool
+    init(library: Library, large: Bool = false) {
+        self.library = library; self.large = large
         scheme = MediaScheme(media: library.mediaFolder)
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(scheme, forURLScheme: "karto-edit")
@@ -34,9 +35,9 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
         scheme.page = """
         <!doctype html><html lang="de"><head><meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'self' data:; img-src * data:; style-src 'unsafe-inline'; script-src 'nonce-\(nonce)'; connect-src 'none'">
-        <style>\(Self.css)</style></head><body><script nonce="\(nonce)">const data=\(json);\(Self.js)</script></body></html>
+        <style>\(Self.css)\(large ? Self.largeCSS : "")</style></head><body><script nonce="\(nonce)">const data=\(json);\(Self.js)</script></body></html>
         """
-        web.load(URLRequest(url: URL(string: "karto-edit://editor/__page/\(UUID().uuidString)")!))
+        web.load(URLRequest(url: URL(string: "karto-edit://editor/?\(UUID().uuidString)")!))
     }
 
     func command(_ name: String, _ value: String = "") {
@@ -84,6 +85,10 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
     .f{min-height:24px;max-height:280px;overflow:auto;padding:9px 12px;border-radius:9px;border:1px solid var(--line);background:var(--face);outline:none;cursor:text}
     .f:focus{border-color:color-mix(in srgb,CanvasText 32%,transparent)}
     img{max-width:100%;max-height:200px;border-radius:4px}
+    """
+    /// Für die Seite „Neue Karte“: die ersten beiden Felder groß und ruhig.
+    private static let largeCSS = """
+    body{font-size:17px;line-height:1.5}.f{padding:14px 16px;border-radius:14px;max-height:none}.f:nth-of-type(1),.f:nth-of-type(2){min-height:88px}label{font-weight:500;font-size:12.5px;margin:18px 2px 7px}
     """
     private static let js = """
     let last=null;const post=m=>webkit.messageHandlers.karto.postMessage(m);const els=[];

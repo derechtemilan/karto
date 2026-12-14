@@ -1,8 +1,13 @@
 import Foundation
+import SwiftUI
 
-struct AgentModel: Hashable, Identifiable { let id: String; let name: String }
+struct AgentModel: Hashable, Identifiable {
+    let id: String
+    var name: String
+    var efforts: [Effort] = []
+}
 
-enum Effort: String, CaseIterable, Identifiable {
+enum Effort: String, CaseIterable, Identifiable, Codable {
     case low, medium, high, xhigh, max
     var id: String { rawValue }
     var name: String { ["low": "Niedrig", "medium": "Mittel", "high": "Hoch", "xhigh": "Sehr hoch", "max": "Maximal"][rawValue]! }
@@ -12,26 +17,25 @@ enum Effort: String, CaseIterable, Identifiable {
 struct Provider: Identifiable, Hashable {
     let id: String
     let name: String
-    let glyph: Glyph
+    let logo: String
     let command: String
+    /// Läuft sichtbar im Terminal, nie unbemerkt im Hintergrund.
+    let install: String
+    let login: String
+    let logout: String
     var models: [AgentModel] = []
-    var efforts: [Effort] = []
-    /// Anmeldung im Terminal. Karto fragt nie selbst nach Zugangsdaten.
-    var login = ""
-    var supported = true
     var images = false
 
-    static let claude = Provider(id: "claude", name: "Claude Code", glyph: .claude, command: "claude",
-                                 models: [.init(id: "sonnet", name: "Sonnet"), .init(id: "opus", name: "Opus"), .init(id: "haiku", name: "Haiku"), .init(id: "fable", name: "Fable")],
-                                 efforts: Effort.allCases, login: "claude auth login", images: true)
-    static let grok = Provider(id: "grok", name: "Grok", glyph: .grok, command: "grok",
-                               models: [.init(id: "grok-4.6", name: "Grok 4.6"), .init(id: "grok-4.5", name: "Grok 4.5")],
-                               efforts: [.low, .medium, .high], login: "grok login")
-    static let all = [claude, grok,
-                      Provider(id: "codex", name: "Codex", glyph: .openai, command: "codex", supported: false),
-                      Provider(id: "gemini", name: "Gemini", glyph: .gemini, command: "gemini", supported: false)]
-
-    // MARK: Einstellungen
+    static let claude = Provider(id: "claude", name: "Claude", logo: "claude", command: "claude", install: "curl -fsSL https://claude.ai/install.sh | bash", login: "claude auth login", logout: "claude auth logout",
+                                 models: [.init(id: "sonnet", name: "Sonnet 5.5", efforts: Effort.allCases), .init(id: "opus", name: "Opus 5.5", efforts: Effort.allCases),
+                                          .init(id: "fable", name: "Fable 5.2", efforts: Effort.allCases), .init(id: "haiku", name: "Haiku 5.5", efforts: Effort.allCases)], images: true)
+    static let gemini = Provider(id: "gemini", name: "Gemini", logo: "gemini", command: "agy", install: "curl -fsSL https://antigravity.google/cli/install.sh | bash", login: "agy login", logout: "agy logout",
+                                 models: [.init(id: "gemini-4-neon", name: "Gemini 4 Neon", efforts: [.low, .medium, .high, .xhigh])])
+    static let grok = Provider(id: "grok", name: "Grok Build", logo: "grok", command: "grok", install: "curl -fsSL https://x.ai/cli/unified/install.sh | bash", login: "grok login", logout: "grok logout",
+                               models: [.init(id: "grok-4.6", name: "Grok 4.6", efforts: [.low, .medium, .high]), .init(id: "grok-4.5", name: "Grok 4.5", efforts: [.low, .medium, .high])])
+    static let codex = Provider(id: "codex", name: "Codex", logo: "openai", command: "codex", install: "brew install --cask codex", login: "codex login", logout: "codex logout",
+                                models: [.init(id: "", name: "Standardmodell", efforts: Effort.allCases)], images: true)
+    static let all = [claude, gemini, grok, codex]
 
     var customPath: String {
         get { UserDefaults.standard.string(forKey: "agent.\(id).path") ?? "" }
@@ -41,13 +45,32 @@ struct Provider: Identifiable, Hashable {
         get { UserDefaults.standard.object(forKey: "agent.\(id).enabled") as? Bool ?? true }
         nonmutating set { UserDefaults.standard.set(newValue, forKey: "agent.\(id).enabled") }
     }
-
     var executable: URL? {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let paths = customPath.isEmpty
-            ? ["\(home)/.local/bin", "\(home)/.\(id)/bin", "\(home)/.\(id)/local", "/opt/homebrew/bin", "/usr/local/bin"].map { "\($0)/\(command)" }
+            ? ["\(home)/.local/bin", "\(home)/.\(id)/bin", "\(home)/.\(id)/local", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin", "\(home)/.bun/bin"].map { "\($0)/\(command)" }
             : [(customPath as NSString).expandingTildeInPath]
+        if customPath.isEmpty, id == "gemini", let found = Self.antigravityFromT3 { return paths.map { URL(filePath: $0) }.first { FileManager.default.isExecutableFile(atPath: $0.path) } ?? found }
         return paths.first { FileManager.default.isExecutableFile(atPath: $0) }.map { URL(filePath: $0) }
+    }
+}
+
+extension Provider {
+    /// T3 Code bringt Antigravity schon mit. Dann muss es niemand ein zweites Mal installieren.
+    fileprivate static var antigravityFromT3: URL? {
+        let tools = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".t3/tools/antigravity-acp/darwin-arm64/versions")
+        let versions = (try? FileManager.default.contentsOfDirectory(at: tools, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        func date(_ url: URL) -> Date { (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
+        return versions.sorted { date($0) > date($1) }.map { $0.appending(path: "antigravity") }.first { FileManager.default.isExecutableFile(atPath: $0.path) }
+    }
+}
+
+/// Originallogo des Anbieters.
+struct ProviderLogo: View {
+    let provider: Provider
+    var size: CGFloat = 18
+    var body: some View {
+        Image("Logos/\(provider.logo)", bundle: .karto).resizable().scaledToFit().frame(width: size, height: size).foregroundStyle(.primary).accessibilityHidden(true)
     }
 }
 
@@ -56,13 +79,34 @@ struct ProviderStatus: Equatable {
     var path: String?
     var version = ""
     var login = Login.unknown
+    var models: [AgentModel] = []
     var checked = Date.now
 
     var ready: Bool { path != nil && login != .no }
-    func text(for provider: Provider) -> String {
+    var text: String {
         guard path != nil else { return "Nicht installiert" }
-        guard provider.supported else { return "Noch nicht unterstützt" }
-        return switch login { case .yes(let plan): plan.isEmpty ? "Angemeldet" : "Angemeldet, \(plan)"; case .no: "Nicht angemeldet"; case .unknown: "Anmeldung unklar" }
+        return switch login { case .yes(let plan): plan.isEmpty ? "Angemeldet" : "Angemeldet mit \(plan)"; case .no: "Nicht angemeldet"; case .unknown: "Anmeldung unklar" }
+    }
+}
+
+/// Verbrauch, wie ihn der Anbieter meldet. Nichts davon ist geschätzt.
+struct Usage: Codable, Equatable {
+    struct Window: Codable, Equatable, Identifiable { var name: String; var used: Double; var resets: Date?; var group = ""; var id: String { group + name } }
+    var windows: [Window] = []
+    var date = Date.now
+
+    static func title(_ key: String) -> String {
+        switch key {
+        case "five_hour", "5h": "5 Stunden"
+        case "seven_day", "weekly": "Woche"
+        case "seven_day_opus": "Woche, nur Opus"
+        case "seven_day_sonnet": "Woche, nur Sonnet"
+        default: key.replacingOccurrences(of: "_", with: " ").capitalized
+        }
+    }
+    /// Fenster, die für ein Modell gelten.
+    func windows(for model: AgentModel) -> [Window] {
+        windows.filter { $0.group.isEmpty || $0.group.lowercased().split(separator: " ").contains { $0.count > 2 && $0 != "models" && model.name.lowercased().contains($0) } }
     }
 }
 
@@ -76,52 +120,97 @@ struct AgentRequest {
     var images: [(mime: String, data: Data)] = []
 }
 
-struct AgentOutput { let changes: Changeset; let tokens: Int }
+struct AgentOutput { let changes: Changeset; let tokens: Int; var usage: Usage?; var model = "" }
 
-/// Startet ein Anbieter-Programm ohne Werkzeuge und ohne Zugriff auf Projekte.
+/// Startet ein Anbieter-Programm ohne Zugriff auf Projekte und, wo möglich, ohne Werkzeuge.
 final class AgentRunner: @unchecked Sendable {
     private var process: Process?
     private var stopped = false
     func cancel() { stopped = true; process?.terminate() }
 
     static func environment(for executable: URL) -> [String: String] {
-        var environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("CLAUDE") && !$0.key.hasPrefix("ANTHROPIC") && !$0.key.hasPrefix("GROK") }
+        var environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("CLAUDE") && !$0.key.hasPrefix("ANTHROPIC") && !$0.key.hasPrefix("GROK") && !$0.key.hasPrefix("CODEX") }
         environment["PATH"] = "\(executable.deletingLastPathComponent().path):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
         return environment
     }
 
     /// Kurzer Aufruf, zum Beispiel für die Version.
-    static func output(_ executable: URL, _ arguments: [String]) async -> String {
+    static func call(_ executable: URL, _ arguments: [String]) async -> (text: String, code: Int32) {
         await Task.detached {
             let process = Process(), pipe = Pipe()
             process.executableURL = executable; process.arguments = arguments
             process.environment = environment(for: executable); process.currentDirectoryURL = FileManager.default.temporaryDirectory
             process.standardOutput = pipe; process.standardError = pipe; process.standardInput = FileHandle.nullDevice
-            guard (try? process.run()) != nil else { return "" }
-            let timeout = Task.detached { try await Task.sleep(for: .seconds(15)); process.terminate() }
+            let exit = process.exit
+            guard (try? process.run()) != nil else { return ("", -1) }
+            let timeout = Task.detached { try await Task.sleep(for: .seconds(20)); process.terminate() }
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            timeout.cancel()
-            return String(decoding: data, as: UTF8.self)
+            let code = await exit.value; timeout.cancel()
+            return (String(decoding: data, as: UTF8.self), code)
         }.value
     }
 
     static func status(of provider: Provider) async -> ProviderStatus {
         guard let executable = provider.executable else { return ProviderStatus() }
         var status = ProviderStatus(path: executable.path(percentEncoded: false))
-        let version = await output(executable, ["--version"])
-        status.version = version.firstMatch(of: /\d+\.\d+[.\d]*/).map { String($0.output) } ?? ""
+        status.version = await call(executable, ["--version"]).text.firstMatch(of: /\d+\.\d+[.\d]*/).map { String($0.output) } ?? ""
         switch provider.id {
         case "claude":
-            let text = await output(executable, ["auth", "status"])
+            let text = await call(executable, ["auth", "status"]).text
             if let json = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any], let on = json["loggedIn"] as? Bool {
                 status.login = on ? .yes((json["subscriptionType"] as? String ?? "").capitalized) : .no
             }
+        case "gemini":
+            status.login = await call(executable, ["login", "--status"]).code == 0 ? .yes("Google, Antigravity") : .no
+            if status.login != .no { status.models = antigravityModels(await call(executable, ["models"]).text) }
         case "grok":
-            let text = await output(executable, ["models"])
+            let text = await call(executable, ["models"]).text
             status.login = text.localizedCaseInsensitiveContains("not authenticated") ? .no : text.contains("grok-") ? .yes("") : .unknown
-        default: break
+            status.models = text.matches(of: /[*-] (grok-[\w.]+)/).map { AgentModel(id: String($0.1), name: "Grok " + $0.1.dropFirst(5), efforts: [.low, .medium, .high]) }
+        default:
+            status.login = await call(executable, ["login", "status"]).code == 0 ? .yes("ChatGPT") : .no
+            status.models = codexModels()
         }
         return status
+    }
+
+    /// Jede Zeile ist ein Modell mit festem Denkaufwand. Karto fasst sie je Modell zusammen.
+    static func antigravityModels(_ text: String) -> [AgentModel] {
+        var result: [AgentModel] = []
+        for line in text.split(separator: "\n") {
+            let parts = line.split(separator: "\t").map(String.init)
+            guard parts.count == 2, let dash = parts[0].lastIndex(of: "-"), let effort = Effort(rawValue: String(parts[0][parts[0].index(after: dash)...])) else { continue }
+            let id = String(parts[0][..<dash]), name = parts[1].replacingOccurrences(of: #" \(.*\)$"#, with: "", options: .regularExpression)
+            if let i = result.firstIndex(where: { $0.id == id }) { result[i].efforts.append(effort) } else { result.append(.init(id: id, name: name, efforts: [effort])) }
+        }
+        return result.map { model in var model = model; model.efforts = Effort.allCases.filter(model.efforts.contains); return model }
+    }
+    /// Codex merkt sich die verfügbaren Modelle selbst.
+    private static func codexModels() -> [AgentModel] {
+        let file = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".codex/models_cache.json")
+        guard let data = try? Data(contentsOf: file), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let list = json["models"] as? [[String: Any]] else { return [] }
+        return Provider.codex.models + list.filter { $0["visibility"] as? String == "list" }.compactMap { item in
+            (item["slug"] as? String).map { slug in
+                AgentModel(id: slug, name: item["display_name"] as? String ?? slug, efforts: (item["supported_reasoning_levels"] as? [[String: Any]] ?? []).compactMap { ($0["effort"] as? String).flatMap(Effort.init(rawValue:)) })
+            }
+        }
+    }
+
+    /// Antigravity nennt den Verbrauch auf Anfrage, Claude schickt ihn mit jeder Antwort.
+    static func usage(of provider: Provider) async -> Usage? {
+        guard provider.id == "gemini", let executable = provider.executable else { return nil }
+        return antigravityUsage(Data(await call(executable, ["usage", "--json"]).text.utf8))
+    }
+    static func antigravityUsage(_ data: Data) -> Usage? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let command = json["command"] as? [String: Any],
+              let groups = (command["data"] as? [String: Any])?["groups"] as? [[String: Any]] else { return nil }
+        let dates = ISO8601DateFormatter()
+        return Usage(windows: groups.flatMap { group in
+            (group["buckets"] as? [[String: Any]] ?? []).compactMap { bucket -> Usage.Window? in
+                guard let left = bucket["remaining_fraction"] as? Double else { return nil }
+                return .init(name: Usage.title(bucket["window"] as? String ?? ""), used: 1 - left, resets: (bucket["reset_time"] as? String).flatMap(dates.date), group: group["name"] as? String ?? "")
+            }
+        })
     }
 
     func run(_ provider: Provider, _ request: AgentRequest, progress: @escaping @MainActor (String) -> Void) async throws -> AgentOutput {
@@ -129,18 +218,29 @@ final class AgentRunner: @unchecked Sendable {
         let folder = FileManager.default.temporaryDirectory.appending(path: "karto-agent-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: folder) }
+        func write(_ name: String, _ data: Data) throws -> String { let file = folder.appending(path: name); try data.write(to: file); return file.path }
 
         let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
         process.executableURL = executable
         process.currentDirectoryURL = folder
         var body = Data()
+        let joined = "<anweisung>\n\(request.system)\nBenutze keine Werkzeuge.\n</anweisung>\n\n\(request.prompt)"
         switch provider.id {
+        case "gemini":
+            guard joined.utf8.count < 800_000 else { throw AgentError.failed("Der Auftrag ist zu lang für Gemini") }
+            process.arguments = ["-p", joined, "--output-format", "stream-json", "--json-schema", Changeset.schema, "--model", "\(request.model)-\(request.effort.rawValue)",
+                                 "--disable-slash-commands", "--sandbox", "--settings", #"{"toolPermission":"strict"}"#]
         case "grok":
-            let file = folder.appending(path: "auftrag.txt")
-            try Data(request.prompt.utf8).write(to: file)
-            process.arguments = ["--prompt-file", file.path, "--verbatim", "--output-format", "streaming-messages-json", "--include-partial-messages",
+            process.arguments = ["--prompt-file", try write("auftrag.txt", Data(request.prompt.utf8)), "--verbatim", "--output-format", "streaming-messages-json", "--include-partial-messages",
                                  "--json-schema", Changeset.schema, "--system-prompt-override", request.system, "--model", request.model, "--reasoning-effort", request.effort.rawValue,
                                  "--tools", "", "--disable-web-search", "--no-subagents", "--no-plan", "--max-turns", "2"]
+        case "codex":
+            var arguments = ["exec", "--json", "--output-schema", try write("schema.json", Data(Changeset.schema.utf8)), "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
+                             "-c", "model_reasoning_effort=\"\(request.effort.rawValue)\""]
+            if !request.model.isEmpty { arguments += ["-m", request.model] }
+            for (i, image) in request.images.enumerated() { arguments += ["-i", try write("bild\(i).jpg", image.data)] }
+            process.arguments = arguments + ["-"]
+            body = Data(joined.utf8)
         default:
             process.arguments = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                                  "--json-schema", Changeset.schema, "--system-prompt", request.system, "--model", request.model, "--effort", request.effort.rawValue,
@@ -152,6 +252,7 @@ final class AgentRunner: @unchecked Sendable {
         process.environment = Self.environment(for: executable)
         process.standardInput = input; process.standardOutput = output; process.standardError = errors
         self.process = process
+        let exit = process.exit
         try process.run()
         let payload = body
         Task.detached { try? input.fileHandleForWriting.write(contentsOf: payload); try? input.fileHandleForWriting.close() }
@@ -161,43 +262,87 @@ final class AgentRunner: @unchecked Sendable {
         for try await line in output.fileHandleForReading.bytes.lines {
             if parser.read(line) { let text = parser.partial; await progress(text) }
         }
-        process.waitUntilExit()
+        _ = await exit.value
         if stopped { throw CancellationError() }
         return try parser.finish(errors: await errorText.value, provider: provider)
     }
 }
 
-/// Liest das gemeinsame Zeilenformat von Claude Code und Grok.
+private extension Process {
+    /// Meldet das Ende zuverlässig. waitUntilExit verpasst es, wenn der startende Thread inzwischen etwas anderes tut. Vor run() abrufen.
+    var exit: Task<Int32, Never> {
+        let stream = AsyncStream<Int32> { next in terminationHandler = { next.yield($0.terminationStatus); next.finish() } }
+        return Task.detached { for await code in stream { return code }; return -1 }
+    }
+}
+
+/// Liest die Zeilenformate aller Anbieter.
 struct StreamParser {
     private(set) var partial = ""
+    private(set) var usage: Usage?
+    private(set) var model = ""
     private var result: [String: Any]?
+    private var structured: [String: Any]?
+    private var text = ""
+    private var failure = ""
+    private var tokens = 0
 
     /// true, wenn neuer Text dazukam.
     mutating func read(_ line: String) -> Bool {
         guard let json = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { return false }
-        if json["type"] as? String == "result" { result = json; return false }
-        guard let event = json["event"] as? [String: Any] else { return false }
-        if event["type"] as? String == "message_start" { partial = ""; return false }
-        guard let delta = event["delta"] as? [String: Any], let text = delta["partial_json"] as? String ?? delta["text"] as? String, !text.isEmpty else { return false }
-        partial += text
-        return true
+        let type = json["type"] as? String ?? json["event"] as? String ?? ""
+        switch type {
+        // Claude Code und Grok
+        case "system": if let name = json["model"] as? String { model = name }; return false
+        case "rate_limit_event":
+            if let windows = (json["rate_limit_info"] as? [String: Any])?["unifiedWindows"] as? [String: [String: Any]] {
+                usage = Usage(windows: windows.compactMap { key, value in
+                    (value["utilization"] as? Double).map { .init(name: Usage.title(key), used: $0, resets: (value["resetsAt"] as? Double).map(Date.init(timeIntervalSince1970:))) }
+                }.sorted { $0.name < $1.name })
+            }
+            return false
+        case "stream_event":
+            guard let event = json["event"] as? [String: Any] else { return false }
+            if event["type"] as? String == "message_start" { partial = ""; return false }
+            guard let delta = event["delta"] as? [String: Any], let text = delta["partial_json"] as? String ?? delta["text"] as? String, !text.isEmpty else { return false }
+            partial += text; return true
+        case "result":
+            // Antigravity verpackt das Ergebnis eine Ebene tiefer.
+            let body = json["result"] as? [String: Any] ?? json
+            result = body; structured = body["structured_output"] as? [String: Any]
+            text = body["result"] as? String ?? body["response"] as? String ?? ""
+            if body["is_error"] as? Bool == true || body["status"] as? String == "ERROR" { failure = (body["errors"] as? [String])?.first ?? body["error"] as? String ?? (text.isEmpty ? "Unbekannter Fehler" : text) }
+            tokens = Self.count(body["usage"])
+            return false
+        // Antigravity
+        case "step_update":
+            guard let step = json["step_update"] as? [String: Any], step["step_type"] as? String == "agent_response", let delta = step["text_delta"] as? String, !delta.isEmpty else { return false }
+            partial += delta; return true
+        // Codex
+        case "item.completed", "item.updated":
+            guard let item = json["item"] as? [String: Any], item["type"] as? String == "agent_message", let message = item["text"] as? String else { return false }
+            partial = message; text = message; result = result ?? [:]; return true
+        case "turn.completed": tokens = Self.count(json["usage"]); result = result ?? [:]; return false
+        case "turn.failed", "error": failure = (json["error"] as? [String: Any])?["message"] as? String ?? json["message"] as? String ?? "Unbekannter Fehler"; result = result ?? [:]; return false
+        default: return false
+        }
+    }
+    private static func count(_ usage: Any?) -> Int {
+        let usage = usage as? [String: Any] ?? [:]
+        if let total = usage["total_tokens"] as? Int { return total }
+        return ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"].reduce(0) { $0 + (usage[$1] as? Int ?? 0) }
     }
 
     func finish(errors: String, provider: Provider) throws -> AgentOutput {
-        guard let result else { throw AgentError.failed(errors.isEmpty ? "Keine Antwort von \(provider.name)" : String(errors.prefix(300))) }
-        let text = result["result"] as? String ?? ""
-        if result["is_error"] as? Bool == true {
-            let details = (result["errors"] as? [String])?.first ?? text
-            if details.localizedCaseInsensitiveContains("not signed in") || details.localizedCaseInsensitiveContains("/login") {
-                throw AgentError.failed("\(provider.name) ist nicht angemeldet. Im Terminal „\(provider.login)“ ausführen.")
-            }
-            throw AgentError.failed(details.isEmpty ? "\(provider.name) meldet einen Fehler" : String(details.prefix(300)))
+        guard result != nil else { throw AgentError.failed(errors.isEmpty ? "Keine Antwort von \(provider.name)" : String(errors.prefix(300))) }
+        if !failure.isEmpty {
+            let lower = failure.lowercased()
+            if ["not signed in", "/login", "not logged in", "unauthorized", "not authenticated"].contains(where: lower.contains) { throw AgentError.failed("\(provider.name) ist nicht angemeldet. Das geht in den Einstellungen unter Agent.") }
+            if ["credits balance", "resource_exhausted", "quota", "usage limit", "rate limit"].contains(where: lower.contains) { throw AgentError.failed("Das Limit bei \(provider.name) ist gerade aufgebraucht.") }
+            throw AgentError.failed(String(failure.prefix(300)))
         }
-        let body: Data = if let structured = result["structured_output"] as? [String: Any] { try JSONSerialization.data(withJSONObject: structured) }
-            else if text.contains("{") { Data(text.utf8) } else { Data(partial.utf8) }
+        let body: Data = if let structured { try JSONSerialization.data(withJSONObject: structured) } else if text.contains("{") { Data(text.utf8) } else { Data(partial.utf8) }
         guard let changes = try? JSONDecoder().decode(Changeset.self, from: body) else { throw AgentError.failed("Die Antwort war nicht lesbar") }
-        let usage = result["usage"] as? [String: Any] ?? [:]
-        let tokens = ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"].reduce(0) { $0 + (usage[$1] as? Int ?? 0) }
-        return AgentOutput(changes: changes, tokens: tokens)
+        return AgentOutput(changes: changes, tokens: tokens, usage: usage, model: model)
     }
 }

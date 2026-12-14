@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 /// Rechte Spalte. Kommt überall dazu und kennt immer, was offen ist.
 struct AgentPanel: View {
     @Environment(Library.self) private var library
+    @State private var atEnd = true
     private var store: AgentStore { library.agent }
     private var focus: AgentFocus { store.chosen ?? library.agentFocus }
 
@@ -21,7 +22,7 @@ struct AgentPanel: View {
 
     private var header: some View {
         HStack(spacing: 2) {
-            Text(store.chat.title.isEmpty ? "Agent" : store.chat.title).font(.system(size: 13.5, weight: .medium)).lineLimit(1).padding(.leading, 4)
+            Text(store.chat.title.isEmpty ? "Agent" : store.chat.title).font(.system(size: 14, weight: .medium)).lineLimit(1).padding(.leading, 8)
             Spacer(minLength: 8)
             if !store.chats.isEmpty {
                 IconMenu(.history, "Verlauf") {
@@ -50,75 +51,69 @@ struct AgentPanel: View {
             Spacer()
             if store.available.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(store.checking ? "Anbieter werden geprüft" : "Kein Anbieter bereit").font(.system(size: 13, weight: .medium))
+                    Text(store.checking ? "Anbieter werden geprüft" : "Kein Anbieter bereit").font(.system(size: 14, weight: .medium))
                     if !store.checking { Button("Anbieter einrichten") { library.settingsPage = .agent; library.go(.settings) }.buttonStyle(QuietButtonStyle()) }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 22)
             } else {
                 VStack(spacing: 1) {
                     ForEach(focus.suggestions(library)) { item in
                         Button { use(item) } label: {
-                            HStack(spacing: 10) {
-                                Icon(item.glyph).foregroundStyle(.secondary)
-                                Text(item.title).font(.system(size: 13))
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, 10).frame(height: 36)
+                            HStack(spacing: 11) { Icon(item.glyph, size: 18).foregroundStyle(.secondary); Text(item.title).font(.system(size: 14)); Spacer(minLength: 0) }
+                                .padding(.horizontal, 11).frame(height: 38)
                         }
-                        .buttonStyle(WashButtonStyle(radius: 8))
+                        .buttonStyle(WashButtonStyle(radius: 10))
                     }
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 12)
             }
         }
-        .padding(.bottom, 8)
+        .padding(.bottom, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
-
     private func use(_ item: Suggestion) {
-        if item.sends { Task { await store.send(item.prompt, library: library) } }
-        else { store.draft = item.prompt; library.composing += 1 }
+        if item.sends { Task { await store.send(item.prompt, library: library) } } else { store.draft = item.prompt; library.composing += 1 }
     }
 
     // MARK: Unterhaltung
 
     private var conversation: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                ForEach(store.chat.entries) { EntryView(entry: $0, last: $0.id == store.chat.entries.last?.id) }
-                if store.running {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if !store.live.isEmpty { Markdown(text: store.live) }
-                        HStack(spacing: 8) {
-                            ProgressView().controlSize(.small)
-                            Text(store.liveChanges > 0 ? "\(store.liveChanges) \(store.liveChanges == 1 ? "Änderung" : "Änderungen")" : store.live.isEmpty ? "Denkt nach" : "Schreibt")
-                                .font(.system(size: 12.5)).foregroundStyle(.secondary).contentTransition(.numericText())
-                        }
-                    }
-                } else if store.chat.entries.last?.changes == nil || store.chat.entries.last?.status != .open {
-                    chips
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 26) {
+                    ForEach(store.chat.entries) { EntryView(entry: $0, last: $0.id == store.chat.entries.last?.id) }
+                    if store.running { live }
+                    Color.clear.frame(height: 1).id("ende")
+                }
+                .padding(.horizontal, 22).padding(.top, 22).padding(.bottom, 6)
+            }
+            .defaultScrollAnchor(.bottom)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.containerSize.height >= $0.contentSize.height - 60 } action: { atEnd = $1 }
+            .overlay(alignment: .bottom) {
+                if !atEnd {
+                    Button { withAnimation(.snappy) { scroll.scrollTo("ende", anchor: .bottom) } } label: { Icon(.jump, size: 17).frame(width: 34, height: 34).background(Theme.menu, in: .circle).overlay(Circle().strokeBorder(.primary.opacity(0.1))) }
+                        .buttonStyle(.plain).shadow(color: .black.opacity(0.2), radius: 8, y: 3).padding(.bottom, 10).accessibilityLabel("Zum Ende").tip("Zum Ende")
                 }
             }
-            .padding(16)
         }
-        .defaultScrollAnchor(.bottom)
     }
-
-    /// Vorschläge bleiben auch mitten im Chat da, weil sich der Bezug ändern kann.
-    private var chips: some View {
-        Flow(spacing: 6) {
-            ForEach(focus.suggestions(library)) { item in
-                Button { use(item) } label: {
-                    HStack(spacing: 6) { Icon(item.glyph, size: 14).foregroundStyle(.secondary); Text(item.title).font(.system(size: 12)) }
-                        .padding(.horizontal, 10).frame(height: 28)
-                }
-                .buttonStyle(WashButtonStyle(radius: 14))
-                .overlay(Capsule().strokeBorder(Theme.line))
+    private var live: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !store.live.isEmpty { Markdown(text: store.live) }
+            HStack(spacing: 9) {
+                ProviderLogo(provider: store.provider, size: 16).symbolPulse()
+                Text(store.liveChanges > 0 ? "\(store.liveChanges) \(store.liveChanges == 1 ? "Änderung" : "Änderungen")" : store.live.isEmpty ? "Denkt nach" : "Schreibt").font(.system(size: 13.5)).foregroundStyle(.secondary).contentTransition(.numericText())
             }
         }
-        .padding(.top, 2)
     }
 }
+
+private struct Pulse: ViewModifier {
+    @State private var on = false
+    @Environment(\.accessibilityReduceMotion) private var still
+    func body(content: Content) -> some View { content.opacity(on ? 0.35 : 1).onAppear { if !still { withAnimation(.easeInOut(duration: 0.8).repeatForever()) { on = true } } } }
+}
+private extension View { func symbolPulse() -> some View { modifier(Pulse()) } }
 
 /// Bricht Elemente in Zeilen um.
 struct Flow: Layout {
@@ -128,9 +123,7 @@ struct Flow: Layout {
         return CGSize(width: proposal.width ?? frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (view, frame) in zip(subviews, arrange(subviews, width: bounds.width)) {
-            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: .init(frame.size))
-        }
+        for (view, frame) in zip(subviews, arrange(subviews, width: bounds.width)) { view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: .init(frame.size)) }
     }
     private func arrange(_ subviews: Subviews, width: CGFloat) -> [CGRect] {
         var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0
@@ -140,17 +133,6 @@ struct Flow: Layout {
             defer { x += size.width + spacing; row = max(row, size.height) }
             return CGRect(origin: CGPoint(x: x, y: y), size: size)
         }
-    }
-}
-
-struct Markdown: View {
-    let text: String
-    var body: some View {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        let lines = text.replacingOccurrences(of: #"(?m)^[-*] "#, with: "•  ", options: .regularExpression)
-        Text((try? AttributedString(markdown: lines, options: options)) ?? AttributedString(lines))
-            .font(.system(size: 13)).lineSpacing(3).textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -164,34 +146,30 @@ private struct EntryView: View {
         switch entry.role {
         case .user:
             VStack(alignment: .trailing, spacing: 6) {
-                if !entry.files.isEmpty { Text(entry.files.joined(separator: ", ")).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2) }
-                Text(entry.text).font(.system(size: 13)).lineSpacing(2).textSelection(.enabled)
-                    .padding(.horizontal, 13).padding(.vertical, 9).background(.primary.opacity(0.07), in: .rect(cornerRadius: 14))
+                if !entry.files.isEmpty { Text(entry.files.joined(separator: ", ")).font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(2) }
+                Text(entry.text).font(.system(size: 14.5)).lineSpacing(3).textSelection(.enabled).padding(.horizontal, 16).padding(.vertical, 11).background(.primary.opacity(0.075), in: .rect(cornerRadius: 18))
             }
-            .padding(.leading, 36).frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.leading, 40).frame(maxWidth: .infinity, alignment: .trailing)
         case .failure:
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 8) { Icon(.warning, size: 16).foregroundStyle(Theme.warning); Text(entry.text).font(.system(size: 13)).textSelection(.enabled) }
-                if last { Button("Wiederholen") { Task { await library.agent.retry(library: library) } }.buttonStyle(QuietButtonStyle()) }
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top, spacing: 9) { Icon(.warning).foregroundStyle(Theme.warning); Text(entry.text).font(.system(size: 14.5)).lineSpacing(3).textSelection(.enabled) }
+                if last { Button("Noch einmal") { Task { await library.agent.retry(library: library) } }.buttonStyle(QuietButtonStyle()) }
             }
         case .agent:
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
                 if !entry.text.isEmpty { Markdown(text: entry.text) }
                 if let changes = entry.changes { ChangesView(entry: entry, changes: changes) }
-                HStack(spacing: 2) {
-                    // Das Anbieter-Symbol bleibt immer stehen, die Aktionen kommen beim Hover dazu.
-                    if let provider = Provider.all.first(where: { $0.id == entry.provider }) {
-                        Icon(provider.glyph, size: 14).foregroundStyle(.secondary).frame(width: 28, height: 30).tip("\(provider.name), \(entry.model)")
-                    }
+                // Nur das Logo bleibt stehen, alles andere kommt beim Hover.
+                HStack(spacing: 0) {
+                    if let provider = Provider.all.first(where: { $0.id == entry.provider }) { ProviderLogo(provider: provider, size: 15).frame(width: 24, height: 28).tip("\(entry.model), \(entry.tokens.formatted()) Tokens") }
                     Group {
-                        IconButton(.copy, "Kopieren", size: 15) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(entry.text, forType: .string) }
-                        if last { IconButton(.retry, "Wiederholen", size: 15) { Task { await library.agent.retry(library: library) } } }
-                        if entry.tokens > 0 { Text("\(entry.tokens.formatted()) Tokens").font(.system(size: 11.5)).foregroundStyle(.tertiary).padding(.leading, 4).tip("\(library.agent.chat.tokens.formatted()) Tokens in diesem Chat") }
+                        IconButton(.copy, "Kopieren", size: 15) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(entry.text, forType: .string); library.toast = "Kopiert" }
+                        if last { IconButton(.retry, "Noch einmal", size: 15) { Task { await library.agent.retry(library: library) } } }
                     }
-                    .opacity(hover || last ? 1 : 0)
+                    .opacity(hover ? 1 : 0)
                     Spacer()
                 }
-                .padding(.leading, -7).padding(.top, -6)
+                .padding(.leading, -4).padding(.top, -8)
             }
             .contentShape(.rect).onHover { hover = $0 }
         }
@@ -207,20 +185,16 @@ private struct ChangesView: View {
     private var store: AgentStore { library.agent }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Panel {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(groups.enumerated()), id: \.offset) { i, group in
-                        if i > 0 { Hairline() }
-                        HStack(spacing: 8) {
-                            Icon(group.glyph, size: 15).foregroundStyle(.secondary)
-                            Text(group.title).font(.system(size: 12.5, weight: .medium)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 34)
-                        ForEach(group.rows) { row in
-                            Hairline().padding(.leading, 12)
-                            ChangeRow(row: row, accepted: !entry.rejected.contains(row.id), open: entry.status == .open) { store.toggle(row.id, in: entry.id) }
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(group.title).font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
+                    Panel(radius: 16) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(group.rows.enumerated()), id: \.element.id) { i, row in
+                                if i > 0 { Hairline() }
+                                ChangeRow(row: row, accepted: !entry.rejected.contains(row.id), open: entry.status == .open, single: changes.count == 1, expanded: changes.create.count + changes.update.count <= 2) { store.toggle(row.id, in: entry.id) }
+                            }
                         }
                     }
                 }
@@ -233,47 +207,44 @@ private struct ChangesView: View {
                     Button("Verwerfen") { store.discard(entry.id) }.buttonStyle(QuietButtonStyle())
                 }
             case .applied:
-                HStack(spacing: 8) {
-                    HStack(spacing: 6) { Icon(.check, size: 15); Text("Übernommen") }.font(.system(size: 12.5)).foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    HStack(spacing: 6) { Icon(.check, size: 16).foregroundStyle(Theme.due); Text("Übernommen") }.font(.system(size: 13.5)).foregroundStyle(.secondary)
+                    if entry.before != nil { Button("Rückgängig") { store.restore(entry.id, library: library) }.buttonStyle(QuietButtonStyle()) }
                     if !entry.previous.isEmpty { Button("Zurücksetzen") { store.revert(entry.id, library: library) }.buttonStyle(QuietButtonStyle()) }
                 }
-            case .discarded: Text("Verworfen").font(.system(size: 12.5)).foregroundStyle(.secondary)
+            case .discarded: Text(entry.changes?.update.isEmpty == false && entry.before == nil ? "Nicht übernommen" : "Verworfen").font(.system(size: 13.5)).foregroundStyle(.secondary)
             }
         }
     }
 
-    struct Batch { let glyph: Glyph, title: String; var rows: [Row] }
-    struct Row: Identifiable { let id: String; var old: [String] = []; var new: [String] = []; var value: (old: String, new: String)?; var card: (type: String, fields: [String], tags: [String])? }
+    struct Batch { let title: String; var rows: [Row] }
+    struct Face { let type: String, fields: [String], tags: [String] }
+    struct Row: Identifiable { let id: String; var title = ""; var detail = ""; var struck = false; var value: (old: String, new: String)?; var card: Face?; var old: Face? }
 
     private var groups: [Batch] {
         var result: [Batch] = []
         func name(_ path: String) -> String { path.replacingOccurrences(of: "::", with: " / ") }
-        func add(_ glyph: Glyph, _ title: String, _ row: Row) {
-            if let i = result.firstIndex(where: { $0.title == title }) { result[i].rows.append(row) } else { result.append(.init(glyph: glyph, title: title, rows: [row])) }
-        }
+        func add(_ title: String, _ row: Row) { if let i = result.firstIndex(where: { $0.title == title }) { result[i].rows.append(row) } else { result.append(.init(title: title, rows: [row])) } }
+        func texts(_ fields: [String]) -> [String] { fields.map(\.plain.readableMath).filter { !$0.isEmpty } }
         for (i, item) in changes.create.enumerated() {
-            add(.add, "Neu in \(name(item.deck))", .init(id: "c\(i)", new: item.fields.map(\.plain.readableMath).filter { !$0.isEmpty }, card: (item.notetype, item.fields, item.tags)))
+            let lines = texts(item.fields)
+            add("Neu in \(name(item.deck))", .init(id: "c\(i)", title: lines.first ?? "", detail: lines.dropFirst().first ?? "", card: .init(type: item.notetype, fields: item.fields, tags: item.tags)))
         }
         for (i, item) in changes.update.enumerated() {
-            let old = Int64(item.note_id).flatMap { library.note($0) }
-            var row = Row(id: "u\(i)")
-            // Nach dem Übernehmen ist die alte Fassung nicht mehr da, dann steht nur die neue.
-            for (j, new) in item.fields.enumerated() where entry.status != .open || old?.fields[safe: j] != new {
-                if entry.status == .open, let before = old?.fields[safe: j]?.plain, !before.isEmpty, before != new.plain { row.old.append(before.readableMath) }
-                if !new.plain.isEmpty { row.new.append(new.plain.readableMath) }
-            }
-            if let old, entry.status == .open, Set(old.tags) != Set(item.tags) { row.new.append("Tags: " + item.tags.joined(separator: ", ")) }
-            row.card = (old.flatMap { note in library.noteTypes.first { $0.id == note.notetypeID }?.name } ?? "", item.fields, item.tags)
-            add(.edit, "Geändert", row)
+            let note = Int64(item.note_id).flatMap { library.note($0) }, lines = texts(item.fields)
+            let type = note.flatMap { n in library.noteTypes.first { $0.id == n.notetypeID }?.name } ?? ""
+            var row = Row(id: "u\(i)", title: lines.first ?? "", detail: lines.dropFirst().first ?? "", card: .init(type: type, fields: item.fields, tags: item.tags))
+            if entry.status == .open, let note { row.old = .init(type: type, fields: note.fields, tags: note.tags) } else if let before = entry.before?.first(where: { String($0.id) == item.note_id }) { row.old = .init(type: type, fields: before.fields, tags: before.tags) }
+            if let old = row.old, old.fields == item.fields { row.detail = "Tags: " + item.tags.joined(separator: ", ") }
+            add(changes.update.count == 1 ? "Geänderte Karte" : "Geänderte Karten", row)
         }
-        for (i, item) in changes.move.enumerated() { add(.move, "Nach \(name(item.deck))", .init(id: "m\(i)", new: [title(item.note_id)])) }
-        for (i, item) in changes.delete.enumerated() { add(.delete, "Löschen", .init(id: "d\(i)", old: [title(item)])) }
+        for (i, item) in changes.move.enumerated() { add("Nach \(name(item.deck))", .init(id: "m\(i)", title: title(item.note_id))) }
+        for (i, item) in changes.delete.enumerated() { add("Wird gelöscht", .init(id: "d\(i)", title: title(item), struck: true)) }
         for (i, item) in changes.settings.enumerated() {
             let setting = Setting(rawValue: item.key)
-            let old = entry.previous.first { $0.key == item.key && $0.deck == item.deck }?.value
-                ?? (entry.status == .open ? (try? store.resolve(item, library: library)).map { library.value(of: $0.0, deck: $0.1) } : nil)
-            let where_ = item.deck.isEmpty ? "" : scope(item.deck)
-            add(.settings, "Einstellungen\(where_)", .init(id: "s\(i)", new: [setting?.name ?? item.key], value: (old.map { setting?.display($0) ?? $0 } ?? "", setting?.display(item.value) ?? item.value)))
+            let old = entry.previous.first { $0.key == item.key && $0.deck == item.deck }?.value ?? (entry.status == .open ? (try? store.resolve(item, library: library)).map { library.value(of: $0.0, deck: $0.1) } : nil)
+            let new = setting?.normalize(item.value) ?? item.value
+            add("Einstellungen\(item.deck.isEmpty ? "" : scope(item.deck))", .init(id: "s\(i)", title: setting?.name ?? item.key, value: (old.map { setting?.display($0) ?? $0 } ?? "", setting?.display(new) ?? new)))
         }
         return result
     }
@@ -288,54 +259,46 @@ private struct ChangesView: View {
 private struct ChangeRow: View {
     @Environment(Library.self) private var library
     let row: ChangesView.Row
-    let accepted: Bool
-    let open: Bool
+    let accepted: Bool, open: Bool, single: Bool
+    @State var expanded: Bool
     let toggle: () -> Void
     @State private var hover = false
-    @State private var preview = false
+    @State private var showsOld = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 9) {
-            if open { Icon(accepted ? .done : .empty, size: 16).foregroundStyle(accepted ? .primary : .tertiary).padding(.top, 1) }
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(row.old.enumerated()), id: \.offset) { Text($1).strikethrough().foregroundStyle(.secondary).lineLimit(4) }
-                ForEach(Array(row.new.enumerated()), id: \.offset) { i, text in
-                    Text(text).foregroundStyle(i == 0 ? .primary : .secondary).lineLimit(8)
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 10) {
+                if open, !single {
+                    Button(action: toggle) { Icon(accepted ? .done : .empty, size: 18).foregroundStyle(accepted ? .primary : .tertiary) }.buttonStyle(.plain).accessibilityLabel(accepted ? "Nicht übernehmen" : "Übernehmen")
                 }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(row.title).font(.system(size: 13.5, weight: .medium)).strikethrough(row.struck).lineLimit(2)
+                    if !row.detail.isEmpty, !expanded { Text(row.detail).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(2) }
+                }
+                Spacer(minLength: 0)
+                if let value = row.value {
+                    HStack(spacing: 8) {
+                        if !value.old.isEmpty, value.old != value.new { Text(value.old).strikethrough().foregroundStyle(.secondary) }
+                        Text(value.new).fontWeight(.medium)
+                    }.font(.system(size: 13.5)).fixedSize()
+                }
+                if row.card != nil { Icon(.down, size: 17).foregroundStyle(.secondary).rotationEffect(.degrees(expanded ? 180 : 0)) }
             }
-            .font(.system(size: 12.5)).lineSpacing(1.5).multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
-            if let value = row.value {
-                HStack(spacing: 7) {
-                    if !value.old.isEmpty, value.old != value.new { Text(value.old).strikethrough().foregroundStyle(.secondary) }
-                    Text(value.new).fontWeight(.medium)
-                }
-                .font(.system(size: 12.5)).fixedSize()
+            .padding(.horizontal, 14).padding(.vertical, 12).contentShape(.rect)
+            .onTapGesture { if row.card != nil { expanded.toggle() } else if open, !single { toggle() } }
+            if expanded, let card = showsOld ? row.old : row.card, let rendered = render(card) {
+                Hairline()
+                if row.old != nil { HStack { Switcher(options: [(false, "Neu"), (true, "Vorher")], selection: $showsOld); Spacer() }.padding(.horizontal, 12).padding(.vertical, 9) }
+                CardSnippet(card: rendered).id(showsOld)
             }
         }
-        .padding(.leading, 12).padding(.trailing, row.card == nil ? 12 : 36).padding(.vertical, 9)
-        .background(Theme.wash(hover: hover && open))
         .opacity(accepted ? 1 : 0.45)
-        .contentShape(.rect)
-        .onTapGesture { if open { toggle() } }
-        .overlay(alignment: .topTrailing) {
-            if let card = row.card, hover || preview {
-                IconButton(.eye, "Als Karte ansehen", size: 15) { preview = true }.padding(3)
-                    .popover(isPresented: $preview, arrowEdge: .leading) { ProposalPreview(card: card).environment(library).environment(\.inSheet, true) }
-            }
-        }
-        .onHover { hover = $0 }
-        .accessibilityElement(children: .combine).accessibilityAddTraits(open ? (accepted ? [.isButton, .isSelected] : .isButton) : [])
-        .accessibilityAction { if open { toggle() } }
     }
-}
-
-private struct ProposalPreview: View {
-    @Environment(Library.self) private var library
-    let card: (type: String, fields: [String], tags: [String])
-    var body: some View {
-        let type = library.noteTypes.first { $0.name == card.type }.flatMap { library.noteType($0.id) }
-        NotePreview(type: type, fields: card.fields, tags: card.tags).frame(width: 440, height: 360)
+    private func render(_ face: ChangesView.Face) -> RenderedCard? {
+        guard let type = library.noteTypes.first(where: { $0.name == face.type }).flatMap({ library.noteType($0.id) }) else { return nil }
+        var note = Anki_Notes_Note(); note.notetypeID = type.id; note.tags = face.tags
+        note.fields = Array((face.fields + Array(repeating: "", count: type.fields.count)).prefix(type.fields.count))
+        return try? CardRenderer.render(note: note, ordinal: 0, type: type, library: library)
     }
 }
 
@@ -346,54 +309,49 @@ private struct Composer: View {
     let focus: AgentFocus
     @FocusState private var focused: Bool
     @State private var dropping = false
+    @State private var usageOpen = false
     private var store: AgentStore { library.agent }
 
     var body: some View {
         @Bindable var store = store
         let ready = !store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !store.available.isEmpty
-        VStack(spacing: 6) {
-            VStack(alignment: .leading, spacing: 8) {
+        VStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 if !store.files.isEmpty {
                     Flow(spacing: 6) {
                         ForEach(store.files) { file in
                             Button { store.files.removeAll { $0.id == file.id } } label: {
-                                HStack(spacing: 5) { Icon(file.image == nil ? .file : .picture, size: 14); Text(file.name).lineLimit(1).frame(maxWidth: 180); Icon(.close, size: 12) }
-                                    .font(.system(size: 12)).padding(.horizontal, 8).frame(height: 26)
+                                HStack(spacing: 6) { Icon(file.image == nil ? .file : .picture, size: 15); Text(file.name).lineLimit(1).frame(maxWidth: 180); Icon(.close, size: 12) }.font(.system(size: 12.5)).padding(.horizontal, 9).frame(height: 28)
                             }
-                            .buttonStyle(WashButtonStyle(selected: true)).accessibilityLabel("\(file.name) entfernen")
+                            .buttonStyle(WashButtonStyle(selected: true, radius: 9)).accessibilityLabel("\(file.name) entfernen")
                         }
                     }
                 }
-                TextField("Auftrag", text: $store.draft, axis: .vertical)
-                    .textFieldStyle(.plain).font(.system(size: 13.5)).lineLimit(1...8).focused($focused)
-                    .padding(.horizontal, 4).padding(.top, 3)
+                TextField("Frag oder gib einen Auftrag", text: $store.draft, axis: .vertical)
+                    .textFieldStyle(.plain).font(.system(size: 14.5)).lineLimit(1...10).focused($focused).padding(.horizontal, 6).padding(.top, 5)
                     .onSubmit(send)
-                    .onKeyPress(.return, phases: .down) { press in
-                        guard press.modifiers.contains(.shift) else { return .ignored }
-                        store.draft += "\n"; return .handled
-                    }
+                    .onKeyPress(.return, phases: .down) { press in guard press.modifiers.contains(.shift) else { return .ignored }; store.draft += "\n"; return .handled }
                     .onExitCommand { focused = false }
                 HStack(spacing: 2) {
-                    IconButton(.attach, "Datei anhängen", size: 16) { pick() }.padding(.leading, -5)
+                    IconButton(.add, "Datei anhängen") { pick() }.padding(.leading, -3)
                     scope
                     Spacer(minLength: 4)
                     Button { store.running ? store.stop() : send() } label: {
-                        Icon(store.running ? .stop : .send, size: store.running ? 13 : 16, filled: store.running).foregroundStyle(Theme.surface)
-                            .frame(width: 28, height: 28).background(.primary.opacity(store.running || ready ? 0.92 : 0.2), in: .circle)
+                        Icon(store.running ? .stop : .send, size: store.running ? 13 : 17, filled: store.running).foregroundStyle(Theme.surface).frame(width: 30, height: 30).background(.primary.opacity(store.running || ready ? 0.92 : 0.2), in: .circle)
                     }
                     .buttonStyle(.plain).disabled(!store.running && !ready)
                     .accessibilityLabel(store.running ? "Stoppen" : "Senden").tip(store.running ? "Stoppen" : "Senden", store.running ? "⌘." : "⏎")
                     .keyboardShortcut(store.running ? KeyboardShortcut(".") : nil)
                 }
             }
-            .padding(10)
-            .background(Theme.surface, in: .rect(cornerRadius: Theme.large))
-            .overlay(RoundedRectangle(cornerRadius: Theme.large).strokeBorder(dropping ? Color.primary.opacity(0.5) : focused ? Color.primary.opacity(0.2) : Theme.line))
+            .padding(11)
+            .background(Theme.surface, in: .rect(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(dropping ? 0.5 : focused ? 0.18 : 0.08)))
             .onTapGesture { focused = true }
             .dropDestination(for: URL.self) { urls, _ in urls.forEach(attach); return true } isTargeted: { dropping = $0 }
             modelRow
         }
-        .padding(.horizontal, 12).padding(.bottom, 8)
+        .padding(.horizontal, 14).padding(.bottom, 10).padding(.top, 4)
         .onChange(of: focused) { library.typing = focused }
         .onChange(of: library.composing) { focused = true }
         .onAppear { if library.session == nil { focused = true } }
@@ -401,51 +359,50 @@ private struct Composer: View {
     }
 
     private var scope: some View {
-        MenuButton {
+        MenuButton(radius: 9) {
             let automatic = library.agentFocus
-            MenuEntry.item(automatic.title(library), checked: store.chosen == nil, glyph: automatic.glyph) { store.chosen = nil }
+            MenuEntry.item(automatic.title(library), checked: store.chosen == nil) { store.chosen = nil }
             MenuEntry.divider
-            if automatic != .all { MenuEntry.item("Alle Stapel", checked: store.chosen == .all, glyph: .cards) { store.chosen = .all } }
-            MenuEntry.menu("Stapel", glyph: .deck) {
-                for deck in library.flatDecks where !deck.filtered {
-                    MenuEntry.item(deck.path.replacingOccurrences(of: "::", with: " / "), checked: store.chosen == .deck(deck.id)) { store.chosen = .deck(deck.id) }
-                }
-            }
-            if automatic != .settings { MenuEntry.item("Einstellungen", checked: store.chosen == .settings, glyph: .settings) { store.chosen = .settings } }
+            if automatic != .all { MenuEntry.item("Alle Stapel", checked: store.chosen == .all) { store.chosen = .all } }
+            let chosen: Int64 = if case .deck(let id) = store.chosen { id } else { -1 }
+            MenuEntry.item("Anderer Stapel", checked: chosen > 0) { Menus.shared.chooseDeck(selected: chosen) { store.chosen = .deck($0) } }
+            if automatic != .settings { MenuEntry.item("Einstellungen", checked: store.chosen == .settings) { store.chosen = .settings } }
         } label: {
-            HStack(spacing: 6) { Icon(focus.glyph, size: 15).foregroundStyle(.secondary); Text(focus.title(library)).font(.system(size: 12.5)).lineLimit(1) }
-                .padding(.horizontal, 8).frame(height: 28)
+            HStack(spacing: 4) {
+                Text(focus.title(library)).font(.system(size: 13)).lineLimit(1); Icon(.down, size: 14).foregroundStyle(.secondary)
+            }
+            .foregroundStyle(.secondary).padding(.horizontal, 8).frame(height: 30)
         }
         .tip("Darauf bezieht sich der Agent")
     }
 
     private var modelRow: some View {
-        let provider = store.provider
-        return HStack(spacing: 2) {
+        let provider = store.provider, model = store.model(for: provider), windows = store.usage[provider.id]?.windows(for: model) ?? []
+        return HStack(spacing: 4) {
             Spacer()
-            MenuButton {
-                for option in store.available {
-                    MenuEntry.header(option.name)
-                    for model in option.models {
-                        MenuEntry.item(model.name, checked: provider.id == option.id && store.model(for: option).id == model.id, glyph: option.glyph) { store.provider = option; store.set(model, for: option) }
-                    }
+            Button { store.pickingModel.toggle() } label: {
+                HStack(spacing: 7) {
+                    ProviderLogo(provider: provider, size: 15)
+                    Text(model.name).font(.system(size: 13.5, weight: .medium)).lineLimit(1)
+                    Text(store.effort.name).font(.system(size: 13.5)).foregroundStyle(.secondary)
                 }
-                MenuEntry.divider
-                MenuEntry.item("Anbieter einrichten") { library.settingsPage = .agent; library.go(.settings) }
-            } label: { label(store.model(for: provider).name, strong: true, glyph: provider.glyph) }.tip("Modell")
-            MenuButton {
-                for effort in provider.efforts { MenuEntry.item(effort.name, checked: store.effort == effort) { store.effort = effort } }
-            } label: { label(store.effort.name, strong: false) }.tip("Denkaufwand")
+                .padding(.horizontal, 9).frame(height: 30)
+            }
+            .buttonStyle(WashButtonStyle(selected: store.pickingModel, radius: 9)).disabled(store.running)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { store.pickerAnchor = $0 }
+            .tip("Modell und Denkaufwand")
+            if let most = windows.map(\.used).max() {
+                Button { usageOpen.toggle() } label: { UsageRing(used: most).frame(width: 30, height: 30) }.buttonStyle(WashButtonStyle(radius: 9)).accessibilityLabel("Verbrauch \(Int(most * 100)) Prozent")
+                    .tip(windows.map { "\($0.name) \(Int(($0.used * 100).rounded())) %" }.joined(separator: ", "))
+                    .popover(isPresented: $usageOpen, arrowEdge: .top) { UsageList(windows: windows).padding(18).frame(width: 250) }
+            }
         }
-        .disabled(store.running)
-    }
-    private func label(_ text: String, strong: Bool, glyph: Glyph? = nil) -> some View {
-        HStack(spacing: 6) { if let glyph { Icon(glyph, size: 14) }; Text(text).font(.system(size: 12)) }.foregroundStyle(strong ? .primary : .secondary).padding(.horizontal, 7).frame(height: 24)
     }
 
     private func send() {
         let text = store.draft
         guard !store.running, !store.available.isEmpty else { return }
+        if !store.available.contains(store.provider), let first = store.available.first { store.provider = first }
         Task { await store.send(text, library: library) }
     }
     private func pick() {
@@ -457,7 +414,7 @@ private struct Composer: View {
     private func attach(_ url: URL) {
         do {
             let file = try Attachment(url)
-            if file.image != nil, !store.provider.images { throw AgentError.failed("\(store.provider.name) kann keine Bilder lesen") }
+            if file.image != nil, !store.provider.images { throw AgentError.failed("\(store.provider.name) kann hier keine Bilder lesen. Claude und Codex können es.") }
             store.files.append(file)
         } catch { library.errorMessage = error.localizedDescription }
     }

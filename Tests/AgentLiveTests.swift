@@ -30,12 +30,13 @@ final class AgentLiveTests: XCTestCase {
     func testOpenCard() async throws {
         library.study(try deck("Hauptstädte").id)
         let note = try XCTUnwrap(library.session?.queued?.card.noteID)
-        let entry = try await ask(suggestion("Eselsbrücke ergänzen"))
-        XCTAssertEqual(entry.changes?.update.map(\.note_id), [String(note)])
         let before = library.note(note)?.fields
-        store.apply(entry.id, library: library)
+        let entry = try await ask(suggestion("Eselsbrücke ergänzen"))
+        XCTAssertEqual(entry.changes?.update.map(\.note_id), [String(note)]); XCTAssertEqual(entry.status, .applied, "Gilt bei der offenen Karte sofort")
         XCTAssertNil(library.errorMessage); XCTAssertNotEqual(library.note(note)?.fields, before)
-        library.undo(); XCTAssertEqual(library.note(note)?.fields, before)
+        library.session?.refresh(); XCTAssertTrue(library.session?.showsAnswer == true)
+        store.restore(entry.id, library: library); XCTAssertEqual(library.note(note)?.fields, before)
+        XCTAssertFalse(store.usage["claude"]?.windows.isEmpty ?? true, "Verbrauch kommt mit der Antwort"); print("LIVE Verbrauch", store.usage["claude"]?.windows.map { "\($0.name) \($0.used)" } ?? [])
         store.newChat()
         let explained = try await ask(suggestion("Erklären"))
         XCTAssertNil(explained.changes); XCTAssertGreaterThan(explained.text.count, 40)
@@ -76,9 +77,9 @@ final class AgentLiveTests: XCTestCase {
         let entry = try await ask("Stell auf 5 neue Karten am Tag für Mathematik und schalte den Ton beim Lernen aus.")
         XCTAssertEqual(Set(entry.changes?.settings.map(\.key) ?? []), ["new_per_day", "autoplay"])
         store.apply(entry.id, library: library); XCTAssertNil(library.errorMessage)
-        XCTAssertEqual(library.value(of: .newPerDay, deck: try deck("Mathematik").id), "5"); XCTAssertEqual(library.value(of: .autoplay), "false")
+        XCTAssertEqual(library.value(of: .newPerDay, deck: try deck("Mathematik").id), "5"); XCTAssertEqual(library.value(of: Setting(rawValue: "autoplay")!, deck: try deck("Mathematik").id), "false")
         store.revert(entry.id, library: library)
-        XCTAssertEqual(library.value(of: .autoplay), "true"); XCTAssertNotEqual(library.value(of: .newPerDay, deck: try deck("Mathematik").id), "5")
+        XCTAssertEqual(library.value(of: Setting(rawValue: "autoplay")!, deck: try deck("Mathematik").id), "true"); XCTAssertNotEqual(library.value(of: .newPerDay, deck: try deck("Mathematik").id), "5")
     }
 
     func testImageAndFile() async throws {
@@ -96,6 +97,18 @@ final class AgentLiveTests: XCTestCase {
         store.apply(entry.id, library: library); XCTAssertNil(library.errorMessage)
         let media = try FileManager.default.contentsOfDirectory(atPath: library.mediaFolder.path)
         XCTAssertTrue(media.contains { $0.hasPrefix("schild") }, "\(media)")
+    }
+
+    /// Nur mit TEST_RUNNER_KARTO_GEMINI=<Pfad zu agy>.
+    func testGemini() async throws {
+        guard let path = ProcessInfo.processInfo.environment["KARTO_GEMINI"] else { throw XCTSkip("Nur auf Wunsch") }
+        Provider.gemini.customPath = path; defer { Provider.gemini.customPath = "" }
+        store.provider = .gemini; await store.check()
+        XCTAssertTrue(store.status["gemini"]?.ready == true); print("LIVE Modelle", store.models(of: .gemini).map(\.name), "Verbrauch", store.usage["gemini"]?.windows.map { "\($0.group) \($0.name) \($0.used)" } ?? [])
+        if let cheap = store.models(of: .gemini).first(where: { $0.name.contains("Hydrogen") }) { store.set(cheap, for: .gemini) }
+        library.go(.deck(try deck("Mathematik").id))
+        let entry = try await ask("Erstelle genau 2 Karten zu Ableitungsregeln.")
+        XCTAssertEqual(entry.changes?.create.count, 2); store.apply(entry.id, library: library); XCTAssertNil(library.errorMessage)
     }
 
     func testStop() async throws {

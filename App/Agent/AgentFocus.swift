@@ -15,9 +15,10 @@ enum AgentFocus: Hashable {
     case deck(Int64)
     case tag(String)
     case all, stats, settings
+    case options(Int64)
 
     var glyph: Glyph {
-        switch self { case .card, .cards, .all: .cards; case .deck: .deck; case .tag: .tag; case .stats: .stats; case .settings: .settings }
+        switch self { case .card, .cards, .all: .cards; case .deck: .deck; case .tag: .tag; case .stats: .stats; case .settings, .options: .settings }
     }
 
     @MainActor func title(_ library: Library) -> String {
@@ -29,6 +30,7 @@ enum AgentFocus: Hashable {
         case .all: "Alle Stapel"
         case .stats: "Analyse"
         case .settings: "Einstellungen"
+        case .options(let id): "Optionen von \(library.deck(id)?.name ?? "Stapel")"
         }
     }
 
@@ -60,6 +62,11 @@ enum AgentFocus: Hashable {
             .init(glyph: .target, title: "Wo bin ich schwach?", prompt: "Wo bin ich gerade schwach und was sollte ich zuerst wiederholen? Ändere nichts."),
             .init(glyph: .edit, title: "Schwere Karten überarbeiten", prompt: "Überarbeite die Karten, die mir am schwersten fallen, damit ich sie mir besser merken kann."),
         ]
+        case .options: [
+            .init(glyph: .time, title: "Lernpensum anpassen", prompt: "Ich habe am Tag etwa 20 Minuten für diesen Stapel. Passe die Optionen an."),
+            .init(glyph: .calendar, title: "Wochenende ruhiger", prompt: "Plane am Samstag und Sonntag weniger Wiederholungen ein."),
+            .init(glyph: .chat, title: "Optionen erklären", prompt: "Erkläre mir kurz, welche Optionen hier wichtig sind und ob sie zu mir passen. Ändere nichts."),
+        ]
         case .settings: [
             .init(glyph: .time, title: "Lernpensum anpassen", prompt: "Ich habe am Tag etwa 20 Minuten. Passe mein Lernpensum an."),
             library.value(of: .appearance) == "dark"
@@ -84,7 +91,8 @@ struct AgentContext {
     init(_ focus: AgentFocus, library: Library) {
         func tagged(_ name: String, _ body: String) -> String { body.isEmpty ? "" : "<\(name)>\n\(body)\n</\(name)>" }
         var parts = [tagged("stapel", library.flatDecks.filter { !$0.filtered }.map { "\($0.path) | \($0.total) Karten | \($0.new) neu, \($0.learn) lernen, \($0.due) fällig" }.joined(separator: "\n"))]
-        if focus != .settings {
+        let aboutSettings: Bool = switch focus { case .settings, .options: true; default: false }
+        if !aboutSettings {
             parts.append(tagged("notiztypen", library.noteTypes.compactMap { library.noteType($0.id) }.map { "\($0.name): \($0.fields.map(\.name).joined(separator: " | "))" }.joined(separator: "\n")))
             parts.append(tagged("tags", library.tags.prefix(200).joined(separator: " ")))
         }
@@ -103,7 +111,7 @@ struct AgentContext {
             cards = search("prop:lapses>0", sort: "cardLapses")
             if cards.count < 30 { cards += search("rated:30:1 or is:learn") }
             cards = Array(cards.prefix(40))
-        case .settings: break
+        case .settings, .options: break
         }
         var ids: [Int64] = [], lines: [String] = [], size = 0, seen = Set<Int64>()
         let total = cards.count
@@ -129,13 +137,13 @@ struct AgentContext {
                 let month = StudyStats(g, days: 30)
                 parts.append(tagged("lernverhalten", "Letzte 30 Tage: \(month.answers) Antworten, \(month.minutes) Minuten, behalten \(month.retention.map { "\(Int(($0 * 100).rounded())) %" } ?? "unbekannt"). Im Schnitt \(Int(month.secondsPerAnswer.rounded())) Sekunden je Antwort. Heute \(g.today.answerCount) Antworten."))
             }
-        case .settings:
-            let decks = library.decks.filter { !$0.filtered }
+        case .settings, .options:
+            let decks: [Deck] = if case .options(let id) = focus { [library.deck(id)].compactMap { $0 } } else { Array(library.decks.filter { !$0.filtered }.prefix(12)) }
             let general = Setting.allCases.filter { !$0.perDeck }.map { "\($0.rawValue) = \(library.value(of: $0)) (\($0.name), erlaubt: \($0.format))" }
             let perDeck = decks.map { deck in
-                "\(deck.path), Profil „\(library.preset(for: deck.id)?.config.name ?? "")“: " + Setting.allCases.filter(\.perDeck).map { "\($0.rawValue) = \(library.value(of: $0, deck: deck.id))" }.joined(separator: ", ")
+                "\(deck.path), Profil „\(library.preset(for: deck.id)?.config.name ?? "")“: " + library.summary(of: deck.id)
             }
-            let formats = Setting.allCases.filter(\.perDeck).map { "\($0.rawValue): \($0.name), \($0.format)" }
+            let formats = Setting.allCases.filter(\.perDeck).map { "\($0.rawValue): \($0.name)\($0.help.isEmpty ? "" : " (\($0.help))"), \($0.format)" }
             parts.append(tagged("einstellungen", (general + ["", "Je Stapel:"] + perDeck + ["", "Erlaubte Werte je Stapel:"] + formats).joined(separator: "\n")))
         default: break
         }
@@ -144,16 +152,22 @@ struct AgentContext {
 }
 
 extension Library {
+    fileprivate func summary(of deck: Int64) -> String {
+        guard let draft = try? presetDraft(for: deck) else { return "" }
+        return Setting.all.filter(\.perDeck).map { "\($0.key) = \($0.read(draft))" }.joined(separator: ", ")
+    }
     /// Bezug des Agenten passend zur offenen Ansicht.
     var agentFocus: AgentFocus {
         if let session { return session.queued.map { .card($0.card.noteID) } ?? .deck(session.deckID) }
         if picked, !selection.isEmpty { return .cards(selection) }
         return switch route {
-        case .deck(let id): .deck(id)
+        case .deck(let id), .manage(let id): .deck(id)
+        case .options(let id): .options(id)
+        case .compose: deck(draft.deck) == nil ? .all : .deck(draft.deck)
         case .tag(let tag): .tag(tag)
         case .stats: .stats
         case .settings: .settings
-        case .today, .cards: .all
+        case .today, .cards, .anki: .all
         }
     }
 }

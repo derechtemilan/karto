@@ -10,7 +10,7 @@ struct CommandPalette: View {
 
     private var commands: [Command] {
         var all: [Command] = [
-            .init(id: "add", title: "Neue Karte", glyph: .add) { library.sheet = .addNote(deck: library.currentDeckID) },
+            .init(id: "add", title: "Neue Karte", glyph: .add) { library.compose(in: library.currentDeckID) },
             .init(id: "deck", title: "Neuer Stapel", glyph: .newDeck) { library.sheet = .newDeck(parent: nil) },
             .init(id: "occlusion", title: "Bild abdecken", glyph: .picture) { library.sheet = .occlusion(deck: library.currentDeckID) },
             .init(id: "import", title: "Importieren", glyph: .importFile) { library.pickImport() },
@@ -26,7 +26,7 @@ struct CommandPalette: View {
         for deck in library.flatDecks {
             let name = deck.path.replacingOccurrences(of: "::", with: " / ")
             if deck.ready > 0 { all.append(.init(id: "study\(deck.id)", title: "\(name) lernen", glyph: .flash) { library.study(deck.id) }) }
-            all.append(.init(id: "open\(deck.id)", title: "\(name) verwalten", glyph: .cards) { library.go(.deck(deck.id)) })
+            all.append(.init(id: "open\(deck.id)", title: name, glyph: .deck) { library.open(deck) })
         }
         let words = query.lowercased().split(separator: " ")
         return Array(all.filter { command in words.allSatisfy { command.title.lowercased().contains($0) } }.prefix(9))

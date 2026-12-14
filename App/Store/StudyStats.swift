@@ -30,6 +30,9 @@ struct StudyStats {
         retention = all == 0 ? nil : Double(passed) / Double(all)
     }
 
+    /// Sekunden je Antwort für Schätzungen. Überall dieselbe Grundlage: alle Stapel, letzte 30 Tage.
+    var pace: Double { answers > 20 ? secondsPerAnswer : 8 }
+
     /// Neue Karten kommen am selben Tag mehrmals dran, deshalb zählen sie doppelt.
     func minutes(for deck: Deck) -> Int { Self.minutes(new: deck.new, learn: deck.learn, due: deck.due, seconds: secondsPerAnswer) }
     static func minutes(new: Int, learn: Int, due: Int, seconds: Double) -> Int {

@@ -62,11 +62,12 @@ struct KartoCommands: Commands {
             Divider()
         }
         CommandGroup(replacing: .newItem) {
-            Button("Neue Karte") { library.sheet = .addNote(deck: library.currentDeckID) }.keyboardShortcut("n")
+            Button("Neue Karte") { library.compose(in: library.currentDeckID) }.keyboardShortcut("n")
             Button("Neuer Stapel") { library.sheet = .newDeck(parent: nil) }.keyboardShortcut("n", modifiers: [.command, .shift])
             Button("Bild abdecken") { library.sheet = .occlusion(deck: library.currentDeckID) }
             Divider()
-            Button("Importieren") { library.pickImport() }.keyboardShortcut("i", modifiers: [.command, .shift])
+            Button("Anki übernehmen") { library.go(.anki) }
+            Button("Datei importieren") { library.pickImport() }.keyboardShortcut("i", modifiers: [.command, .shift])
             Button("Exportieren") { library.sheet = .export(deck: library.currentDeckID) }.keyboardShortcut("e", modifiers: [.command, .shift])
         }
         CommandGroup(replacing: .undoRedo) {
@@ -84,7 +85,8 @@ struct KartoCommands: Commands {
         CommandMenu("Stapel") {
             Button("Lernen") { if let id = library.currentDeckID { library.study(id) } }
                 .keyboardShortcut(.return).disabled(library.currentDeckID == nil)
-            Button("Optionen") { if let id = library.currentDeckID { library.sheet = .deckOptions(id) } }
+            Button("Karten verwalten") { if let id = library.currentDeckID { library.go(.manage(id)) } }.keyboardShortcut("k", modifiers: [.command, .shift]).disabled(library.currentDeckID == nil)
+            Button("Optionen") { if let id = library.currentDeckID { library.go(.options(id)) } }
                 .keyboardShortcut("o", modifiers: [.command, .shift]).disabled(library.currentDeckID == nil)
             Button("Notiztypen") { library.sheet = .noteTypes }
         }

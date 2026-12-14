@@ -13,7 +13,7 @@ struct TodayView: View {
 
     var body: some View {
         let stats = graphs.map { StudyStats($0, days: 30) }
-        let seconds = stats?.secondsPerAnswer ?? 8
+        let seconds = stats?.pace ?? 8
         let minutes = library.decks.reduce(0) { $0 + StudyStats.minutes(new: $1.new, learn: $1.learn, due: $1.due, seconds: seconds) }
         VStack(spacing: 0) {
             PageBar(title: "Heute", detail: library.totalReady > 0 ? "\(library.totalReady.asCards), etwa \(minutes.asMinutes)" : "") { EmptyView() }
@@ -21,7 +21,7 @@ struct TodayView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 36) {
                         headline(seconds)
-                        decks(seconds)
+                        DeckTable(decks: library.decks, seconds: seconds)
                         if let graphs { Activity(graphs: graphs) }
                     }
                     .frame(maxWidth: 860).padding(.horizontal, Theme.gutter).padding(.vertical, 36).frame(maxWidth: .infinity)
@@ -36,27 +36,28 @@ struct TodayView: View {
 
     private var start: some View {
         EmptyState(glyph: .cards, title: "Noch keine Karten") {
-            Button("Importieren") { library.pickImport() }.buttonStyle(QuietButtonStyle())
+            if AnkiProfile.exists { Button("Anki übernehmen") { library.go(.anki) }.buttonStyle(PrimaryButtonStyle()) }
+            Button("Datei importieren") { library.pickImport() }.buttonStyle(QuietButtonStyle())
             Button("Beispiel laden") { Samples.install(in: library) }.buttonStyle(QuietButtonStyle())
-            Button("Mit Agent erstellen") { library.agent.draft = "Erstelle 10 Karten zu "; library.showAgent = true; library.composing += 1 }.buttonStyle(PrimaryButtonStyle())
+            Button("Mit Agent erstellen") { library.agent.draft = "Erstelle 10 Karten zu "; library.showAgent = true; library.composing += 1 }.buttonStyle(QuietButtonStyle())
         }
     }
 
     @ViewBuilder private func headline(_ seconds: Double) -> some View {
         if let next {
-            HStack(alignment: .center, spacing: 20) {
-                VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .center, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(next.name).font(.system(size: 26, weight: .semibold)).lineLimit(2)
                     Text("\(next.ready.asCards), etwa \(StudyStats.minutes(new: next.new, learn: next.learn, due: next.due, seconds: seconds).asMinutes)").font(.system(size: 14)).foregroundStyle(.secondary)
                 }
-                Spacer(minLength: 0)
-                Button("Lernen") { library.study(next.id) }.buttonStyle(PrimaryButtonStyle(large: true))
-                    .keyboardShortcut(library.typing || library.showPalette ? nil : .defaultAction).tip("Lernen", "⏎")
+                Spacer(minLength: 12)
+                Button("Jetzt lernen") { library.study(next.id) }.buttonStyle(PrimaryButtonStyle(large: true))
+                    .keyboardShortcut(library.keysBusy ? nil : .defaultAction).tip("Jetzt lernen", "⏎")
             }
         } else {
             let tomorrow = Int(graphs?.futureDue.futureDue[1] ?? 0)
             HStack(spacing: 20) {
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text("Alles geschafft").font(.system(size: 26, weight: .semibold))
                     Text(tomorrow > 0 ? "Morgen \(tomorrow == 1 ? "wartet" : "warten") \(tomorrow.asCards)" : "Morgen steht nichts an").font(.system(size: 14)).foregroundStyle(.secondary)
                 }
@@ -66,51 +67,6 @@ struct TodayView: View {
                 }
             }
         }
-    }
-
-    private func decks(_ seconds: Double) -> some View {
-        Panel {
-            VStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    Text("Stapel"); Spacer()
-                    ForEach(["Neu", "Lernen", "Fällig"], id: \.self) { Text($0).frame(width: 56, alignment: .trailing) }
-                    Text("Dauer").frame(width: 76, alignment: .trailing)
-                }
-                .font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 12).frame(height: 32)
-                ForEach(library.decks) { deck in
-                    TodayRow(deck: deck, minutes: StudyStats.minutes(new: deck.new, learn: deck.learn, due: deck.due, seconds: seconds))
-                }
-            }
-            .padding(5)
-        }
-    }
-}
-
-private struct TodayRow: View {
-    @Environment(Library.self) private var library
-    let deck: Deck
-    let minutes: Int
-    @State private var hover = false
-    var body: some View {
-        HStack(spacing: 0) {
-            Text(deck.name).font(.system(size: 13.5)).lineLimit(1)
-            if hover {
-                IconButton(.cards, "Karten verwalten", size: 15) { library.go(.deck(deck.id)) }.padding(.leading, 4)
-            }
-            Spacer(minLength: 8)
-            Counts(new: deck.new, learn: deck.learn, due: deck.due, width: 56)
-            Text(minutes == 0 ? "" : "\(minutes) Min").font(.system(size: 13)).foregroundStyle(.secondary).monospacedDigit().frame(width: 76, alignment: .trailing)
-        }
-        .padding(.horizontal, 12).frame(height: 42)
-        .background(Theme.wash(hover: hover), in: .rect(cornerRadius: Theme.radius - 5)).contentShape(.rect)
-        .onHover { hover = $0 }
-        .onTapGesture { library.open(deck) }
-        .cardMenu {
-            MenuEntry.item("Lernen", keys: "L", glyph: .play) { library.study(deck.id) }
-            MenuEntry.item("Karten verwalten", keys: "K", glyph: .cards) { library.go(.deck(deck.id)) }
-            MenuEntry.item("Stapeloptionen", keys: "O", glyph: .settings) { library.sheet = .deckOptions(deck.id) }
-        }
-        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityAction { library.open(deck) }
     }
 }
 

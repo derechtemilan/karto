@@ -21,7 +21,7 @@ final class LayoutTests: XCTestCase {
         let deck = try XCTUnwrap(library.flatDecks.first { $0.path == "Mathematik" }).id
         for width in [1240.0, 980, 1100, 1500] {
             window.setContentSize(.init(width: width, height: 800)); settle()
-            for route in [Route.today, .deck(deck), .cards, .stats, .deck(deck), .today] {
+            for route in [Route.today, .deck(deck), .manage(deck), .options(deck), .compose, .cards, .stats, .settings, .anki, .today] {
                 library.go(route); step("\(width) \(route)")
                 library.showAgent = true; step("\(width) \(route) + Agent")
                 library.showAgent = false; settle()

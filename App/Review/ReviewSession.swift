@@ -25,7 +25,16 @@ final class ReviewSession {
     private var history: [Bool] = []
     private var shownAt = Date.now
     private let startedAt = Date.now
-    private var autoplay: Bool { UserDefaults.standard.object(forKey: "autoplay") as? Bool ?? true }
+    /// Optionen des Stapels, aus dem die Karte stammt.
+    private(set) var config = DeckConfig()
+    private var answeredAt: Date?
+    @ObservationIgnored private var auto: Task<Void, Never>?
+    /// Erinnerung, dass die eingestellte Zeit um ist.
+    private(set) var reminder = false
+
+    var left: Int { new + learn + due }
+    /// Vergangene Zeit dieser Karte, begrenzt wie in den Optionen eingestellt.
+    func elapsed(at now: Date) -> Int { min(Int(config.capAnswerTimeToSecs), max(0, Int((config.stopTimerOnAnswer ? answeredAt ?? now : now).timeIntervalSince(shownAt)))) }
 
     var progress: Double {
         let total = answered + new + learn + due
@@ -56,19 +65,22 @@ final class ReviewSession {
             let queue = try library.client.getQueuedCards(request)
             new = Int(queue.newCount); learn = Int(queue.learningCount); due = Int(queue.reviewCount)
             queued = queue.cards.first
-            showsAnswer = false
+            showsAnswer = false; answeredAt = nil
             audio.stop()
             guard let queued else {
                 congrats = try library.client.congratsInfo()
                 return
             }
             congrats = nil
+            config = library.preset(for: queued.card.originalDeckID == 0 ? queued.card.deckID : queued.card.originalDeckID)?.config.config ?? DeckConfig()
+            if config.capAnswerTimeToSecs == 0 { config.capAnswerTimeToSecs = 60 }
             rendered = try CardRenderer.render(card: queued.card.id, library: library)
             intervals = try library.client.describeNextStates(queued.states).vals
                 .map(Self.interval)
             html = CardRenderer.page(rendered, answer: false, typed: nil, library: library)
             shownAt = .now
-            if autoplay { audio.play(rendered.questionAudio, media: library.mediaFolder) }
+            if !config.disableAutoplay { audio.play(rendered.questionAudio, media: library.mediaFolder) }
+            schedule(config.secondsToShowQuestion)
         } catch { library.errorMessage = error.localizedDescription }
     }
 
@@ -81,16 +93,20 @@ final class ReviewSession {
 
     func reveal() {
         guard queued != nil, !showsAnswer else { return }
-        Task {
-            let typed = rendered.expected == nil ? nil : await controller.typedAnswer()
-            html = CardRenderer.page(rendered, answer: true, typed: typed, library: library)
-            showsAnswer = true
-            if autoplay { audio.play(rendered.answerAudio, media: library.mediaFolder) }
-        }
+        guard rendered.expected != nil else { return revealNow() }
+        Task { revealNow(typed: await controller.typedAnswer()) }
+    }
+    func revealNow(typed: String? = nil) {
+        guard queued != nil, !showsAnswer else { return }
+        html = CardRenderer.page(rendered, answer: true, typed: typed, library: library)
+        showsAnswer = true; answeredAt = .now
+        if !config.disableAutoplay { audio.play(rendered.answerAudio, media: library.mediaFolder) }
+        schedule(config.secondsToShowAnswer)
     }
 
     func answer(_ rating: Anki_Scheduler_CardAnswer.Rating) {
         guard let queued, showsAnswer else { return }
+        auto?.cancel()
         var answer = Anki_Scheduler_CardAnswer()
         answer.cardID = queued.card.id
         answer.currentState = queued.states.current
@@ -102,7 +118,7 @@ final class ReviewSession {
         }
         answer.rating = rating
         answer.answeredAtMillis = Int64(Date.now.timeIntervalSince1970 * 1000)
-        answer.millisecondsTaken = UInt32(min(60_000, Date.now.timeIntervalSince(shownAt) * 1000))
+        answer.millisecondsTaken = UInt32(min(Double(config.capAnswerTimeToSecs), Date.now.timeIntervalSince(shownAt)) * 1000)
         guard library.perform(nil, { try $0.answerCard(answer) }) != nil else { return }
         answered += 1; history.append(true)
         load()
@@ -112,7 +128,7 @@ final class ReviewSession {
         if history.popLast() == true { answered -= 1 }
         library.undo()
     }
-    func replay() { audio.play(showsAnswer ? rendered.answerAudio : rendered.questionAudio, media: library.mediaFolder) }
+    func replay() { audio.play(!showsAnswer ? rendered.questionAudio : (config.skipQuestionWhenReplayingAnswer ? [] : rendered.questionAudio) + rendered.answerAudio, media: library.mediaFolder) }
     func suspend() { act { library.suspend([$0]) } }
     func bury() { act { library.suspend([$0], mode: .buryUser) } }
     func delete() { act { library.delete(cards: [$0]) } }
@@ -121,5 +137,58 @@ final class ReviewSession {
         guard let id = queued?.card.id else { return }
         work(id); history.append(false); load()
     }
-    func end() { audio.stop(); library.session = nil }
+    func end() { auto?.cancel(); audio.stop(); library.session = nil }
+
+    func pause() { auto?.cancel(); audio.stop() }
+
+    /// Macht mit derselben Karte und derselben Seite weiter, auch wenn sich inzwischen Optionen geändert haben.
+    func resume() {
+        guard let current = queued else { return load() }
+        var request = Anki_Scheduler_GetQueuedCardsRequest(); request.fetchLimit = 1
+        guard let queue = try? library.client.getQueuedCards(request), let now = library.card(current.card.id), now.mtimeSecs == current.card.mtimeSecs, now.queue == current.card.queue else { return load() }
+        new = Int(queue.newCount); learn = Int(queue.learningCount); due = Int(queue.reviewCount)
+        if let top = queue.cards.first, top.card.id == current.card.id {
+            queued = top
+            intervals = (try? library.client.describeNextStates(top.states).vals.map(Self.interval)) ?? intervals
+        }
+        config = library.preset(for: now.originalDeckID == 0 ? now.deckID : now.originalDeckID)?.config.config ?? config
+        if config.capAnswerTimeToSecs == 0 { config.capAnswerTimeToSecs = 60 }
+        refresh()
+        if !showsAnswer { shownAt = .now }
+        schedule(showsAnswer ? config.secondsToShowAnswer : config.secondsToShowQuestion)
+    }
+
+    /// Zeichnet die offene Karte neu, ohne die Runde zu unterbrechen. Geändertes auf der Rückseite wird aufgedeckt.
+    func refresh() {
+        guard let queued, let fresh = try? CardRenderer.render(card: queued.card.id, library: library), fresh != rendered else { return }
+        let backOnly = fresh.question == rendered.question && fresh.css == rendered.css
+        rendered = fresh
+        if showsAnswer || backOnly { showsAnswer = true; answeredAt = answeredAt ?? .now; html = CardRenderer.page(rendered, answer: true, typed: nil, library: library) }
+        else { html = CardRenderer.page(rendered, answer: false, typed: nil, library: library) }
+    }
+
+    /// Automatisches Aufdecken und Bewerten. Pausiert, solange ein Menü, ein Dialog oder der Agent dran ist.
+    private func schedule(_ seconds: Float) {
+        auto?.cancel(); reminder = false
+        guard seconds > 0, queued != nil else { return }
+        let question = !showsAnswer
+        auto = Task { [weak self] in
+            var left = Double(seconds)
+            while left > 0 || self?.mustWait == true {
+                try? await Task.sleep(for: .milliseconds(200))
+                guard !Task.isCancelled, let self else { return }
+                if !library.keysBusy { left -= 0.2 }
+            }
+            guard !Task.isCancelled, let self else { return }
+            if question { config.questionAction == .showAnswer ? reveal() : (reminder = true); return }
+            switch config.answerAction {
+            case .answerAgain: answer(.again)
+            case .answerHard: answer(.hard)
+            case .answerGood: answer(.good)
+            case .buryCard: bury()
+            default: reminder = true
+            }
+        }
+    }
+    private var mustWait: Bool { library.keysBusy || (config.waitForAudio && audio.playing) }
 }
