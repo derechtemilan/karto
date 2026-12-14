@@ -139,7 +139,13 @@ final class AgentStore {
             for provider in Provider.all { group.addTask { (provider.id, await AgentRunner.status(of: provider)) } }
             for await (id, result) in group { status[id] = result }
         }
-        for provider in Provider.all where status[provider.id]?.ready == true { await refreshUsage(provider) }
+        await refreshUsage()
+    }
+    /// Holt den Verbrauch aller angemeldeten Anbieter, wenn er älter ist als angegeben.
+    func refreshUsage(olderThan age: TimeInterval = 0) async {
+        await withTaskGroup(of: Void.self) { group in
+            for provider in Provider.all where status[provider.id]?.ready == true && Date.now.timeIntervalSince(usage[provider.id]?.date ?? .distantPast) >= age { group.addTask { await self.refreshUsage(provider) } }
+        }
     }
     func refreshUsage(_ provider: Provider) async { if let fresh = await AgentRunner.usage(of: provider) { keep(fresh, for: provider) } }
     private func keep(_ fresh: Usage, for provider: Provider) {
@@ -235,7 +241,7 @@ final class AgentStore {
             if output.changes.count > 0 { entry.changes = output.changes }
             if let fresh = output.usage { keep(fresh, for: provider) }
             if provider.id == "claude", let name = Self.versionName(output.model) { defaults.set(name, forKey: "agent.claude.name.\(model.id)"); entry.model = name }
-            if provider.id == "gemini" { Task { await refreshUsage(provider) } }
+            if provider.id == "gemini" || provider.id == "claude" { Task { await refreshUsage(provider) } }
         } catch is CancellationError {
             entry.text = live.isEmpty ? "Gestoppt" : live
         } catch {

@@ -111,6 +111,13 @@ final class AgentLiveTests: XCTestCase {
         XCTAssertEqual(entry.changes?.create.count, 2); store.apply(entry.id, library: library); XCTAssertNil(library.errorMessage)
     }
 
+    /// Der Verbrauch ist da, ohne dass je ein Auftrag lief.
+    func testUsageWithoutRequest() async throws {
+        await store.check()
+        let windows = store.usage["claude"]?.windows ?? []; print("LIVE Verbrauch", windows.map { "\($0.group) \($0.name) \($0.used) \(String(describing: $0.resets))" })
+        XCTAssertGreaterThanOrEqual(windows.count, 2); XCTAssertTrue(windows.prefix(2).allSatisfy { $0.resets != nil }); XCTAssertTrue(store.chat.entries.isEmpty)
+    }
+
     /// Nur mit TEST_RUNNER_KARTO_GROK=1.
     func testGrok() async throws {
         guard ProcessInfo.processInfo.environment["KARTO_GROK"] != nil else { throw XCTSkip("Nur auf Wunsch") }

@@ -41,7 +41,7 @@ final class SnapshotTests: XCTestCase {
             ("loeschen", 1240, { library.go(.deck(big.id)); library.confirmation = .init(title: "\(big.name) löschen?", detail: "33 Karten werden mit gelöscht. Mit ⌘Z lässt sich das widerrufen.", button: "Löschen") {} }),
             ("anki", 1240, { library.go(.anki) }),
             ("modelle", 1240, { library.go(.today); library.showAgent = true; await library.agent.check(); library.agent.pickingModel = true }),
-            ("profil", 1240, { library.go(.today); Menus.shared.show([.item("Profil", glyph: .user) {}, .item("Einstellungen", keys: ",", glyph: .settings) {}, .menu("Darstellung", glyph: .palette) { MenuEntry.item("Hell") {} }, .divider, .item("Anki übernehmen", glyph: .importFile) {}, .item("Jetzt sichern", glyph: .storage) {}], at: .init(x: 8, y: 750, width: 240, height: 42), owner: UUID()) }),
+            ("profil", 1240, { library.go(.today); try? await Task.sleep(for: .milliseconds(400)); Menus.shared.show([.item("Profil", glyph: .user) {}, .item("Einstellungen", keys: ",", opensPage: true, glyph: .settings) {}, .menu("Darstellung", glyph: .palette) { MenuEntry.item("Hell") {} }, .divider, .item("Anki übernehmen", glyph: .importFile) {}, .item("Jetzt sichern", glyph: .storage) {}], at: .init(x: 8, y: 750, width: 240, height: 42), owner: UUID()) }),
             ("unterstapel", 1240, { library.go(.deck(big.children?.first?.id ?? big.id)) }),
             ("karten-schmal", 980, { library.go(.cards); library.showAgent = true }),
             ("frage", 1240, { library.study(big.id) }),

@@ -202,10 +202,34 @@ final class AgentRunner: @unchecked Sendable {
         }
     }
 
-    /// Antigravity nennt den Verbrauch auf Anfrage, Claude schickt ihn mit jeder Antwort.
+    /// Claude und Antigravity nennen den Verbrauch auf Anfrage, ohne dafür ein Modell zu benutzen. Grok Build und Codex verraten ihn nicht.
     static func usage(of provider: Provider) async -> Usage? {
-        guard provider.id == "gemini", let executable = provider.executable else { return nil }
-        return antigravityUsage(Data(await call(executable, ["usage", "--json"]).text.utf8))
+        guard let executable = provider.executable else { return nil }
+        switch provider.id {
+        case "claude":
+            let text = await call(executable, ["-p", "/usage", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence"]).text
+            let json = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
+            return claudeUsage(json?["result"] as? String ?? "")
+        case "gemini": return antigravityUsage(Data(await call(executable, ["usage", "--json"]).text.utf8))
+        default: return nil
+        }
+    }
+    /// Liest Zeilen wie „Current week (all models): 46% used · resets Dec 16 at 11pm (Europe/Berlin)“.
+    static func claudeUsage(_ text: String, now: Date = .now) -> Usage? {
+        let windows = text.matches(of: /(?m)^Current (session|week)(?: \(([^)]+)\))?: (\d+(?:\.\d+)?)% used(.*)$/).map { match -> Usage.Window in
+            let scope = match.2.map { $0.replacingOccurrences(of: " only", with: "") } ?? "", used = Double(match.3) ?? 0
+            return .init(name: match.1 == "session" ? "5 Stunden" : "Woche", used: used / 100, resets: resetDate(String(match.4), now: now), group: scope == "all models" ? "" : scope)
+        }
+        return windows.isEmpty ? nil : Usage(windows: windows)
+    }
+    /// Das Jahr fehlt in der Angabe. Es gilt das nächste, in dem der Zeitpunkt noch nicht lange vorbei ist.
+    private static func resetDate(_ text: String, now: Date) -> Date? {
+        guard let match = text.firstMatch(of: /resets ([A-Z][a-z]{2} \d{1,2}) at (\d{1,2})(?::(\d{2}))?(am|pm)(?: \(([^)]+)\))?/) else { return nil }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX"); format.timeZone = match.5.flatMap { TimeZone(identifier: String($0)) } ?? .current
+        format.dateFormat = "yyyy MMM d h:mma"
+        let year = Calendar(identifier: .gregorian).component(.year, from: now)
+        return [year, year + 1].lazy.compactMap { format.date(from: "\($0) \(match.1) \(match.2):\(match.3 ?? "00")\(match.4.uppercased())") }.first { $0 > now.addingTimeInterval(-86_400) }
     }
     static func antigravityUsage(_ data: Data) -> Usage? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let command = json["command"] as? [String: Any],

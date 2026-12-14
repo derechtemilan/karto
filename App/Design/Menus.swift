@@ -9,6 +9,8 @@ struct MenuEntry: Identifiable {
     var title = ""
     /// Anzeige rechts. Bei einem einzelnen Buchstaben löst die Taste den Eintrag aus, solange das Menü offen ist.
     var keys = ""
+    /// Zeigt rechts einen Pfeil statt der Taste, für Einträge, die eine Seite öffnen.
+    var opensPage = false
     var checked = false
     var destructive = false
     var enabled = true
@@ -19,8 +21,8 @@ struct MenuEntry: Identifiable {
 
     static var divider: MenuEntry { .init(kind: .divider) }
     static func header(_ title: String) -> MenuEntry { .init(kind: .header, title: title) }
-    static func item(_ title: String, keys: String = "", checked: Bool = false, destructive: Bool = false, enabled: Bool = true, glyph: Glyph? = nil, tint: Color? = nil, action: @escaping @MainActor () -> Void) -> MenuEntry {
-        .init(title: title, keys: keys, checked: checked, destructive: destructive, enabled: enabled, glyph: glyph, tint: tint, action: action)
+    static func item(_ title: String, keys: String = "", opensPage: Bool = false, checked: Bool = false, destructive: Bool = false, enabled: Bool = true, glyph: Glyph? = nil, tint: Color? = nil, action: @escaping @MainActor () -> Void) -> MenuEntry {
+        .init(title: title, keys: keys, opensPage: opensPage, checked: checked, destructive: destructive, enabled: enabled, glyph: glyph, tint: tint, action: action)
     }
     static func menu(_ title: String, glyph: Glyph? = nil, @MenuBuilder _ children: () -> [MenuEntry]) -> MenuEntry {
         let items = children()
@@ -288,7 +290,7 @@ private struct MenuPanel: View {
                     if icons { ZStack { if let glyph = entry.glyph { Icon(glyph, size: 16, filled: entry.tint != nil).foregroundStyle(entry.tint ?? (entry.destructive ? Theme.danger : .primary)) } }.frame(width: 16) }
                     Text(entry.title).font(.system(size: 13)).lineLimit(1)
                     Spacer(minLength: 24)
-                    if !entry.children.isEmpty { Icon(.right, size: 16).foregroundStyle(.secondary) }
+                    if !entry.children.isEmpty || entry.opensPage { Icon(.right, size: 16).foregroundStyle(.secondary) }
                     else if entry.checked { Icon(.check, size: 15) }
                     else if !entry.keys.isEmpty { Text(entry.keys).font(.system(size: 12.5)).foregroundStyle(entry.destructive ? Theme.danger : .secondary) }
                 }

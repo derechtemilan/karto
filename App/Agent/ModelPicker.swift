@@ -113,6 +113,7 @@ private struct ModelPicker: View {
         }
         .frame(width: 385)
         .onAppear { shown = store.available.contains(store.provider) ? store.provider : store.available.first ?? .claude }
+        .task { await store.refreshUsage(olderThan: 120) }
         .background { Button("") { store.pickingModel = false }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
     }
 

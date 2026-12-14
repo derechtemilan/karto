@@ -124,7 +124,7 @@ private struct ProfileRow: View {
     var body: some View {
         MenuButton(radius: 10) {
             MenuEntry.item("Profil", glyph: .user) { library.sheet = .profile }
-            MenuEntry.item("Einstellungen", keys: ",", glyph: .settings) { library.go(.settings) }
+            MenuEntry.item("Einstellungen", keys: ",", opensPage: true, glyph: .settings) { library.go(.settings) }
             MenuEntry.menu("Darstellung", glyph: .palette) {
                 for (value, title) in [("system", "System"), ("light", "Hell"), ("dark", "Dunkel")] { MenuEntry.item(title, checked: appearance == value) { appearance = value } }
             }
