@@ -247,3 +247,4 @@ Vergleich mit dem Chat der Claude-App, Maße aus den Screenshots geschätzt.
 ## Schon in der letzten Version behoben
 - Durchscheinender Inhalt hinter der Kopfzeile bei „Alle Karten“.
 - Anbieter-Symbol am Modell und unter den Antworten.
+- Roter Mülleimer bei „Löschen“ in den Menüs.
