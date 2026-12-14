@@ -1,0 +1,96 @@
+import SwiftUI
+
+@main
+struct KartoApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+    @AppStorage("appearance") private var appearance = "system"
+    @State private var library: Library?
+    @State private var failure: String?
+
+    init() {
+        do { _library = State(initialValue: try Library()) }
+        catch { _failure = State(initialValue: error.localizedDescription) }
+    }
+
+    private var scheme: ColorScheme? { ["light": .light, "dark": .dark][appearance] ?? nil }
+
+    var body: some Scene {
+        Window("Karto", id: "main") {
+            Group {
+                if let library {
+                    RootView().environment(library).onAppear { delegate.library = library }
+                } else {
+                    EmptyState(glyph: .box, title: failure ?? "Sammlung konnte nicht geöffnet werden")
+                }
+            }
+            .frame(minWidth: 980, minHeight: 640)
+            .tint(Theme.accent)
+            .preferredColorScheme(scheme)
+        }
+        .defaultSize(width: 1240, height: 800)
+        .windowToolbarStyle(.unified(showsTitle: true))
+        .commands { if let library { KartoCommands(library: library) } }
+
+        Settings {
+            if let library {
+                SettingsView().environment(library).tint(Theme.accent).preferredColorScheme(scheme)
+            }
+        }
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    weak var library: Library?
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let url = urls.first else { return }
+        Task { @MainActor in library?.openFile(url) }
+    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            try? library?.backup(force: false)
+            library?.close()
+        }
+    }
+}
+
+struct KartoCommands: Commands {
+    @Bindable var library: Library
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("Neue Karte") { library.sheet = .addNote(deck: library.currentDeckID) }.keyboardShortcut("n")
+            Button("Neuer Stapel") { library.sheet = .newDeck(parent: nil) }.keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("Bild abdecken") { library.sheet = .occlusion(deck: library.currentDeckID) }
+            Divider()
+            Button("Importieren") { library.pickImport() }.keyboardShortcut("i", modifiers: [.command, .shift])
+            Button("Exportieren") { library.sheet = .export(deck: library.currentDeckID) }.keyboardShortcut("e", modifiers: [.command, .shift])
+        }
+        CommandGroup(replacing: .undoRedo) {
+            // Textfelder behalten ihr eigenes Undo.
+            Button("Widerrufen") { if !editText("undo:") { library.undo() } }.keyboardShortcut("z")
+            Button("Wiederholen") { if !editText("redo:") { library.redo() } }.keyboardShortcut("z", modifiers: [.command, .shift])
+        }
+        CommandMenu("Gehe zu") {
+            Button("Befehle") { library.showPalette.toggle() }.keyboardShortcut("k")
+            Divider()
+            Button("Heute") { library.session = nil; library.route = .today }.keyboardShortcut("1")
+            Button("Karten") { library.session = nil; library.route = .cards }.keyboardShortcut("2")
+            Button("Statistik") { library.session = nil; library.route = .stats }.keyboardShortcut("3")
+        }
+        CommandMenu("Stapel") {
+            Button("Lernen") { if let id = library.currentDeckID { library.study(id) } }
+                .keyboardShortcut(.return).disabled(library.currentDeckID == nil)
+            Button("Optionen") { if let id = library.currentDeckID { library.sheet = .deckOptions(id) } }
+                .keyboardShortcut("o", modifiers: [.command, .shift]).disabled(library.currentDeckID == nil)
+            Button("Notiztypen") { library.sheet = .noteTypes }
+            Divider()
+            Button("Agent") { library.showAgent.toggle() }.keyboardShortcut("j")
+        }
+    }
+
+    private func editText(_ action: String) -> Bool {
+        guard let responder = NSApp.keyWindow?.firstResponder else { return false }
+        let isText = responder is NSText || String(describing: type(of: responder)).contains("WKWebView") && library.session == nil
+        return isText && NSApp.sendAction(Selector((action)), to: nil, from: nil)
+    }
+}

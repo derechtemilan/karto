@@ -1,0 +1,9 @@
+.DS_Store
+build/
+DerivedData/
+.build/
+xcuserdata/
+Karto.xcodeproj/
+App/Info.plist
+Packages/AnkiCore/Frameworks/
+Packages/AnkiCore/Sources/AnkiCore/Generated/

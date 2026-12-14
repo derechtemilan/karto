@@ -1,0 +1,158 @@
+import AnkiCore
+import Foundation
+
+struct RenderedCard: Equatable {
+    var question = ""
+    var answer = ""
+    var css = ""
+    var ordinal = 0
+    var questionAudio: [Anki_CardRendering_AVTag] = []
+    var answerAudio: [Anki_CardRendering_AVTag] = []
+    /// Erwartete Antwort, falls die Vorlage eine Eingabe verlangt.
+    var expected: String?
+}
+
+enum CardRenderer {
+    static func render(card id: Int64, library: Library) throws -> RenderedCard { try MainActor.assumeIsolated {
+        var request = Anki_CardRendering_RenderExistingCardRequest()
+        request.cardID = id
+        let response = try library.client.renderExistingCard(request)
+        let card = library.card(id)
+        let note = card.flatMap { library.note($0.noteID) }
+        return try build(response, ordinal: Int(card?.templateIdx ?? 0), note: note, library: library)
+    } }
+
+    static func render(note: Anki_Notes_Note, ordinal: Int, type: Anki_Notetypes_Notetype, library: Library) throws -> RenderedCard { try MainActor.assumeIsolated {
+        var request = Anki_CardRendering_RenderUncommittedCardRequest()
+        request.note = note
+        request.cardOrd = UInt32(ordinal)
+        let cloze = type.config.kind == .cloze
+        guard let template = cloze ? type.templates.first : type.templates[safe: ordinal] else { return RenderedCard() }
+        request.template = template
+        request.fillEmpty = false
+        return try build(library.client.renderUncommittedCard(request), ordinal: ordinal, note: note, library: library)
+    } }
+
+    @MainActor
+    private static func build(_ response: Anki_CardRendering_RenderCardResponse, ordinal: Int, note: Anki_Notes_Note?, library: Library) throws -> RenderedCard {
+        func text(_ nodes: [Anki_CardRendering_RenderedTemplateNode]) -> String {
+            nodes.map { node in
+                switch node.value {
+                case .text(let text): text
+                case .replacement(let field): field.currentText
+                case nil: ""
+                }
+            }.joined()
+        }
+        func audio(_ html: String, question: Bool) throws -> (String, [Anki_CardRendering_AVTag]) {
+            var request = Anki_CardRendering_ExtractAvTagsRequest()
+            request.text = html; request.questionSide = question
+            let result = try library.client.extractAvTags(request)
+            return (result.text, result.avTags)
+        }
+        var card = RenderedCard(css: response.css, ordinal: ordinal)
+        (card.question, card.questionAudio) = try audio(text(response.questionNodes), question: true)
+        (card.answer, card.answerAudio) = try audio(text(response.answerNodes), question: false)
+        if let match = card.question.firstMatch(of: /\[\[type:(.+?)\]\]/), let note {
+            card.expected = expected(String(match.1), note: note, ordinal: ordinal, library: library)
+        }
+        return card
+    }
+
+    @MainActor
+    private static func expected(_ spec: String, note: Anki_Notes_Note, ordinal: Int, library: Library) -> String? {
+        var parts = spec.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        let name = parts.removeLast()
+        guard let type = library.noteType(note.notetypeID),
+              let index = type.fields.firstIndex(where: { $0.name == name }), let field = note.fields[safe: index] else { return nil }
+        guard parts.contains("cloze") else { return field }
+        var request = Anki_CardRendering_ExtractClozeForTypingRequest()
+        request.text = field; request.ordinal = UInt32(ordinal + 1)
+        return try? library.client.extractClozeForTyping(request).val
+    }
+
+    // MARK: HTML
+
+    private static let typePattern = /\[\[type:.+?\]\]/
+
+    static func page(_ card: RenderedCard, answer: Bool, typed: String?, library: Library) -> String { MainActor.assumeIsolated {
+        var html = answer ? card.answer : card.question
+        if answer {
+            var comparison = ""
+            if let expected = card.expected {
+                var request = Anki_CardRendering_CompareAnswerRequest()
+                request.expected = expected; request.provided = typed ?? ""; request.combining = true
+                comparison = (try? library.client.compareAnswer(request).val) ?? ""
+            }
+            html = html.replacing(typePattern, with: { _ in comparison })
+        } else {
+            html = html.replacing(typePattern, with: { _ in
+                card.expected == nil ? "" : #"<input id="typeans" autofocus autocomplete="off" spellcheck="false">"#
+            })
+        }
+        html = html.replacing(/\[anki:play:(q|a):(\d+)\]/, with: {
+            #"<a class="karto-play" href="karto-play://\#($0.1)/\#($0.2)" aria-label="Abspielen"></a>"#
+        })
+        let stock = card.css.contains("font-family: arial") && card.css.count < 900
+        return """
+        <!doctype html><html><head><meta charset="utf-8">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; img-src * data: blob:; media-src * data: blob:; font-src * data:; style-src * 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; connect-src 'none'; form-action 'none'; frame-src https:">
+        <style>\(baseCSS)</style><style>\(card.css)</style>\(stock ? "<style>\(stockCSS)</style>" : "")
+        <script>\(bootJS)</script></head>
+        <body class="card card\(card.ordinal + 1) mac"><div id="qa">\(html)</div>
+        <script src="/__karto/mathjax.js" async></script>
+        <script>document.getElementById('typeans')?.focus();
+        \(answer ? "document.getElementById('answer')?.scrollIntoView({block:'nearest'});" : "")</script>
+        </body></html>
+        """
+    } }
+
+    private static let baseCSS = """
+    html{color-scheme:light dark;background:transparent}
+    body{margin:0;padding:40px 32px;overflow-wrap:break-word;-webkit-font-smoothing:antialiased}
+    img{max-width:100%;height:auto} hr#answer{border:0;border-top:1px solid rgba(128,128,128,.28);margin:28px 0}
+    #typeans{font:inherit;text-align:center;width:min(420px,90%);padding:10px 14px;border-radius:10px;border:1px solid rgba(128,128,128,.4);background:rgba(128,128,128,.06);color:inherit;outline:none}
+    #typeans:focus{border-color:#1f7a5c} code#typeans{display:inline-block;border:0}
+    .typeGood{background:#1f7a5c33}.typeBad{background:#c8403a40}.typeMissed{background:#8883}
+    .cloze{font-weight:600;color:#1f7a5c}
+    .karto-play{display:inline-flex;width:36px;height:36px;border-radius:50%;background:rgba(128,128,128,.16);vertical-align:middle;margin:4px;align-items:center;justify-content:center}
+    .karto-play:after{content:"";border-left:11px solid currentColor;border-top:7px solid transparent;border-bottom:7px solid transparent;margin-left:3px;opacity:.75}
+    #image-occlusion-container{position:relative;display:inline-block;max-width:100%}
+    #image-occlusion-container canvas{display:none} #image-occlusion-container svg{position:absolute;inset:0;width:100%;height:100%}
+    button#toggle{font:13px -apple-system;padding:6px 14px;margin-top:14px;border:0;border-radius:8px;background:rgba(128,128,128,.16);color:inherit}
+    @media (prefers-color-scheme:dark){.cloze{color:#4db58f}}
+    """
+
+    /// Ankis Standardstil bekommt Kartos Typografie. Eigene Stile bleiben unangetastet.
+    private static let stockCSS = """
+    body.card{font-family:-apple-system,system-ui;font-size:24px;line-height:1.45;background:transparent;color:CanvasText}
+    body.card{box-sizing:border-box;min-height:100vh;display:grid;align-content:safe center}body.card #qa{width:100%;max-width:680px;margin:0 auto}.card .cloze{color:#1f7a5c}
+    @media (prefers-color-scheme:dark){.card .cloze{color:#4db58f}}
+    """
+
+    private static let bootJS = """
+    if(matchMedia('(prefers-color-scheme:dark)').matches)document.addEventListener('DOMContentLoaded',()=>document.body.classList.add('nightMode','night_mode'));
+    window.MathJax={tex:{inlineMath:[['\\\\(','\\\\)']],displayMath:[['\\\\[','\\\\]']],processEscapes:false},svg:{fontCache:'local'},options:{enableMenu:false}};
+    window.pycmd=window.bridgeCommand=()=>{};window.onUpdateHook=[];window.onShownHook=[];
+    window.anki={imageOcclusion:{setup(){const run=()=>{
+      const box=document.getElementById('image-occlusion-container');if(!box)return;box.querySelector('svg')?.remove();
+      const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 1 1');svg.setAttribute('preserveAspectRatio','none');
+      const back=!!document.getElementById('toggle');
+      document.querySelectorAll('.cloze[data-shape],.cloze-inactive[data-shape],.cloze-highlight[data-shape]').forEach(e=>{
+        const d=e.dataset,active=e.classList.contains('cloze'),lit=e.classList.contains('cloze-highlight');
+        if(e.classList.contains('cloze-inactive')&&(d.occludeinactive!=='1'))return;
+        let s;const n=k=>parseFloat(d[k]||0);
+        if(d.shape==='rect'){s=document.createElementNS(ns,'rect');s.setAttribute('x',n('left'));s.setAttribute('y',n('top'));s.setAttribute('width',n('width'));s.setAttribute('height',n('height'))}
+        else if(d.shape==='ellipse'){s=document.createElementNS(ns,'ellipse');s.setAttribute('cx',n('left')+n('rx'));s.setAttribute('cy',n('top')+n('ry'));s.setAttribute('rx',n('rx'));s.setAttribute('ry',n('ry'))}
+        else if(d.shape==='polygon'){s=document.createElementNS(ns,'polygon');s.setAttribute('points',d.points)}
+        else return;
+        s.setAttribute('fill',lit?'none':active?'#1f7a5c':'#9aa5a3');s.setAttribute('stroke',lit?'#1f7a5c':'#fff');s.setAttribute('stroke-width',lit?2.5:1);s.setAttribute('vector-effect','non-scaling-stroke');
+        if(!lit)s.classList.add('mask');svg.append(s)});
+      box.append(svg);document.getElementById('toggle')?.addEventListener('click',()=>svg.querySelectorAll('.mask').forEach(m=>m.style.display=m.style.display?'':'none'))};
+      document.readyState==='loading'?document.addEventListener('DOMContentLoaded',run):run()}}};
+    """
+}
+
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}

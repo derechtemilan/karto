@@ -1,0 +1,114 @@
+import AnkiCore
+import SwiftUI
+import UniformTypeIdentifiers
+import WebKit
+
+/// Liefert die aktuelle Seite, Medien der Sammlung und MathJax. Kein Zugriff auf andere Dateien.
+final class MediaScheme: NSObject, WKURLSchemeHandler {
+    var page = ""
+    let media: URL
+    init(media: URL) { self.media = media }
+
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url else { return }
+        let name = url.path(percentEncoded: false).split(separator: "/").map(String.init)
+        var data: Data?, type = "text/html; charset=utf-8"
+        if name.first == "__page" {
+            data = Data(page.utf8)
+        } else if name == ["__karto", "mathjax.js"] {
+            type = "text/javascript"
+            data = Bundle.main.url(forResource: "mathjax", withExtension: "js", subdirectory: "Web").flatMap { try? Data(contentsOf: $0) }
+        } else if name.count == 1, let file = name.first, file != "..", !file.hasPrefix(".") {
+            let path = media.appending(path: file)
+            type = UTType(filenameExtension: path.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            data = try? Data(contentsOf: path)
+        }
+        let response = HTTPURLResponse(url: url, statusCode: data == nil ? 404 : 200, httpVersion: "HTTP/1.1",
+                                       headerFields: ["Content-Type": type, "Cache-Control": "no-store"])!
+        task.didReceive(response)
+        task.didReceive(data ?? Data())
+        task.didFinish()
+    }
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
+
+@MainActor
+final class CardWebController: NSObject, WKNavigationDelegate {
+    let scheme: MediaScheme
+    let web: WKWebView
+    var onPlay: ((Bool, Int) -> Void)?
+    private var serial = 0
+
+    init(media: URL) {
+        scheme = MediaScheme(media: media)
+        let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(scheme, forURLScheme: "karto-card")
+        config.websiteDataStore = .nonPersistent()
+        config.mediaTypesRequiringUserActionForPlayback = []
+        web = WKWebView(frame: .zero, configuration: config)
+        super.init()
+        web.setValue(false, forKey: "drawsBackground")
+        web.navigationDelegate = self
+    }
+
+    func show(_ html: String) {
+        guard html != scheme.page else { return }
+        scheme.page = html
+        serial += 1
+        web.load(URLRequest(url: URL(string: "karto-card://card/__page/\(serial)")!))
+    }
+    func typedAnswer() async -> String? {
+        try? await web.evaluateJavaScript("document.getElementById('typeans')?.value ?? ''") as? String
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        guard let url = action.request.url else { return .cancel }
+        switch url.scheme {
+        case "karto-card", "about": return .allow
+        case "karto-play":
+            onPlay?(url.host() == "q", Int(url.lastPathComponent) ?? 0)
+            return .cancel
+        case "https", "http":
+            if action.targetFrame?.isMainFrame == false { return .allow }
+            if action.navigationType == .linkActivated { NSWorkspace.shared.open(url) }
+            return .cancel
+        default: return .cancel
+        }
+    }
+}
+
+struct CardWebView: NSViewRepresentable {
+    let controller: CardWebController
+    let html: String
+    func makeNSView(context: Context) -> WKWebView { controller.web }
+    func updateNSView(_ view: WKWebView, context: Context) { controller.show(html) }
+}
+
+/// Vorschau einer Karte mit beiden Seiten.
+struct CardPreview: View {
+    @Environment(Library.self) private var library
+    let card: RenderedCard
+    var answer = true
+    @State private var controller: CardWebController?
+    @State private var player = AudioPlayer()
+    var body: some View {
+        Group {
+            if let controller {
+                CardWebView(controller: controller, html: CardRenderer.page(card, answer: answer, typed: nil, library: library))
+            } else { Color.clear }
+        }
+        .onAppear {
+            let new = CardWebController(media: library.mediaFolder)
+            controller = new
+        }
+        .onChange(of: card, initial: true) { wire() }
+        .onChange(of: controller == nil) { wire() }
+        .onDisappear { player.stop() }
+    }
+    private func wire() {
+        controller?.onPlay = { question, index in
+            let tags = question ? card.questionAudio : card.answerAudio
+            if let tag = tags[safe: index] { player.play([tag], media: library.mediaFolder) }
+        }
+    }
+}
