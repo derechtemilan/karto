@@ -139,6 +139,14 @@ Vorbild: T3 Code.
 - Das ganze Anki mit allen Stapeln, Lernstand, Medien und Einstellungen in einem Schritt kopieren.
 - Auf diesem Mac liegt ein Anki-Profil. Idee: Karto findet es selbst, „Anki übernehmen“ auf der Startseite und beim Importieren, vorher Sicherung. Anki muss dabei geschlossen sein, das Original wird nur gelesen.
 - Heute geht es nur über Umwege: in Anki die ganze Sammlung als .colpkg exportieren und in Karto importieren. Das ersetzt die Karto-Sammlung.
+- Auswahl vor der Übernahme, alles standardmäßig an:
+  - Karten, Stapel und Medien (immer dabei)
+  - Lernstand: Fälligkeiten und Intervalle
+  - Statistik: der gesamte Antwortverlauf, damit Analyse, Aktivität und Serie sofort stimmen
+  - Einstellungen: Stapeloptionen mit Profilen, FSRS, Tagesbeginn, Vorauslernen
+- Vorher zeigen, was gefunden wurde: Zahl der Stapel, Karten und Antworten.
+- Nicht übertragbar: Add-ons, Ankis Aussehen und das AnkiWeb-Konto. Das vor der Übernahme kurz sagen.
+- Stapeloptionen, die Karto noch nicht kennt, kommen trotzdem mit und gelten, sobald Punkt 25 fertig ist.
 - Offen: ersetzen oder mit vorhandenen Karten zusammenführen.
 
 ## 21. Profil unten in der Seitenleiste

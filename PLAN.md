@@ -135,3 +135,9 @@ Ohne Widerspruch gilt jeweils der Vorschlag.
 ## Stand der Umsetzung
 
 Etappen 1 bis 6 umgesetzt am 14.12.2026. Offen: Grok ist eingebaut, aber erst nach `grok login` prüfbar. Dialoge für Löschen und Fehler sowie Auswahlfelder in Dialogen sind noch von Apple.
+
+## Nächste Runde
+
+Die Reihenfolge folgt beim Planen, alle Punkte stehen in `NOTIZEN.md` unter Runde 3. Schon festgelegt:
+
+- **Anki komplett übernehmen:** Karten, Stapel und Medien kommen immer mit. Lernstand, Statistik und Einstellungen lassen sich einzeln an- und abwählen und sind anfangs an. Vorher Sicherung, das Original wird nur gelesen. Einzelheiten unter Punkt 20.
