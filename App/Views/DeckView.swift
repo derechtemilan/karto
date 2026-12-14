@@ -13,7 +13,7 @@ struct DeckView: View {
             VStack(spacing: 0) {
                 PageBar(title: deck.name) { Breadcrumb(path: deck.path) } actions: {
                     IconButton(.manage, "Karten verwalten", keys: "⌘⇧K") { library.go(.manage(deck.id)) }
-                    IconButton(.settings, "Stapeloptionen", keys: "⇧⌘O") { library.go(.options(deck.id)) }.disabled(deck.filtered)
+                    if !library.isArchived(deck) { IconButton(.settings, "Stapeloptionen", keys: "⇧⌘O") { library.go(.options(deck.id)) }.disabled(deck.filtered) }
                     IconMenu(.more, "Mehr") { library.menu(for: deck) }
                 }
                 ScrollView {
@@ -48,7 +48,9 @@ struct DeckView: View {
                     Text(subtitle(deck, minutes)).font(.system(size: 14)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 12)
-                if deck.ready > 0 {
+                if library.isArchived(deck) {
+                    Button("Wiederherstellen") { library.unarchive(deck) }.buttonStyle(PrimaryButtonStyle(large: true))
+                } else if deck.ready > 0 {
                     Button("Jetzt lernen") { library.study(deck.id) }.buttonStyle(PrimaryButtonStyle(large: true))
                         .keyboardShortcut(library.keysBusy ? nil : .defaultAction).tip("Jetzt lernen", "⏎")
                 } else if deck.total > 0 {
@@ -61,7 +63,7 @@ struct DeckView: View {
             HStack(spacing: 12) {
                 figure(deck.new, "Neu", Theme.new); figure(deck.learn, "Lernen", Theme.learn); figure(deck.due, "Fällig", Theme.due)
             }
-            if deck.ready > 0 || deck.total == 0 {
+            if !library.isArchived(deck), deck.ready > 0 || deck.total == 0 {
                 HStack(spacing: 8) {
                     if deck.total > 0 { Button("Mehr lernen") { library.sheet = .customStudy(deck.id) }.buttonStyle(QuietButtonStyle()) }
                     Button("Mit Agent erstellen") { library.agent.draft = "Erstelle 10 Karten zu "; library.showAgent = true; library.composing += 1 }.buttonStyle(QuietButtonStyle())
@@ -71,6 +73,7 @@ struct DeckView: View {
     }
 
     private func subtitle(_ deck: Deck, _ minutes: Int) -> String {
+        if library.isArchived(deck) { return "Im Archiv, \(deck.total.asCards)" }
         if deck.total == 0 { return "Noch keine Karten" }
         if deck.ready > 0 { return "\(deck.ready.asCards), etwa \(minutes.asMinutes)" }
         guard let future = graphs?.futureDue.futureDue, let next = future.filter({ $0.key > 0 && $0.value > 0 }).min(by: { $0.key < $1.key }) else { return "Für heute geschafft" }
@@ -120,7 +123,7 @@ private struct DeckTableRow: View {
     var body: some View {
         HStack(spacing: 0) {
             Text(deck.name).font(.system(size: 13.5)).lineLimit(1)
-            if hover, deck.ready > 0 { IconButton(.play, "Jetzt lernen", size: 15) { library.study(deck.id) }.padding(.leading, 4) }
+            if hover, deck.ready > 0, !library.isArchived(deck) { IconButton(.play, "Jetzt lernen", size: 15) { library.study(deck.id) }.padding(.leading, 4) }
             Spacer(minLength: 8)
             Counts(new: deck.new, learn: deck.learn, due: deck.due, width: 56)
             Text(minutes == 0 ? "" : "\(minutes) Min").font(.system(size: 13)).foregroundStyle(.secondary).monospacedDigit().frame(width: 76, alignment: .trailing)

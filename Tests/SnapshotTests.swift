@@ -32,6 +32,13 @@ final class SnapshotTests: XCTestCase {
             ("heute-agent", 1240, { library.go(.today); library.showAgent = true }),
             ("stapel", 1240, { library.go(.deck(big.id)) }),
             ("stapel-agent", 1240, { library.go(.deck(big.id)); library.showAgent = true }),
+            ("karten", 1240, { library.go(.cards); library.flag(Array(library.selection.prefix(1)), 1) }),
+            ("archiv", 1240, {
+                UserDefaults.standard.set(true, forKey: "archiveOpen")
+                if library.archive.isEmpty { library.archive(library.decks.first { $0.id != big.id } ?? big) }
+                if let deck = library.archive.first { library.open(deck) }
+            }),
+            ("archivmenu", 1240, { library.go(.today); try? await Task.sleep(for: .milliseconds(400)); Menus.shared.show(library.menu(for: big), at: .init(x: 180, y: 300, width: 0, height: 0), owner: UUID()) }),
             ("verwalten", 1240, { library.go(.manage(big.id)) }),
             ("optionen", 1240, { library.go(.options(big.id)) }),
             ("optionen-hoch", 1240, { library.go(.options(big.id)); window.setContentSize(.init(width: 1240, height: 3300)) }),

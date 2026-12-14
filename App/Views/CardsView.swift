@@ -10,8 +10,6 @@ struct ManageView: View {
     }
 }
 
-struct CardRow: Identifiable, Hashable { let id: Int64 }
-
 struct CardsView: View {
     @Environment(Library.self) private var library
     let scope: String
@@ -19,7 +17,7 @@ struct CardsView: View {
     var deck: Deck?
 
     @State private var query = ""
-    @State private var rows: [CardRow] = []
+    @State private var rows: [Int64] = []
     @State private var loaded = false
     @State private var invalid = false
     @State private var detail: Detail = .preview
@@ -115,26 +113,18 @@ struct CardsView: View {
     private func search() {
         do {
             let ids = try library.search(fullQuery, sort: sort, reverse: reverse)
-            rows = ids.map(CardRow.init); invalid = false; loaded = true
+            rows = ids; invalid = false; loaded = true
             library.selection.formIntersection(ids)
             if library.selection.isEmpty, let first = ids.first { library.selection = [first]; library.picked = false }
         } catch { invalid = true; rows = [] }
     }
 
     private func list(width: CGFloat) -> some View {
-        let selection = Binding(get: { library.selection }, set: { library.selection = $0; library.picked = !$0.isEmpty })
         let showsDeck = width > 470 && (deck == nil || deck?.children != nil)
-        return List(rows, selection: selection) { row in
-            CardLine(library: library, id: row.id, showsDeck: showsDeck).listRowSeparatorTint(Theme.line)
-                .frame(maxHeight: .infinity).contentShape(.rect)
-                .cardMenu { if !library.selection.contains(row.id) { library.selection = [row.id]; library.picked = true } } _: { actions(Array(library.selection)) }
-        }
-        .listStyle(.inset(alternatesRowBackgrounds: false))
-        .environment(\.defaultMinListRowHeight, 36)
-        .scrollContentBackground(.hidden)
-        .overlay { if rows.isEmpty { EmptyState(glyph: .search, title: invalid ? "Suche nicht lesbar" : "Nichts gefunden") } }
-        .contextMenu(forSelectionType: Int64.self) { _ in } primaryAction: { _ in openDetail(); detail = .edit }
-        .onDeleteCommand { if !selected.isEmpty { askDelete(selected) } }
+        return CardTable(library: library, ids: rows, revision: library.revision, selection: library.selection, showsDeck: showsDeck,
+                         select: { library.selection = $0; library.picked = !$0.isEmpty }, open: { openDetail(); detail = .edit },
+                         delete: { if !selected.isEmpty { askDelete(selected) } }, menu: { actions(selected) })
+            .overlay { if rows.isEmpty { EmptyState(glyph: .search, title: invalid ? "Suche nicht lesbar" : "Nichts gefunden") } }
     }
 
     @MenuBuilder private func actions(_ ids: [Int64]) -> [MenuEntry] {
@@ -171,39 +161,6 @@ struct CardsView: View {
                 }
             }
         } else { Color.clear }
-    }
-}
-
-/// Eine Zeile der Liste. Bekommt die Sammlung direkt, weil AppKit Zeilen zeitweise ohne Environment aufbaut.
-private struct CardLine: View {
-    let library: Library
-    let id: Int64
-    let showsDeck: Bool
-    var body: some View {
-        let _ = library.revision
-        if let card = library.card(id), let note = library.note(card.noteID) {
-            HStack(spacing: 8) {
-                if card.flags & 7 > 0 { Icon(.flag, size: 13, filled: true).foregroundStyle(Theme.flags[Int(card.flags & 7)]) }
-                Text(CardText.title(note)).font(.system(size: 13)).lineLimit(1).opacity(card.queue < 0 ? 0.55 : 1)
-                Spacer(minLength: 8)
-                if showsDeck { Text(library.deck(card.deckID)?.name ?? "").foregroundStyle(.secondary).frame(width: 120, alignment: .leading) }
-                Text(due(card)).foregroundStyle(.secondary).fixedSize().frame(minWidth: showsDeck ? 76 : 0, alignment: .trailing)
-            }
-            .font(.system(size: 12.5)).lineLimit(1)
-            .accessibilityElement(children: .combine)
-        }
-    }
-    private func due(_ card: Anki_Cards_Card) -> String {
-        if card.queue == -1 { return "Ausgesetzt" }
-        if card.queue < -1 { return "Morgen" }
-        if card.ctype == 0 { return "Neu" }
-        if card.queue == 1 { return "Heute" }
-        guard let timing = try? library.client.schedTimingToday() else { return "" }
-        let days = Int(card.originalDeckID != 0 ? card.originalDue : card.due) - Int(timing.daysElapsed)
-        if days <= 0 { return "Heute" }
-        if days == 1 { return "Morgen" }
-        let date = Calendar.current.date(byAdding: .day, value: days, to: .now)!
-        return date.formatted(days < 300 ? .dateTime.day().month(.abbreviated) : .dateTime.month(.abbreviated).year())
     }
 }
 

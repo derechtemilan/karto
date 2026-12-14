@@ -24,7 +24,7 @@ struct OptionsView: View {
             }
             ScrollViewReader { scroll in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 30) {
+                    LazyVStack(alignment: .leading, spacing: 30) {
                         profile
                         ForEach(sections) { section in
                             VStack(alignment: .leading, spacing: 10) {

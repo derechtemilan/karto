@@ -49,7 +49,7 @@ enum Glyph: String {
     case deck = "book_6", newDeck = "new_folder", tag, flag = "flag_3", pause, volume, play
     case filter = "filter_2", sort = "sort_descending", eye = "eye_2", link = "external_link"
     case noteTypes = "classify", picture = "pic_2", box, history = "history_anticlockwise", time, streak = "lightning", flash, brain, target
-    case palette, calendar, storage, user = "user_3", sun, moon, warning = "alert", done = "check_circle", empty = "round", inbox
+    case palette, calendar, storage, user = "user_3", sun, moon, warning = "alert", done = "check_circle", empty = "round", inbox, archive = "box_2"
     case jump = "arrow_down", login = "exit", minus = "minus_thin"
     case bold, italic, underline, list = "list_check", formula, cloze = "braces"
 

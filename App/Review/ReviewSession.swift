@@ -45,7 +45,7 @@ final class ReviewSession {
     init(library: Library, deckID: Int64) {
         self.library = library
         self.deckID = deckID
-        controller = CardWebController(media: library.mediaFolder)
+        controller = .take(media: library.mediaFolder)
         controller.onPlay = { [weak self] question, index in
             guard let self, let tag = (question ? rendered.questionAudio : rendered.answerAudio)[safe: index] else { return }
             audio.play([tag], media: library.mediaFolder)

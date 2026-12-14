@@ -2,7 +2,7 @@
 # Baut Karto und legt die App in den Programme-Ordner. So gibt es immer nur eine.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-config="${1:-Debug}"
+config="${1:-Release}"
 xcodegen generate --quiet
 xcodebuild -project Karto.xcodeproj -scheme Karto -configuration "$config" -derivedDataPath build.noindex -destination 'platform=macOS,arch=arm64' build
 if pgrep -qf "^/Applications/Karto.app/Contents/MacOS/Karto"; then

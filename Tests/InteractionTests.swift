@@ -239,6 +239,23 @@ final class InteractionTests: XCTestCase {
         XCTAssertNil(Menus.shared.owner); XCTAssertEqual(library.agent.chosen, .deck(try deck("Mathematik::Analysis")))
     }
 
+    /// Die native Kartenliste: Klick, Pfeile, Entf, Return, Doppelklick, Rechtsklick und Archivieren.
+    func testCardTable() async throws {
+        library.go(.cards); await pause(0.8)
+        let ids = try library.search("", sort: "noteCrt", reverse: true)
+        XCTAssertEqual(library.selection, [ids[0]]); XCTAssertFalse(library.picked, "Vorausgewählt, nicht vom Nutzer gewählt")
+        await click(420, 52 + 10 + 36 * 2 + 18); XCTAssertEqual(library.selection, [ids[2]]); XCTAssertTrue(library.picked)
+        await press(String(UnicodeScalar(NSDownArrowFunctionKey)!), code: 125); XCTAssertEqual(library.selection, [ids[3]])
+        await click(420, 52 + 10 + 36 + 18); XCTAssertEqual(library.selection, [ids[1]])
+        library.flag([ids[1]], 1); await pause(0.3); XCTAssertEqual(library.selection, [ids[1]], "Auswahl bleibt nach Änderungen")
+        await press("\u{7f}", code: 51); XCTAssertNotNil(library.confirmation, "Entf fragt nach"); await pause(0.3)
+        await press("\r", code: 36); await pause(0.4)
+        XCTAssertNil(library.card(ids[1])); XCTAssertEqual(library.selection.count, 1); XCTAssertNil(library.errorMessage)
+        let math = try deck("Mathematik"); library.archive(try XCTUnwrap(library.deck(math))); await pause(0.5)
+        XCTAssertEqual(try library.search(library.activeScope, sort: "noteCrt", reverse: true).count, ids.count - 1 - (library.archive.first?.total ?? 0))
+        library.open(library.archive[0]); await pause(0.4); await click(1091, 114); XCTAssertTrue(library.archive.isEmpty, "Wiederherstellen"); XCTAssertEqual(library.route, .deck(math))
+    }
+
     /// Der Ring öffnet den Verbrauch, Esc und ein Klick daneben schließen ihn, „Alle anzeigen“ führt zu den Anbietern.
     func testUsagePanel() async throws {
         let script = library.root.appending(path: "claude")

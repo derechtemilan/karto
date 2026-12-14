@@ -52,6 +52,10 @@ final class Library {
 
     private(set) var decks: [Deck] = []
     private(set) var flatDecks: [Deck] = []
+    /// Archivierte Stapel. In `decks` und `flatDecks` kommen sie nicht vor.
+    private(set) var archive: [Deck] = []
+    private(set) var archiveRoot: Deck?
+    private(set) var flatArchive: [Deck] = []
     private(set) var tags: [String] = []
     private(set) var noteTypes: [NoteTypeInfo] = []
     private(set) var undoLabel = ""
@@ -161,8 +165,14 @@ final class Library {
             var request = Anki_Decks_DeckTreeRequest()
             request.now = Int64(Date.now.timeIntervalSince1970)
             let tree = try client.deckTree(request)
-            decks = tree.children.map { Self.deck($0, parent: "") }
+            let all = tree.children.map { Self.deck($0, parent: "") }
+            var key = Anki_Generic_String(); key.val = Self.archiveKey
+            let root = (try? client.getConfigJson(key)).flatMap { Int64(String(decoding: $0.json, as: UTF8.self)) }
+            archiveRoot = all.first { $0.id == root }
+            decks = all.filter { $0.id != root }
             flatDecks = decks.flatMap(Self.flatten)
+            flatArchive = (archiveRoot?.children ?? []).flatMap(Self.flatten)
+            archive = Self.archived(in: archiveRoot, active: flatDecks)
             tags = try client.allTags().vals
             noteTypes = try client.getNotetypeNamesAndCounts().entries.map { .init(id: $0.id, name: $0.name, count: Int($0.useCount)) }
             let undo = try client.getUndoStatus()
@@ -182,7 +192,7 @@ final class Library {
     }
     private static func flatten(_ deck: Deck) -> [Deck] { [deck] + (deck.children ?? []).flatMap(flatten) }
 
-    func deck(_ id: Int64) -> Deck? { flatDecks.first { $0.id == id } }
+    func deck(_ id: Int64) -> Deck? { flatDecks.first { $0.id == id } ?? flatArchive.first { $0.id == id } }
     var currentDeckID: Int64? { if let session { session.deckID } else { route.deckID } }
     var totalReady: Int { decks.reduce(0) { $0 + $1.ready } }
 

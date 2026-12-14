@@ -32,6 +32,11 @@ struct RootView: View {
             if dropping { RoundedRectangle(cornerRadius: 12).strokeBorder(.primary.opacity(0.5), lineWidth: 2).padding(6).allowsHitTesting(false) }
         }
         .overlay { AgentPopupLayer() }
+        // In einem ruhigen Moment die Webansicht für die nächste Karte bereitlegen.
+        .task(id: library.session == nil) {
+            guard library.session == nil, (try? await Task.sleep(for: .seconds(0.8))) != nil else { return }
+            CardWebController.prepare(media: library.mediaFolder)
+        }
         .overlay { TipLayer() }
         .overlay { MenuLayer() }
         .ignoresSafeArea(.container, edges: .top)
@@ -48,7 +53,7 @@ struct RootView: View {
         } else {
             switch library.route {
             case .today: TodayView()
-            case .cards: CardsView(scope: "", title: "Alle Karten").id("cards")
+            case .cards: CardsView(scope: library.activeScope, title: "Alle Karten").id("cards")
             case .stats: StatsView()
             case .settings: SettingsView()
             case .deck(let id): DeckView(deckID: id).id(id)

@@ -6,6 +6,7 @@ struct Sidebar: View {
     @AppStorage("openDecks") private var openIDs = ""
     @AppStorage("decksOpen") private var decksOpen = true
     @AppStorage("tagsOpen") private var tagsOpen = false
+    @AppStorage("archiveOpen") private var archiveOpen = false
 
     private var open: Set<Int64> { Set(openIDs.split(separator: ",").compactMap { Int64($0) }) }
     private func set(_ id: Int64, open isOpen: Bool) {
@@ -69,6 +70,10 @@ struct Sidebar: View {
                             SideRow(glyph: .tag, title: tag.replacingOccurrences(of: "::", with: " / "), selected: shows(.tag(tag))) { library.go(.tag(tag)) }
                         }
                     }
+                }
+                if !library.archive.isEmpty {
+                    SectionHead(title: "Archiv", open: $archiveOpen) { EmptyView() }
+                    if archiveOpen { ForEach(library.archive) { ArchiveRow(deck: $0, selected: library.currentDeckID == $0.id) } }
                 }
             }
             .padding(.horizontal, 8).padding(.bottom, 12)
@@ -304,8 +309,43 @@ private struct DeckRow: View {
     }
 }
 
+private struct ArchiveRow: View {
+    @Environment(Library.self) private var library
+    let deck: Deck
+    let selected: Bool
+    @State private var hover = false
+    var body: some View {
+        HStack(spacing: 2) {
+            Text(deck.name).font(.system(size: 13)).foregroundStyle(hover || selected ? .primary : .secondary).lineLimit(1)
+            Spacer(minLength: 4)
+            if hover { IconButton(.undo, "Wiederherstellen", size: 15) { library.unarchive(deck) }.padding(.trailing, -6) }
+        }
+        .padding(.horizontal, 10).frame(height: 32)
+        .background(Theme.wash(hover: hover, selected: selected), in: .rect(cornerRadius: 8)).contentShape(.rect)
+        .onHover { hover = $0 }
+        .onTapGesture { library.open(deck) }
+        .cardMenu { library.menu(for: deck) }
+        .accessibilityElement(children: .contain).accessibilityLabel(deck.name).accessibilityAddTraits(.isButton).accessibilityAction { library.open(deck) }
+    }
+}
+
 extension Library {
-    @MenuBuilder func menu(for deck: Deck) -> [MenuEntry] {
+    func menu(for deck: Deck) -> [MenuEntry] { isArchived(deck) ? archiveMenu(for: deck) : activeMenu(for: deck) }
+
+    @MenuBuilder private func archiveMenu(for deck: Deck) -> [MenuEntry] {
+        MenuEntry.item("Wiederherstellen", keys: "W", glyph: .undo) { self.unarchive(deck) }
+        MenuEntry.item("Karten verwalten", keys: "K", glyph: .manage) { self.go(.manage(deck.id)) }
+        MenuEntry.item("Exportieren", keys: "E", glyph: .exportFile) { self.sheet = .export(deck: deck.id) }
+        MenuEntry.divider
+        deletion(of: deck)
+    }
+    private func deletion(of deck: Deck) -> MenuEntry {
+        .item("Löschen", keys: "⌫", destructive: true, glyph: .delete) {
+            self.confirmation = .init(title: "\(deck.name) löschen?", detail: "\(deck.total.asCards) werden mit gelöscht. Mit ⌘Z lässt sich das widerrufen.", button: "Löschen") { self.deleteDeck(deck.id) }
+        }
+    }
+
+    @MenuBuilder private func activeMenu(for deck: Deck) -> [MenuEntry] {
         MenuEntry.item("Jetzt lernen", keys: "L", enabled: deck.ready > 0, glyph: .play) { self.study(deck.id) }
         MenuEntry.item("Mehr lernen", keys: "M", enabled: deck.total > 0, glyph: .flash) { self.sheet = .customStudy(deck.id) }
         MenuEntry.item("Karten verwalten", keys: "K", glyph: .manage) { self.go(.manage(deck.id)) }
@@ -324,8 +364,7 @@ extension Library {
         if deck.level > 1 { MenuEntry.item("Auf oberste Ebene", glyph: .send) { self.moveDeck(deck.id, under: 0) } }
         MenuEntry.item("Exportieren", keys: "E", glyph: .exportFile) { self.sheet = .export(deck: deck.id) }
         MenuEntry.divider
-        MenuEntry.item("Löschen", keys: "⌫", destructive: true, glyph: .delete) {
-            self.confirmation = .init(title: "\(deck.name) löschen?", detail: "\(deck.total.asCards) werden mit gelöscht. Mit ⌘Z lässt sich das widerrufen.", button: "Löschen") { self.deleteDeck(deck.id) }
-        }
+        if !deck.filtered { MenuEntry.item("Archivieren", keys: "A", glyph: .archive) { self.archive(deck) } }
+        deletion(of: deck)
     }
 }

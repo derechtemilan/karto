@@ -7,6 +7,7 @@ import WebKit
 final class MediaScheme: NSObject, WKURLSchemeHandler {
     var page = ""
     let media: URL
+    private static let mathjax = Bundle.karto.url(forResource: "mathjax", withExtension: "js", subdirectory: "Web").flatMap { try? Data(contentsOf: $0) }
     init(media: URL) { self.media = media }
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
@@ -18,7 +19,7 @@ final class MediaScheme: NSObject, WKURLSchemeHandler {
             data = Data(page.utf8)
         } else if name == ["__karto", "mathjax.js"] {
             type = "text/javascript"
-            data = Bundle.karto.url(forResource: "mathjax", withExtension: "js", subdirectory: "Web").flatMap { try? Data(contentsOf: $0) }
+            data = Self.mathjax
         } else if name.count == 1, let file = name.first, file != "..", !file.hasPrefix(".") {
             let path = media.appending(path: file)
             type = UTType(filenameExtension: path.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
@@ -57,12 +58,33 @@ final class CardWebController: NSObject, WKNavigationDelegate {
     /// Höhe des Inhalts, für Karten im Chat.
     var onHeight: ((CGFloat) -> Void)?
     private var serial = 0
+    private static let store = WKWebsiteDataStore.nonPersistent()
+
+    // MARK: Vorrat
+
+    /// Eine fertige Webansicht auf Vorrat. Die erste anzulegen dauert über eine Sekunde, weil dafür ein eigener Prozess startet.
+    private static var spare: CardWebController?
+    static func prepare(media: URL) {
+        guard spare?.scheme.media != media else { return }
+        let new = CardWebController(media: media); new.show("<!doctype html>"); spare = new
+    }
+    static func take(media: URL) -> CardWebController {
+        guard let ready = spare, ready.scheme.media == media else { return CardWebController(media: media) }
+        spare = nil
+        return ready
+    }
+    /// Leert die Seite, damit Ton und Skripte der letzten Karte enden, und hebt sie auf.
+    func giveBack() {
+        onPlay = nil; onBackground = nil; onHeight = nil
+        show("<!doctype html>")
+        if Self.spare == nil { web.removeFromSuperview(); Self.spare = self }
+    }
 
     init(media: URL, scrolls: Bool = true) {
         scheme = MediaScheme(media: media)
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(scheme, forURLScheme: "karto-card")
-        config.websiteDataStore = .nonPersistent()
+        config.websiteDataStore = Self.store
         config.mediaTypesRequiringUserActionForPlayback = []
         web = scrolls ? WKWebView(frame: .zero, configuration: config) : StillWebView(frame: .zero, configuration: config)
         super.init()
@@ -154,13 +176,10 @@ struct CardPreview: View {
                 CardWebView(controller: controller, html: CardRenderer.page(card, answer: answer, typed: nil, library: library))
             } else { Color.clear }
         }
-        .onAppear {
-            let new = CardWebController(media: library.mediaFolder)
-            controller = new
-        }
+        .onAppear { if controller == nil { controller = .take(media: library.mediaFolder) } }
         .onChange(of: card, initial: true) { wire() }
         .onChange(of: controller == nil) { wire() }
-        .onDisappear { player.stop() }
+        .onDisappear { player.stop(); controller?.giveBack(); controller = nil }
     }
     private func wire() {
         controller?.onPlay = { question, index in

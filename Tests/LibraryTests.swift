@@ -341,3 +341,47 @@ final class LibraryTests: XCTestCase {
         XCTAssertNil(Steps.parse("abc"))
     }
 }
+
+extension LibraryTests {
+    /// Archivieren blendet aus, ändert aber keine Karte. Wiederherstellen und Rückgängig führen genau zurück.
+    func testArchive() throws {
+        let library = try makeLibrary()
+        for name in ["Uni::Mathe", "Uni::Mathe::Analysis", "Uni::Recht"] { library.createDeck(name) }
+        func id(_ path: String) -> Int64? { library.flatDecks.first { $0.path == path }?.id }
+        func deck(_ path: String) throws -> Deck { try XCTUnwrap(library.flatDecks.first { $0.path == path }, path) }
+        let cards = try library.search("deck:Mathematik", sort: "noteCrt", reverse: false), all = try library.search("", sort: "noteCrt", reverse: false).count
+        library.move(Array(cards.prefix(2)), to: try deck("Uni::Mathe").id); library.move([cards[2]], to: try deck("Uni::Mathe::Analysis").id); library.move([cards[3]], to: try deck("Uni::Recht").id)
+        library.suspend([cards[0]])
+        let before = cards.map { library.card($0)! }, tree = library.flatDecks.map(\.path), ready = library.totalReady, math = try deck("Uni::Mathe")
+        func unchanged(_ line: UInt = #line) { for old in before { let now = library.card(old.id)!; XCTAssertEqual([now.queue, now.due, Int32(now.interval), Int32(now.ctype)], [old.queue, old.due, Int32(old.interval), Int32(old.ctype)], line: line) } }
+
+        // Ein Kapitel: verschwindet überall, zählt nicht mehr, der Oberstapel bleibt.
+        library.archive(math)
+        XCTAssertNil(library.errorMessage); XCTAssertEqual(library.archive.map(\.name), ["Mathe"]); XCTAssertEqual(library.archive.first?.total, 3)
+        XCTAssertNotNil(id("Uni")); XCTAssertNil(id("Uni::Mathe")); XCTAssertFalse(library.flatDecks.contains { $0.path.hasPrefix("Archiv") })
+        XCTAssertEqual(library.totalReady, ready - math.ready); XCTAssertEqual(try library.search(library.activeScope, sort: "noteCrt", reverse: false).count, all - 3)
+        XCTAssertEqual(library.menu(for: library.archive[0]).first?.title, "Wiederherstellen"); unchanged()
+
+        // Danach der ganze Stapel: das Kapitel gehört wieder dazu, es gibt nur einen Eintrag.
+        library.archive(try deck("Uni"))
+        XCTAssertEqual(library.archive.map(\.name), ["Uni"]); XCTAssertEqual(library.archive.first?.total, 4); XCTAssertNil(id("Uni"))
+        library.unarchive(library.archive[0])
+        XCTAssertNil(library.errorMessage); XCTAssertEqual(library.flatDecks.map(\.path), tree); XCTAssertTrue(library.archive.isEmpty); XCTAssertNil(library.archiveRoot, "Leeres Archiv bleibt nicht zurück"); XCTAssertEqual(library.activeScope, ""); unchanged()
+
+        // Ein einziger Schritt zurück genügt.
+        library.archive(try deck("Uni::Mathe")); XCTAssertEqual(library.undoLabel, "Archivieren"); library.undo()
+        XCTAssertEqual(library.flatDecks.map(\.path), tree); XCTAssertTrue(library.archive.isEmpty)
+
+        // Gibt es den Stapel inzwischen neu, werden beide zusammengelegt.
+        library.archive(try deck("Uni::Mathe")); library.createDeck("Uni::Mathe"); library.createDeck("Uni::Mathe::Algebra")
+        XCTAssertEqual(library.archive.map(\.name), ["Mathe", "Analysis"])
+        library.unarchive(library.archive[0])
+        XCTAssertNil(library.errorMessage); XCTAssertEqual(try deck("Uni::Mathe").total, 3); XCTAssertEqual(try deck("Uni::Mathe::Analysis").total, 1); XCTAssertNotNil(id("Uni::Mathe::Algebra"))
+        XCTAssertTrue(library.archive.isEmpty); XCTAssertEqual(try library.search("", sort: "noteCrt", reverse: false).count, all); unchanged()
+
+        // Ein eigener Stapel namens Archiv bleibt ein normaler Stapel.
+        library.createDeck("Archiv"); library.archive(try deck("Uni::Recht"))
+        XCTAssertNotNil(id("Archiv")); XCTAssertEqual(library.archiveRoot?.path, "Archiv 2"); XCTAssertEqual(library.archive.map(\.name), ["Recht"])
+        library.reopen(); XCTAssertEqual(library.archive.map(\.name), ["Recht"], "Auch nach einem Neustart")
+    }
+}

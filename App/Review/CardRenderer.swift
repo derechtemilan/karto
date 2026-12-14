@@ -106,7 +106,7 @@ enum CardRenderer {
         <style>\(baseCSS)</style><style>\(card.css)</style>\(stock ? "<style>\(stockCSS)</style>" : "")\(compact ? "<style>\(compactCSS)</style>" : "")
         <script>\(bootJS)</script></head>
         <body class="card card\(card.ordinal + 1) mac"><div id="qa">\(html)</div>
-        <script src="/__karto/mathjax.js" async></script>
+        \(html.contains("\\(") || html.contains("\\[") || html.localizedCaseInsensitiveContains("mathjax") ? #"<script src="/__karto/mathjax.js" async></script>"# : "")
         <script>document.getElementById('typeans')?.focus();
         \(answer ? "document.getElementById('answer')?.scrollIntoView({block:'nearest'});" : "")</script>
         </body></html>
