@@ -236,7 +236,8 @@ struct MenuLayer: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in menus.close() }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResizeNotification)) { _ in if menus.owner != nil { menus.close() } }
+        // Nur die eigene Größe zählt. macOS ändert beim Tippen auch unsichtbare Hilfsfenster.
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { old, new in if old != new, old != .zero, menus.owner != nil { menus.close() } }
     }
 
     /// Unter dem Auslöser, an dem Rand ausgerichtet, an dem Platz ist.

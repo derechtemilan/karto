@@ -229,6 +229,8 @@ final class InteractionTests: XCTestCase {
         let above = Menus.shared.entries.prefix(row).reduce(CGFloat(0)) { $0 + ($1.kind == .divider ? 13 : 32) }
         await click(frame.minX + 60, frame.minY + 5 + above + 16); await pause(0.4)
         XCTAssertNotNil(Menus.shared.decks)
+        // Das unsichtbare Hilfsfenster des Suchfelds darf die Auswahl nicht schließen.
+        NotificationCenter.default.post(name: NSWindow.didResizeNotification, object: NSWindow()); await pause(0.2); XCTAssertNotNil(Menus.shared.decks)
         let tree = try XCTUnwrap(Menus.shared.frames.first); XCTAssertEqual(tree.width, 320, accuracy: 1); XCTAssertLessThan(tree.maxY, 792); XCTAssertGreaterThan(tree.minY, 0)
         await click(tree.minX + 16, tree.minY + 43 + 5 + 32 + 16); XCTAssertNotNil(Menus.shared.decks, "Aufklappen lässt die Auswahl offen")
         let open = try XCTUnwrap(Menus.shared.frames.first); XCTAssertEqual(open, tree, "Nichts verrutscht")

@@ -194,6 +194,8 @@ final class LibraryTests: XCTestCase {
         _ = codex.read(#"{"type":"item.completed","item":{"type":"agent_message","text":"{\"message\":\"Ja\",\"create\":[],\"update\":[],\"move\":[],\"delete\":[],\"settings\":[]}"}}"#)
         _ = codex.read(#"{"type":"turn.completed","usage":{"input_tokens":3,"output_tokens":2}}"#)
         XCTAssertEqual(try codex.finish(errors: "", provider: .codex).changes.message, "Ja")
+        let groks = AgentRunner.grokModels("Default model: grok-4.7\n\nAvailable models:\n  * grok-4.7 (default)\n  - grok-4.7-build-fast\n  - grok-4.6")
+        XCTAssertEqual(groks.map(\.name), ["Grok 4.7", "Grok 4.7 Build Fast", "Grok 4.6"]); XCTAssertEqual(Set(groks.map(\.id)).count, 3)
         let models = AgentRunner.antigravityModels("gemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-neon-low\tGemini 4 Neon (Low)\ngemini-pro-orchestrator\tOrchestrator (Carbon)")
         XCTAssertEqual(models.map(\.name), ["Gemini 4 Neon"]); XCTAssertEqual(models.first?.efforts, [.low, .high])
     }

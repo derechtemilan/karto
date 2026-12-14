@@ -111,6 +111,16 @@ final class AgentLiveTests: XCTestCase {
         XCTAssertEqual(entry.changes?.create.count, 2); store.apply(entry.id, library: library); XCTAssertNil(library.errorMessage)
     }
 
+    /// Nur mit TEST_RUNNER_KARTO_GROK=1.
+    func testGrok() async throws {
+        guard ProcessInfo.processInfo.environment["KARTO_GROK"] != nil else { throw XCTSkip("Nur auf Wunsch") }
+        store.provider = .grok; await store.check()
+        XCTAssertTrue(store.status["grok"]?.ready == true); print("LIVE Modelle", store.models(of: .grok).map(\.name))
+        library.go(.deck(try deck("Mathematik").id))
+        let entry = try await ask("Erstelle genau 2 Karten zu Ableitungsregeln.")
+        XCTAssertEqual(entry.changes?.create.count, 2); store.apply(entry.id, library: library); XCTAssertNil(library.errorMessage)
+    }
+
     func testStop() async throws {
         library.go(.today)
         let task = Task { await store.send("Erstelle 40 ausführliche Karten zur Geschichte Roms.", library: library) }

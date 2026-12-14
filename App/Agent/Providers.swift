@@ -166,7 +166,7 @@ final class AgentRunner: @unchecked Sendable {
         case "grok":
             let text = await call(executable, ["models"]).text
             status.login = text.localizedCaseInsensitiveContains("not authenticated") ? .no : text.contains("grok-") ? .yes("") : .unknown
-            status.models = text.matches(of: /[*-] (grok-[\w.]+)/).map { AgentModel(id: String($0.1), name: "Grok " + $0.1.dropFirst(5), efforts: [.low, .medium, .high]) }
+            status.models = Self.grokModels(text)
         default:
             status.login = await call(executable, ["login", "status"]).code == 0 ? .yes("ChatGPT") : .no
             status.models = codexModels()
@@ -174,6 +174,12 @@ final class AgentRunner: @unchecked Sendable {
         return status
     }
 
+    /// Aus „grok-4.7-build-fast“ wird „Grok 4.7 Build Fast“.
+    static func grokModels(_ text: String) -> [AgentModel] {
+        text.matches(of: /(?m)^\s*[*-] (grok-[\w.-]+)/).map { match in
+            AgentModel(id: String(match.1), name: match.1.split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " "), efforts: [.low, .medium, .high])
+        }
+    }
     /// Jede Zeile ist ein Modell mit festem Denkaufwand. Karto fasst sie je Modell zusammen.
     static func antigravityModels(_ text: String) -> [AgentModel] {
         var result: [AgentModel] = []

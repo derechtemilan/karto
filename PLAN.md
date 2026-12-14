@@ -146,4 +146,4 @@ Umgesetzt am 14.12.2026, alle Punkte 10 bis 28 aus `NOTIZEN.md`. Entschieden wur
 - Gemini läuft über Antigravity, Grok Build ist der gemeinsame Nachfolger von Grok und Cursor.
 - `scripts/build.sh` legt die App in den Programme-Ordner, damit es nur eine gibt.
 
-Offen: Grok Build und Codex sind eingebaut, aber ohne Anmeldung nicht geprüft. Konto und Sync sind weiter Demo. Ankis „Benutzerdefinierte Zeitplanung“ per Skript bleibt erhalten, hat aber keine Oberfläche.
+Claude, Gemini und Grok Build sind mit echten Aufträgen geprüft. Offen: Codex ist eingebaut, aber nicht installiert und nicht geprüft. Konto und Sync sind weiter Demo. Ankis „Benutzerdefinierte Zeitplanung“ per Skript bleibt erhalten, hat aber keine Oberfläche.
