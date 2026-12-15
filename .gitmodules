@@ -1,0 +1,4 @@
+[submodule "vendor/anki"]
+	path = vendor/anki
+	url = https://github.com/derechtemilan/anki.git
+	branch = feat/ankicore-ffi

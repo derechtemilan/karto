@@ -1,0 +1,72 @@
+@testable import Karto
+import AnkiCore
+import XCTest
+
+@MainActor
+final class StudyTests: XCTestCase {
+    private func makeLibrary() throws -> Library {
+        let library = try Library(root: FileManager.default.temporaryDirectory.appending(path: "karto-test-\(UUID().uuidString)"))
+        Samples.install(in: library)
+        XCTAssertNil(library.errorMessage)
+        return library
+    }
+    private func deck(_ name: String, _ library: Library) throws -> Deck { try XCTUnwrap(library.flatDecks.first { $0.path == name }) }
+
+    /// Eine ganze Runde: alle Karten mit „Einfach“, danach ist Schluss. Widerrufen bringt die letzte zurück.
+    func testWholeRound() throws {
+        let library = try makeLibrary()
+        library.study(try deck("Hauptstädte", library).id)
+        let session = try XCTUnwrap(library.session)
+        XCTAssertEqual(session.left, 8); XCTAssertFalse(session.canUndo)
+        for _ in 0..<8 { session.revealNow(); XCTAssertEqual(session.intervals.count, 4); session.answer(.easy) }
+        XCTAssertNil(session.queued); XCTAssertEqual(session.answered, 8)
+        session.undo()
+        XCTAssertNotNil(session.queued); XCTAssertEqual(session.answered, 7)
+        session.end()
+        XCTAssertNil(library.session); XCTAssertNil(library.errorMessage)
+    }
+
+    func testPackageAndCollectionSurviveTheTrip() async throws {
+        let mac = try makeLibrary(), phone = try Library(root: FileManager.default.temporaryDirectory.appending(path: "karto-test-\(UUID().uuidString)"))
+        mac.study(try deck("Mathematik", mac).id)
+        let session = try XCTUnwrap(mac.session)
+        session.revealNow(); session.answer(.easy); session.end()
+
+        let package = mac.root.appending(path: "a.apkg")
+        var export = Anki_ImportExport_ExportAnkiPackageRequest()
+        export.outPath = package.path; export.limit.wholeCollection = .init(); export.options.withScheduling = true; export.options.withMedia = true
+        _ = try mac.client.exportAnkiPackage(export)
+        var request = Anki_ImportExport_ImportAnkiPackageRequest()
+        request.packagePath = package.path; request.options.withScheduling = true
+        _ = try phone.client.importAnkiPackage(request); phone.reload()
+        XCTAssertEqual(try deck("Mathematik", phone).total, 4)
+        XCTAssertEqual(try phone.search("deck:Mathematik -is:new", sort: "noteFld", reverse: false).count, 1)
+
+        let whole = mac.root.appending(path: "b.colpkg")
+        var full = Anki_ImportExport_ExportCollectionPackageRequest(); full.outPath = whole.path; full.includeMedia = true
+        try mac.client.exportCollectionPackage(full)
+        await phone.importCollection(whole)
+        XCTAssertNil(phone.errorMessage)
+        XCTAssertEqual(phone.decks.reduce(0) { $0 + $1.total }, 12)
+    }
+
+    func testLimitsOfOneDeckLeaveTheOthersAlone() throws {
+        let library = try makeLibrary(), capitals = try deck("Hauptstädte", library).id, maths = try deck("Mathematik", library).id
+        var draft = try library.presetDraft(for: capitals)
+        draft.limits.new = 3
+        try library.save(draft, for: capitals)
+        XCTAssertEqual(library.deck(capitals)?.new, 3); XCTAssertEqual(library.deck(maths)?.new, 4)
+        XCTAssertEqual(library.profiles.count, 1)
+    }
+}
+
+@MainActor
+final class RenderTests: XCTestCase {
+    /// Formeln brauchen das Skript, alles andere soll schnell sein.
+    func testFormulaScriptOnlyWhenNeeded() throws {
+        let library = try Library(root: FileManager.default.temporaryDirectory.appending(path: "karto-test-\(UUID().uuidString)"))
+        func page(_ text: String) -> String { CardRenderer.page(RenderedCard(question: text), answer: false, typed: nil, library: library) }
+        XCTAssertFalse(page("Portugal").contains("mathjax.js"))
+        XCTAssertTrue(page("\\(x^2\\)").contains("mathjax.js")); XCTAssertTrue(page("\\[x^2\\]").contains("mathjax.js"))
+    }
+}

@@ -1,0 +1,236 @@
+import AnkiCore
+import SwiftUI
+
+/// Hält die letzte Runde fest, bis der Bildschirm ausgeblendet ist. Auch eine neue Runde läuft im selben Bildschirm.
+struct StudyHost: View {
+    @Environment(Library.self) private var library
+    @State private var last: ReviewSession?
+    var body: some View {
+        ZStack {
+            if let session = library.session ?? last { StudyScreen(session: session).id(ObjectIdentifier(session)) }
+        }
+        .onChange(of: library.session.map(ObjectIdentifier.init), initial: true) { if let session = library.session { last = session } }
+    }
+}
+
+/// Die Karte füllt den Bildschirm, bedient wird über schwebendes Glas.
+struct StudyScreen: View {
+    @Environment(Library.self) private var library
+    let session: ReviewSession
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Namespace private var glass
+    @State private var asksDelete = false
+    @State private var wantsMore = false
+
+    private static let bar: CGFloat = 44, controls: CGFloat = 58
+
+    private var cardScheme: ColorScheme { session.queued == nil ? scheme : session.background?.scheme ?? scheme }
+    private var ground: Color {
+        guard session.queued != nil, let color = session.background else { return Theme.canvas }
+        return Color(uiColor: color)
+    }
+    private var flag: Int { Int((session.queued?.card.flags ?? 0) & 7) }
+
+    var body: some View {
+        ZStack {
+            ground.ignoresSafeArea()
+            if session.queued == nil { finished } else {
+                CardWebView(controller: session.controller, html: session.html).ignoresSafeArea()
+            }
+        }
+        .overlay(alignment: .top) { if session.queued != nil { fade(.top, Self.bar + 28) } }
+        .overlay(alignment: .bottom) { if session.queued != nil { fade(.bottom, Self.controls + 28) } }
+        .overlay(alignment: .top) { bar.padding(.horizontal, 16).padding(.top, 4).environment(\.colorScheme, cardScheme) }
+        .overlay(alignment: .bottom) {
+            if session.queued != nil { controls.padding(.horizontal, 16).padding(.bottom, 4).environment(\.colorScheme, cardScheme) }
+        }
+        .onGeometryChange(for: [CGFloat].self) { [$0.safeAreaInsets.top, $0.safeAreaInsets.bottom] } action: {
+            // Die Tastatur berücksichtigt WebKit selbst. Doppelt gerechnet rutscht die Frage aus dem Bild.
+            let screen = session.controller.web.window?.safeAreaInsets.bottom ?? $0[1]
+            session.controller.inset(top: $0[0] + Self.bar + 12, bottom: min($0[1], screen) + Self.controls + 16)
+        }
+        .statusBarHidden()
+        .onAppear { session.controller.onTap = { [weak session] in session?.reveal() } }
+        .onChange(of: library.revision) { session.refresh() }
+        .onChange(of: asksDelete || wantsMore) { library.keysBusy = $1 }
+        .sensoryFeedback(.impact(weight: .light), trigger: session.showsAnswer) { $1 }
+        .sensoryFeedback(.impact(weight: .medium), trigger: session.answered)
+        .sensoryFeedback(.success, trigger: session.queued == nil) { $1 }
+        .sheet(isPresented: $wantsMore) { MoreSheet(deckID: session.deckID) }
+        .confirmationDialog("Karte löschen?", isPresented: $asksDelete, titleVisibility: .visible) {
+            Button("Löschen", role: .destructive) { session.delete() }
+        } message: { Text("Alle Karten dieser Notiz werden gelöscht.") }
+        .alert("Das hat nicht geklappt", isPresented: Binding { library.errorMessage != nil } set: { if !$0 { library.errorMessage = nil } }) {
+            Button("OK") {}
+        } message: { Text(library.errorMessage ?? "") }
+    }
+
+    /// Langer Text läuft unter den Leisten weich aus, statt zwischen den Knöpfen zu stehen.
+    /// Die Fläche bis zum Bildschirmrand ragt nur über. Den sicheren Bereich hier zu messen, führt mit der Tastatur zu einer Endlosschleife im Layout.
+    private func fade(_ edge: VerticalEdge, _ height: CGFloat) -> some View {
+        LinearGradient(stops: [.init(color: ground, location: 0), .init(color: ground.opacity(0.94), location: 0.6), .init(color: ground.opacity(0), location: 1)],
+                       startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top)
+            .frame(height: height)
+            .background(alignment: edge == .top ? .top : .bottom) { ground.frame(height: 400).offset(y: edge == .top ? -400 : 400) }
+            .allowsHitTesting(false)
+    }
+
+    // MARK: Leiste
+
+    private var bar: some View {
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                round(.close, "Lernen beenden") { session.end() }
+                Spacer(minLength: 0)
+                round(.undo, "Letzte Antwort widerrufen") { session.undo() }.disabled(!session.canUndo)
+                if session.queued != nil {
+                    Menu { menu } label: { Icon(.more, size: 22).frame(width: Self.bar, height: Self.bar).contentShape(.circle) }
+                        .foregroundStyle(.primary).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel("Mehr")
+                }
+            }
+            .overlay { if session.queued != nil { meter } }
+        }
+    }
+    private func round(_ glyph: Glyph, _ name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Icon(glyph, size: 22).frame(width: Self.bar, height: Self.bar).contentShape(.circle) }
+            .buttonStyle(FadingButtonStyle()).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel(name)
+    }
+
+    private var meter: some View {
+        HStack(spacing: 9) {
+            if flag > 0 { Icon(.flag, size: 15, filled: true).foregroundStyle(Theme.flags[flag]) }
+            PartBar(parts: [(session.new, Theme.new), (session.learn, Theme.learn), (session.due, Theme.due)], rest: session.answered).frame(width: 78, height: 5)
+            if session.config.showTimer {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let seconds = session.elapsed(at: context.date)
+                    Text("\(seconds / 60):\(String(format: "%02d", seconds % 60))").foregroundStyle(session.reminder ? Theme.warning : .secondary)
+                }
+            } else { Text(session.left, format: .number).contentTransition(.numericText()) }
+        }
+        .font(.subheadline.monospacedDigit().weight(.medium))
+        .padding(.horizontal, 16).frame(height: Self.bar).glassEffect(.regular, in: .capsule)
+        .animation(still ? nil : .snappy, value: session.left)
+        .accessibilityElement().accessibilityLabel("\(session.left) Karten übrig: \(session.new) neu, \(session.learn) lernen, \(session.due) fällig")
+    }
+
+    @ViewBuilder private var menu: some View {
+        if !session.rendered.questionAudio.isEmpty || !session.rendered.answerAudio.isEmpty {
+            Button { session.replay() } label: { Label("Ton erneut abspielen", glyph: .volume) }
+        }
+        Menu { FlagPicker(flag: flag) { session.flag($0) } } label: { Label("Markierung", glyph: .flag) }
+        Divider()
+        Button { session.bury() } label: { Label("Bis morgen zurückstellen", glyph: .moon) }
+        Button { session.suspend() } label: { Label("Aussetzen", glyph: .pause) }
+        Divider()
+        Button(role: .destructive) { asksDelete = true } label: { Label("Karte löschen", glyph: .delete) }.tint(.red)
+    }
+
+    // MARK: Antworten
+
+    private var controls: some View {
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                if session.showsAnswer {
+                    rating(.again, "Nochmal", 0); rating(.hard, "Schwer", 1); rating(.good, "Gut", 2); rating(.easy, "Einfach", 3)
+                } else {
+                    Button { session.reveal() } label: { Text("Antwort zeigen").font(.headline).frame(maxWidth: .infinity).frame(height: Self.controls).contentShape(.capsule) }
+                        .buttonStyle(FadingButtonStyle()).glassEffect(.regular.interactive(), in: .capsule).glassEffectID(2, in: glass)
+                }
+            }
+        }
+        .frame(maxWidth: 560)
+        .animation(still ? nil : .smooth(duration: 0.28), value: session.showsAnswer)
+    }
+    private func rating(_ value: Anki_Scheduler_CardAnswer.Rating, _ title: String, _ index: Int) -> some View {
+        let interval = session.intervals[safe: index] ?? ""
+        return Button { session.answer(value) } label: {
+            VStack(spacing: 1) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(interval).font(.caption).opacity(0.72)
+            }
+            .lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, 6)
+            .frame(maxWidth: .infinity).frame(height: Self.controls).contentShape(.capsule)
+        }
+        .buttonStyle(FadingButtonStyle()).glassEffect(.regular.interactive(), in: .capsule).glassEffectID(index, in: glass)
+        .accessibilityLabel("\(title), \(interval)")
+    }
+
+    // MARK: Fertig
+
+    private var finished: some View {
+        VStack(spacing: 28) {
+            VStack(spacing: 10) {
+                Icon(.done, size: 44).foregroundStyle(Theme.due)
+                Text("Fertig für heute").font(.title2.weight(.semibold))
+                if session.answered > 0 { Text("\(session.answered.asAnswers) in \(session.minutes.asMinutes)").foregroundStyle(.secondary) }
+            }
+            VStack(spacing: 12) {
+                MainButton("Zur Übersicht") { session.end() }
+                Button("Mehr lernen") { wantsMore = true }.buttonStyle(.glass).controlSize(.large)
+                if session.congrats?.haveUserBuried == true || session.congrats?.haveSchedBuried == true {
+                    Button("Zurückgestellte zeigen") {
+                        library.perform { var r = Anki_Scheduler_UnburyDeckRequest(); r.deckID = session.deckID; _ = try $0.unburyDeck(r) }
+                        session.load()
+                    }
+                    .buttonStyle(.glass).controlSize(.large)
+                }
+            }
+            .frame(maxWidth: 300)
+        }
+        .padding(24)
+    }
+}
+
+/// Glas reagiert selbst auf Druck, gesperrte Knöpfe treten zurück.
+private struct FadingButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.foregroundStyle(.primary).opacity(enabled ? 1 : 0.35)
+    }
+}
+
+struct FlagPicker: View {
+    let flag: Int
+    let set: (Int) -> Void
+    var body: some View {
+        Picker("Markierung", selection: Binding { flag } set: { set($0) }) {
+            ForEach(0..<8, id: \.self) { Text(Theme.flagNames[$0]).tag($0) }
+        }
+        .pickerStyle(.inline).labelsHidden()
+    }
+}
+
+/// Zusätzliche Runde außerhalb der Tageslimits.
+struct MoreSheet: View {
+    @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    let deckID: Int64
+    @State private var mode = StudyMode.new
+    @State private var amount = 10
+    @State private var problem: String?
+    var body: some View {
+        NavigationStack {
+            Form {
+                Picker("Runde", selection: $mode) { ForEach(StudyMode.allCases) { Text($0.rawValue).tag($0) } }
+                    .pickerStyle(.inline).labelsHidden().onChange(of: mode) { amount = mode.start; problem = nil }
+                Section { NumberRow(title: mode.question, value: $amount, range: 1...9999, step: mode.unit == "Tage" ? 1 : 5) } footer: {
+                    if let problem { Text(problem).foregroundStyle(Theme.danger) } else { Text(mode.unit) }
+                }
+            }
+            .navigationTitle("Mehr lernen").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen", role: .cancel) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Lernen") { start() } }
+            }
+        }
+        .presentationDetents([.fraction(0.72), .large])
+    }
+    private func start() {
+        guard let target = library.prepare(mode, amount: amount, deck: deckID) else {
+            problem = library.errorMessage; library.errorMessage = nil; return
+        }
+        dismiss()
+        library.study(target)
+    }
+}

@@ -1,0 +1,12 @@
+.DS_Store
+build/
+build.noindex/
+DerivedData/
+.build/
+xcuserdata/
+Karto.xcodeproj/
+App/Info.plist
+Packages/AnkiCore/Frameworks/
+Packages/AnkiCore/Sources/AnkiCore/Generated/
+Mobile/Info.plist
+Mobile/Team.xcconfig
