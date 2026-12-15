@@ -1,0 +1,15 @@
+---
+import Page from './Page.astro';
+
+const { title } = Astro.props as { title: string };
+---
+<Page title={`${title}, Karto`}>
+  <header class="slim">
+    <div class="wrap top"><a class="brand" href="/"><img src="/karten.svg" width="33" height="30" alt="" />Karto</a></div>
+  </header>
+  <main class="wrap prose">
+    <h1>{title}</h1>
+    <slot />
+  </main>
+  <footer class="wrap prose-end"><a href="/impressum">Impressum</a><a href="/datenschutz">Datenschutz</a></footer>
+</Page>
