@@ -3,6 +3,7 @@ import Foundation
 
 /// Ankis Kern hinter Kartos Schnittstelle. Nur dieser Ordner kennt Ankis Typen.
 final class AnkiLearningCore: LearningCore {
+    let name = "anki"
     let client: AnkiCoreBackendClient
     init(languages: [String]) throws { client = try AnkiCoreBackendClient(preferredLangs: languages) }
 
@@ -40,6 +41,8 @@ final class AnkiLearningCore: LearningCore {
         let log = try client.importAnkiPackage(request).log
         return ImportCounts(new: log.new.count, updated: log.updated.count, same: log.duplicate.count)
     }
+
+    func link(with copy: SyncCopy, place: CollectionPlace) throws -> any SyncLink { AnkiSyncLink(client: client, place: place, copy: copy) }
 
     // MARK: Stapel
 

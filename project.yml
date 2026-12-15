@@ -134,7 +134,7 @@ targets:
         PRODUCT_NAME: Karto
         PRODUCT_BUNDLE_IDENTIFIER: $(KARTO_ID)
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-  # Testfassung mit dem eigenen Lernkern, siehe PLAN-KERN.md. Oranges Icon, eigene Kennung, ohne Sync und Widgets.
+  # Testfassung mit dem eigenen Lernkern, siehe PLAN-KERN.md. Oranges Icon, eigene Kennung, ohne Widgets. Sync nur gegen einen Testordner.
   # Kommt ganz ohne Ankis Kern aus.
   KartoKern:
     templates: [Phone]

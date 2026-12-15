@@ -1,6 +1,6 @@
 # Etappe 3 bis 5: Lernumfang, Suche, Statistik, Dateien
 
-Gemessen am 15.12.2026. Die orange Fassung „Karto Kern“ enthält Ankis Kern nicht mehr, auch nicht als Rückfall. Es fehlt nur der Sync (Etappe 6).
+Gemessen am 15.12.2026. Die orange Fassung „Karto Kern“ enthält Ankis Kern nicht mehr, auch nicht als Rückfall. Der Sync kam mit Etappe 6 dazu, siehe `etappe-6.md`.
 
 ## Tempo und Speicher auf dem iPhone 14 Pro
 

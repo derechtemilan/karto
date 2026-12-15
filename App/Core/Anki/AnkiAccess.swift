@@ -13,11 +13,6 @@ extension Library {
     func performSlow<T: Sendable>(_ title: String, reloading: Bool = true, _ work: @escaping @Sendable (AnkiCoreBackendClient) throws -> T) async -> T? {
         await changeSlow(title, reloading: reloading) { try work(($0 as! AnkiLearningCore).client) }
     }
-
-    /// Sync läuft heute ganz über Ankis Kern.
-    func syncRun(store: any CloudStore, media: Bool, provider: String) -> SyncRun {
-        SyncRun(client: client, store: store, home: root, mediaFolder: mediaFolder, media: media, provider: provider)
-    }
 }
 
 #if os(macOS)

@@ -52,6 +52,29 @@ final class StudyTests: XCTestCase {
         XCTAssertEqual(phone.decks.reduce(0) { $0 + $1.total }, 12)
     }
 
+    /// Zwei Geräte über einen Ordner, der für die Cloud steht: Antworten, Archiv und Bilder kommen an.
+    func testSyncOverAFolder() async throws {
+        let one = try makeLibrary(), two = try Library(root: FileManager.default.temporaryDirectory.appending(path: "karto-test-\(UUID().uuidString)"))
+        let cloud = FileManager.default.temporaryDirectory.appending(path: "karto-cloud-\(UUID().uuidString)"); defer { try? FileManager.default.removeItem(at: cloud) }
+        func sync(_ library: Library) async throws {
+            let run = SyncRun(core: library.core, store: FolderStore(folder: cloud), place: library.place, media: true, provider: "test")
+            var state = run.loadState()
+            let remote = try await run.look(), start = Date.now.timeIntervalSince1970
+            if run.verify(remote, &state) { try run.remark(state) }
+            guard case .done(_, nil) = try await run.merge(remote, &state, choice: nil, start: start) else { return XCTFail("Auswahl oder Warnung nicht erwartet") }
+            library.reload()
+        }
+        try Data("bilddaten".utf8).write(to: one.mediaFolder.appending(path: "zelle.png"))
+        try await sync(one); try await sync(two)
+        XCTAssertEqual(try Data(contentsOf: two.mediaFolder.appending(path: "zelle.png")), Data("bilddaten".utf8))
+        two.study(try deck("Mathematik", two).id)
+        let session = try XCTUnwrap(two.session); session.revealNow(); session.answer(.easy); session.end()
+        two.archive(try deck("Hauptstädte", two))
+        try await sync(two); try await sync(one)
+        XCTAssertEqual(try one.search("deck:Mathematik -is:new", sort: "noteFld", reverse: false).count, 1)
+        XCTAssertEqual(one.archive.map(\.name), ["Hauptstädte"]); XCTAssertNil(one.errorMessage)
+    }
+
     func testLimitsOfOneDeckLeaveTheOthersAlone() throws {
         let library = try makeLibrary(), capitals = try deck("Hauptstädte", library).id, maths = try deck("Mathematik", library).id
         var draft = try library.presetDraft(for: capitals)

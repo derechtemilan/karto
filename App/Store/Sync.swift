@@ -63,11 +63,11 @@ final class Sync {
 
     /// Warum der Sync gerade nicht laufen kann.
     var unavailable: String? {
+        if testFolder != nil { return nil }
         #if KARTO_KERN
-        // Den Sync bekommt der eigene Kern erst in Etappe 6. Bis dahin rührt die Testfassung die Cloud nicht an.
+        // Die Testfassung rührt die echte Cloud bis Etappe 7 nicht an. Geprüft wird gegen einen Ordner.
         return L("In dieser Testfassung ausgeschaltet")
         #else
-        if testFolder != nil { return nil }
         switch provider {
         case .iCloud: return ICloud.available ? nil : L("Auf diesem Gerät ist iCloud nicht angemeldet")
         case .googleDrive:
@@ -100,7 +100,6 @@ final class Sync {
     func now(choice: SyncChoice? = nil, quiet: Bool = false, anytime: Bool = false) async {
         // Import, Export und Zurückspielen schließen die Sammlung. Dazwischen darf kein Abgleich laufen.
         guard enabled, !running, let library, library.busy == nil, unavailable == nil else { return }
-        #if !KARTO_KERN
         if quiet, !anytime, library.session != nil { return }
         running = true; problem = nil
         if !quiet { library.busy = L("Wird synchronisiert") }
@@ -110,17 +109,15 @@ final class Sync {
         }
         do {
             let (store, key) = try await makeStore()
-            let run = library.syncRun(store: store, media: media, provider: key)
+            let run = SyncRun(core: library.core, store: store, place: library.place, media: media, provider: key)
             let start = Date.now.timeIntervalSince1970
             var state = run.loadState()
             let remote = try await run.look()
             if run.verify(remote, &state) {
                 // Der letzte Stand von hier ist in der Cloud untergegangen. Alles seit dem letzten sicheren Sync geht noch einmal mit.
-                library.close()
-                do { try SyncRun.remark(run.collection, since: state.confirmedTime) } catch { library.reopen(); throw error }
-                library.reopen()
+                try run.remark(state)
             }
-            if choice != nil { try library.backup() }
+            if choice != nil || state.core ?? "anki" != library.core.name { try library.backup() }
             let seen = library.revision
             let (outcome, next) = try await Task.detached { [state] in
                 var state = state
@@ -148,7 +145,6 @@ final class Sync {
             problem = error.localizedDescription
             if !quiet { library.errorMessage = L("Sync: \(error.localizedDescription)") }
         }
-        #endif
     }
 
     /// Wartet, bis ein laufender Abgleich fertig ist.

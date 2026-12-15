@@ -10289,6 +10289,36 @@
           }
         }
       }
+    },
+    "Der Stand in der Cloud ist beschädigt. Auf diesem Gerät wurde nichts verändert." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The copy in the cloud is damaged. Nothing was changed on this device."
+          }
+        }
+      }
+    },
+    "Der Stand in der Cloud stammt aus einer neueren Version." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The copy in the cloud was made by a newer version."
+          }
+        }
+      }
+    },
+    "Die beiden Sammlungen passen nicht zusammen. Auf diesem Gerät wurde nichts verändert." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The two collections don’t match. Nothing was changed on this device."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

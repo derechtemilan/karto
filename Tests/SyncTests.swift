@@ -3,7 +3,9 @@ import XCTest
 
 /// Zwei Geräte gleichen über einen gemeinsamen Ordner ab, der hier für iCloud oder Google Drive steht.
 @MainActor
-final class SyncTests: XCTestCase {
+class SyncTests: XCTestCase {
+    /// Kern eines Geräts, `nil` heißt: der übliche. Siehe `SyncKernTests`.
+    func core(for device: String) -> (any LearningCore)? { nil }
     private var cloud: URL!
 
     override func setUp() async throws {
@@ -11,6 +13,8 @@ final class SyncTests: XCTestCase {
     }
 
     private func makeDevice(_ name: String) throws -> Library {
+        if let own = core(for: name) { Cores.other = { own } }
+        defer { Cores.other = nil }
         let library = try Library(root: FileManager.default.temporaryDirectory.appending(path: "karto-sync-\(name)-\(UUID().uuidString)"))
         // Feste Kürzel, damit klar ist, wer bei gleichzeitigem Hochladen gewinnt.
         var state = SyncState(); state.device = name
@@ -19,7 +23,7 @@ final class SyncTests: XCTestCase {
     }
 
     private func run(_ library: Library, _ store: any CloudStore, media: Bool = true) -> SyncRun {
-        SyncRun(client: library.client, store: store, home: library.root, mediaFolder: library.mediaFolder, media: media, provider: "ordner")
+        SyncRun(core: library.core, store: store, place: library.place, media: media, provider: "ordner")
     }
 
     /// Wie `Sync.now`, nur ohne Einstellungen und Oberfläche.
@@ -29,9 +33,7 @@ final class SyncTests: XCTestCase {
         var state = run.loadState()
         let remote = try await run.look()
         if run.verify(remote, &state) {
-            library.close()
-            try SyncRun.remark(run.collection, since: state.confirmedTime)
-            library.reopen()
+            try run.remark(state)
         }
         let start = Date.now.timeIntervalSince1970
         let outcome = try await run.merge(remote, &state, choice: choice, start: start)
@@ -42,12 +44,7 @@ final class SyncTests: XCTestCase {
     private func add(_ front: String, to library: Library, deck: String = "Biologie") throws {
         if !library.flatDecks.contains(where: { $0.path == deck }) { library.createDeck(deck) }
         let deckID = try XCTUnwrap(library.flatDecks.first { $0.path == deck }?.id)
-        let type = try XCTUnwrap(library.noteTypes.first)
-        var id = Anki_Notetypes_NotetypeId(); id.ntid = type.id
-        var request = Anki_Notes_AddNoteRequest(); request.note = try library.client.newNote(id)
-        request.note.fields = request.note.fields.enumerated().map { $0.offset == 0 ? front : "Rückseite" }
-        request.deckID = deckID
-        _ = try library.client.addNote(request)
+        try library.core.addPlainNotes([[front, "Rückseite"]], deck: deckID)
         library.reload()
     }
 
@@ -56,9 +53,7 @@ final class SyncTests: XCTestCase {
     }
 
     private func reviews(_ library: Library) throws -> Int {
-        var request = Anki_Stats_GraphsRequest(); request.days = 365; request.search = "deck:*"
-        let graphs = try library.client.graphs(request)
-        return graphs.reviews.count.values.reduce(0) { $0 + Int($1.learn + $1.relearn + $1.young + $1.mature + $1.filtered) }
+        try library.core.graphs("deck:*", days: 365).answers.values.reduce(0) { $0 + $1.total }
     }
 
     func testCardsProgressAndStatisticsTravel() async throws {
@@ -111,6 +106,23 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(try fronts(phone), ["Start", "Vom Mac", "Vom iPhone"])
     }
 
+    /// Der Mac war länger aus. Alte Stände hat das iPhone schon weggeräumt, neue sind am Mac noch nicht zu sehen: Die Cloud wirkt leer.
+    /// Der Mac darf sie dann nicht für neu halten, sonst passen beide Sammlungen nicht mehr zusammen.
+    func testCloudThatLooksEmptyStartsNoNewCollection() async throws {
+        let mac = try makeDevice("aaaa"), phone = try makeDevice("bbbb")
+        try add("Start", to: mac)
+        try await sync(mac); try await sync(phone); try await sync(mac)
+        for i in 0...SyncRun.keep + 1 { try add("iPhone \(i)", to: phone); try await sync(phone) }
+        try add("Vom Mac", to: mac)
+        let blind = Blind(inner: FolderStore(folder: cloud))
+        blind.hidden = Set(try FileManager.default.contentsOfDirectory(atPath: cloud.path).filter { $0.hasPrefix("sammlung-") })
+        guard case .done = try await sync(mac, store: blind) else { return XCTFail("Auswahl nicht erwartet") }
+        guard case .done = try await sync(phone) else { return XCTFail("Auswahl nicht erwartet") }
+        guard case .done = try await sync(mac) else { return XCTFail("Auswahl nicht erwartet") }
+        try await sync(phone)
+        for device in [mac, phone] { XCTAssertEqual(try fronts(device), Set(["Start", "Vom Mac"] + (0...SyncRun.keep + 1).map { "iPhone \($0)" })) }
+    }
+
     /// Gibt der neuesten Karte von `phone` die ID der zweiten Karte von `mac`, auf Wunsch auch ihrer Notiz. Beide Sammlungen sind geschlossen.
     private func giveSameIDs(from mac: Library, to phone: Library, onlyCards: Bool) throws {
         let there = try SQLiteFile(mac.root.appending(path: "collection.anki2"), readOnly: true).rows("select id, nid from cards order by id")[1].compactMap { $0 }
@@ -146,7 +158,12 @@ final class SyncTests: XCTestCase {
                 let learned = try device.search("-is:new", sort: "noteCrt", reverse: false)
                 XCTAssertEqual(learned.compactMap { device.card($0).flatMap { device.note($0.noteID) }?.fields.first }, ["Vom iPhone"])
                 XCTAssertEqual(try device.search("deck:Chemie", sort: "noteCrt", reverse: false), learned)
-                XCTAssertTrue(try device.client.checkDatabase().problems.isEmpty)
+            }
+            // Ankis Prüfung findet in beiden Dateien nichts, egal welcher Kern sie geschrieben hat.
+            for device in [mac, phone] {
+                device.close()
+                let anki = try AnkiLearningCore(languages: ["de"]); try anki.open(device.place)
+                XCTAssertEqual(try anki.client.checkDatabase().problems, []); try anki.close()
             }
         }
     }

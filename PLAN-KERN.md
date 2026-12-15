@@ -1,6 +1,6 @@
 # Eigener Kern für das iPhone: Plan
 
-Stand 16.12.2026. Etappe 0 bis 5 sind umgesetzt und auf Mac und iPhone gemessen, Ergebnisse in `docs/messungen/`. Etappe 6 (Sync) entsteht auf dem Branch `kern-sync`. Keine Rechtsberatung.
+Stand 16.12.2026. Etappe 0 bis 6 sind umgesetzt, Ergebnisse in `docs/messungen/`. Etappe 0 bis 5 sind auf Mac und iPhone gemessen, offen ist die Messung von Etappe 6 auf dem iPhone. Danach folgt Etappe 7. Keine Rechtsberatung.
 
 ## Ziel
 

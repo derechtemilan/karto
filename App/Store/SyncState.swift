@@ -23,4 +23,6 @@ struct SyncState: Codable, Sendable {
     var exams: [String: [Exam]]?
     var examOrder: [String]?
     var examStamp: String?
+    /// Lernkern des letzten Abgleichs, siehe `LearningCore.name`. Fehlt er, war es Ankis.
+    var core: String?
 }

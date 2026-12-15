@@ -82,13 +82,9 @@ final class Messung: XCTestCase {
         report(name, "Statistik", stats); report(name, "Widgets", widgets); report(name, "Speicher bei der Statistik (MB)", [statsPeak])
 
         // Karto Kern gleicht erst ab Etappe 6 ab.
-        #if KARTO_KERN
-        library.close()
-        #else
-
         // Sync gegen einen Ordner, ohne Netz: einmal alles, danach je eine geänderte Karte.
         let cloud = FileManager.default.temporaryDirectory.appending(path: "karto-cloud-\(UUID().uuidString)"); defer { try? FileManager.default.removeItem(at: cloud) }
-        let sync = SyncRun(client: library.client, store: FolderStore(folder: cloud), home: library.root, mediaFolder: library.mediaFolder, media: false, provider: "ordner")
+        let sync = SyncRun(core: library.core, store: FolderStore(folder: cloud), place: library.place, media: false, provider: "ordner")
         func pass() async throws -> Double {
             let t = clock.now, begin = Date.now.timeIntervalSince1970; var state = sync.loadState()
             _ = try await sync.merge(try await sync.look(), &state, choice: nil, start: begin)
@@ -101,7 +97,6 @@ final class Messung: XCTestCase {
         report(name, "Sync, kleine Änderung", small)
         XCTAssertNil(library.errorMessage)
         library.close()
-        #endif
     }
 }
 #endif
