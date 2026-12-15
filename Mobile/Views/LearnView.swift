@@ -2,7 +2,7 @@ import AnkiCore
 import SwiftUI
 
 /// Ziele der Startseite.
-enum Place: Hashable { case deck(Int64), card(Int64) }
+enum Place: Hashable { case deck(Int64), card(Int64), archive }
 
 /// Startseite: was heute ansteht und alle Stapel.
 struct LearnView: View {
@@ -27,7 +27,7 @@ struct LearnView: View {
     private var seconds: Double { graphs.map { StudyStats($0, days: 30).pace } ?? 8 }
 
     private var open: Set<Int64> { Set(opened.split(separator: ",").compactMap { Int64($0) }) }
-    private var hasCards: Bool { library.decks.contains { $0.total > 0 } }
+    private var hasCards: Bool { !library.archive.isEmpty || library.decks.contains { $0.total > 0 } }
     /// Wiederholungen zuerst, weil sie sonst liegen bleiben. Danach der Stapel mit den meisten neuen Karten.
     private var ready: [Deck] { library.decks.filter { $0.ready > 0 }.sorted { ($0.learn + $0.due, $0.new) > ($1.learn + $1.due, $1.new) } }
     private var front: [Deck] { Array(ready.prefix(Wallet.limit)) }
@@ -59,6 +59,7 @@ struct LearnView: View {
                 switch place {
                 case .deck(let id): DeckPage(deckID: id, seconds: seconds, path: $path)
                 case .card(let id): CardPage(id: id)
+                case .archive: ArchivePage(path: $path)
                 }
             }
         }
@@ -149,11 +150,29 @@ struct LearnView: View {
         List {
             // Der Stapel steht im Kopf des Abschnitts. Zeilen schneidet die Liste auf ihre Form zu, beim Aufziehen verschwände sonst die oberste Karte.
             Section {
+                if !library.exams.isEmpty {
+                    VStack(spacing: 10) {
+                        ForEach(library.exams.prefix(3)) { exam in
+                            ExamRow(exam: exam, seconds: seconds, named: true) { path.append(.deck(exam.deck)) }
+                                .padding(.horizontal, Wallet.inset).padding(.vertical, 16)
+                                .background(Color(uiColor: .secondarySystemGroupedBackground), in: Wallet.shape)
+                        }
+                    }
+                    .listRowInsets(.init(top: 0, leading: 0, bottom: 12, trailing: 0)).listRowBackground(Color.clear).listRowSeparator(.hidden)
+                }
                 if let graphs, !graphs.reviews.count.isEmpty { ActivityGrid(graphs: graphs).listRowInsets(.init(top: 8, leading: 0, bottom: 8, trailing: 0)).listRowBackground(Color.clear) }
             } header: {
                 Wallet(decks: front, pull: pull) { path.append(.deck($0)) }.textCase(nil).foregroundStyle(.primary).listRowInsets(.init(top: 0, leading: 0, bottom: 12, trailing: 0))
             }
             if !others.isEmpty { Section(front.isEmpty ? "Stapel" : "Weitere Stapel") { DeckRows(decks: others, open: open, toggle: toggle) { path.append(.deck($0)) } } }
+            if !library.archive.isEmpty {
+                Section {
+                    Button { path.append(.archive) } label: {
+                        HStack(spacing: 6) { Icon(.archive, size: 17); Text("Archiv").font(.subheadline.weight(.medium)) }.foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).listRowInsets(.init()).listRowBackground(Color.clear)
+                }
+            }
         }
         .listSectionSpacing(20).contentMargins(.top, 0, for: .scrollContent)
         // Statt des Kreisels fächern sich die Karten auf. Loslassen nach genug Weg lädt neu und gleicht ab.
@@ -245,6 +264,8 @@ struct DeckRows: View {
     let decks: [Deck]
     var open: Set<Int64> = []
     var toggle: ((Int64) -> Void)?
+    /// Nennt den Stapel, aus dem ein einzeln archiviertes Kapitel stammt.
+    var origins = false
     let choose: (Int64) -> Void
 
     private var rows: [(deck: Deck, depth: Int)] {
@@ -268,9 +289,14 @@ struct DeckRows: View {
                 }
                 Button { choose(deck.id) } label: {
                     HStack(spacing: 12) {
-                        Text(deck.name).lineLimit(2).multilineTextAlignment(.leading)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(deck.name).lineLimit(2)
+                            if origins, let origin = library.origin(deck) { Text(origin).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                        }
+                        .multilineTextAlignment(.leading)
                         Spacer(minLength: 4)
-                        CountLine(deck: deck)
+                        // Im Archiv steht nichts an, dort zählt nur, wie viel darin liegt.
+                        if library.isArchived(deck) { Text(deck.total, format: .number).font(.callout.monospacedDigit()).foregroundStyle(.secondary) } else { CountLine(deck: deck) }
                     }
                     .frame(maxWidth: .infinity, minHeight: 40).contentShape(.rect)
                 }
@@ -279,8 +305,10 @@ struct DeckRows: View {
             .padding(.leading, CGFloat(depth) * 18)
             .listRowInsets(.init(top: 5, leading: indented ? 6 : 16, bottom: 5, trailing: 16))
             .swipeActions(edge: .leading) {
-                if deck.ready > 0 { Button { library.study(deck.id) } label: { Label("Lernen", glyph: .play) }.tint(Theme.due) }
+                if deck.ready > 0, !library.isArchived(deck) { Button { library.study(deck.id) } label: { Label("Lernen", glyph: .play) }.tint(Theme.due) }
             }
+            .swipeActions(edge: .trailing) { ArchiveButton(deck: deck).tint(.gray) }
+            .contextMenu { ArchiveButton(deck: deck) }
         }
     }
 }
@@ -294,12 +322,14 @@ struct DeckPage: View {
     @State private var graphs: Anki_Stats_GraphsResponse?
     @State private var sheet: Sheet?
     @State private var asksDelete = false
-    private enum Sheet: Identifiable { case more, limits; var id: Self { self } }
+    @State private var asksTime = false
+    private enum Sheet: Hashable, Identifiable { case more, limits, exam; var id: Self { self } }
 
     var body: some View {
         if let deck = library.deck(deckID) {
             List {
                 Section { head(deck) }
+                if !library.isArchived(deck), deck.total > 0 { Section { exam(deck); time } }
                 if let children = deck.children {
                     Section("Kapitel") { DeckRows(decks: children) { path.append(.deck($0)) } }
                 }
@@ -310,17 +340,21 @@ struct DeckPage: View {
             .toolbar(removing: .title)
             .toolbar {
                 Menu {
-                    Button { sheet = .more } label: { Label("Mehr lernen", glyph: .flash) }.disabled(deck.total == 0)
-                    if !deck.filtered { Button { sheet = .limits } label: { Label("Tageslimits", glyph: .target) } }
+                    if !library.isArchived(deck) {
+                        Button { sheet = .more } label: { Label("Mehr lernen", glyph: .flash) }.disabled(deck.total == 0)
+                        if !deck.filtered { Button { sheet = .limits } label: { Label("Tageslimits", glyph: .target) } }
+                    }
+                    ArchiveButton(deck: deck, done: leave)
                     Divider()
                     Button(role: .destructive) { asksDelete = true } label: { Label("Stapel löschen", glyph: .delete) }.tint(.red)
                 } label: { Label("Mehr", glyph: .more) }
             }
             .sheet(item: $sheet) { sheet in
-                switch sheet { case .more: MoreSheet(deckID: deckID); case .limits: LimitSheet(deck: deck) }
+                Group { switch sheet { case .more: MoreSheet(deckID: deckID); case .limits: LimitSheet(deck: deck); case .exam: ExamSheet(deck: deck, seconds: seconds) } }.scrollIndicators(.hidden)
             }
+            .asksStudyTime($asksTime) { library.setStudyTime($0) }
             .alert("„\(deck.name)“ löschen?", isPresented: $asksDelete) {
-                Button("Löschen", role: .destructive) { path.removeAll { $0 == .deck(deckID) }; library.deleteDeck(deckID) }
+                Button("Löschen", role: .destructive) { leave(); library.deleteDeck(deckID) }
                 Button("Abbrechen", role: .cancel) {}
             } message: {
                 Text(deck.filtered ? "Die Karten kehren in ihre Stapel zurück." : "\(deck.total.asCards) samt Lernstand \(deck.total == 1 ? "wird" : "werden") gelöscht.")
@@ -332,13 +366,42 @@ struct DeckPage: View {
         } else { ContentUnavailableView("Stapel nicht mehr da", image: Glyph.deck.name(filled: false)) }
     }
 
+    @ViewBuilder private func exam(_ deck: Deck) -> some View {
+        if let exam = library.examCovering(deck) {
+            let own = exam.deck == deck.id
+            ExamRow(exam: exam, seconds: seconds, named: !own) { if own { sheet = .exam } else { path.append(.deck(exam.deck)) } }.padding(.vertical, 4)
+        } else if !deck.filtered {
+            Button { sheet = .exam } label: {
+                HStack(spacing: 14) { Icon(.calendar, size: 24).foregroundStyle(.secondary); Text("Prüfung festlegen"); Spacer() }.contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+    private var time: some View {
+        let time = library.studyTime
+        return Menu { StudyTimeChoices(asks: $asksTime) { library.setStudyTime($0) } } label: {
+            HStack(spacing: 14) {
+                Icon(.time, size: 24).foregroundStyle(.secondary)
+                Text("Lernzeit")
+                Spacer(minLength: 4)
+                Text(time.limit == 0 ? "Ohne Zeitlimit" : time.started ? "Noch \(time.clock)" : time.limit.asMinutes).monospacedDigit().foregroundStyle(.secondary)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func leave() { path.removeAll { $0 == .deck(deckID) } }
+
     private func head(_ deck: Deck) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(deck.name).font(.title2.weight(.semibold))
                 Text(subtitle(deck)).foregroundStyle(.secondary)
             }
-            if deck.ready > 0 {
+            if library.isArchived(deck) {
+                MainButton("Wiederherstellen") { leave(); library.toggleArchive(deck) }
+            } else if deck.ready > 0 {
                 Figures(new: deck.new, learn: deck.learn, due: deck.due)
                 MainButton("Jetzt lernen") { library.study(deck.id) }
             } else if deck.total > 0 {
@@ -348,6 +411,7 @@ struct DeckPage: View {
         .padding(.vertical, 8)
     }
     private func subtitle(_ deck: Deck) -> String {
+        if library.isArchived(deck) { return "Im Archiv, \(deck.total.asCards)" }
         if deck.total == 0 { return "Noch keine Karten" }
         if deck.ready > 0 { return "\(deck.ready.asCards), etwa \(StudyStats.minutes(new: deck.new, learn: deck.learn, due: deck.due, seconds: seconds).asMinutes)" }
         guard let next = graphs?.futureDue.futureDue.filter({ $0.key > 0 && $0.value > 0 }).min(by: { $0.key < $1.key }) else { return "Für heute geschafft" }

@@ -43,7 +43,7 @@ struct KartoMobileApp: App {
             library.keysBusy = new != .active
             if new == .background { backup(library); sync(); widgets(library) }
             // Über Nacht kann ein neuer Lerntag begonnen haben.
-            if new == .active, old != .active, library.session == nil { library.reload() }
+            if new == .active, old != .active, library.session == nil { library.reload(); if !Sync.shared.running { library.refreshExams() } }
             // Aus dem Hintergrund kommt iOS über „inactive“, nie direkt.
             if new == .active, old != .active { Task { await Sync.shared.refresh() } }
         }

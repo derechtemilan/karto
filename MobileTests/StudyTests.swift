@@ -76,6 +76,32 @@ final class StudyTests: XCTestCase {
         XCTAssertEqual(snapshot.seen(from: 1).streak, 1); XCTAssertEqual(snapshot.seen(from: 2).streak, 0)
         XCTAssertEqual(snapshot.seen(from: 1).days[0], snapshot.days[1])
     }
+
+    /// Archiviertes zählt weder in der App noch im Widget, bleibt aber auffindbar und kommt unverändert zurück.
+    func testArchivedDecksCountNowhere() async throws {
+        let library = try makeLibrary(), maths = try deck("Mathematik", library), before = library.totalReady
+        library.archive(maths)
+        XCTAssertNil(library.errorMessage); XCTAssertEqual(library.archive.map(\.name), ["Mathematik"])
+        XCTAssertEqual(library.totalReady, before - maths.ready); XCTAssertFalse(library.decks.contains { $0.name.hasPrefix("Archiv") })
+        let found = await WidgetFeed.snapshot(library), snapshot = try XCTUnwrap(found)
+        XCTAssertTrue(snapshot.days.allSatisfy { $0.decks?.contains { $0.name.hasPrefix("Archiv") } == false }); XCTAssertEqual(snapshot.days[0].left, library.totalReady)
+        XCTAssertEqual(library.deck(maths.id)?.total, maths.total)
+        library.unarchive(try XCTUnwrap(library.archive.first))
+        XCTAssertEqual(library.totalReady, before); XCTAssertTrue(library.archive.isEmpty)
+    }
+
+    /// Die Lernzeit ruht, solange etwas über der Karte liegt, und lässt die offene Karte noch fertig machen.
+    func testStudyTime() throws {
+        let library = try makeLibrary()
+        library.study(try deck("Hauptstädte", library).id)
+        let session = try XCTUnwrap(library.session)
+        session.setLimit(1); session.tick(30); XCTAssertEqual(session.timeLeft, 30)
+        library.keysBusy = true; session.tick(30); XCTAssertEqual(session.timeLeft, 30); library.keysBusy = false
+        session.tick(31); XCTAssertTrue(session.timeUp); XCTAssertNotNil(session.queued)
+        session.revealNow(); session.answer(.easy); XCTAssertTrue(session.resting); XCTAssertNil(session.queued)
+        session.setLimit(session.limit); XCTAssertNotNil(session.queued)
+        session.end(); XCTAssertNil(library.session)
+    }
 }
 
 @MainActor

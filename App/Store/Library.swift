@@ -59,12 +59,21 @@ final class Library {
 
     private(set) var decks: [Deck] = []
     private(set) var flatDecks: [Deck] = []
+    /// Archivierte Stapel. In `decks` und `flatDecks` kommen sie nicht vor.
+    private(set) var archive: [Deck] = []
+    private(set) var archiveRoot: Deck?
+    private(set) var flatArchive: [Deck] = []
     private(set) var tags: [String] = []
     private(set) var noteTypes: [NoteTypeInfo] = []
     private(set) var undoLabel = ""
     private(set) var redoLabel = ""
     /// Steigt nach jeder Änderung, damit Listen neu suchen.
     private(set) var revision = 0
+
+    /// Prüfungstermine, siehe Exams.swift.
+    var examBook = ExamBook()
+    /// Siehe StudyTime.swift.
+    var studyTime = StudyTime()
 
     var session: ReviewSession?
     var errorMessage: String?
@@ -96,6 +105,8 @@ final class Library {
     private struct Stop { let route: Route; let session: ReviewSession? }
     /// Seiten, zu denen „Zurück“ führt, samt angefangener Lernrunde.
     private var trail: [Stop] = []
+    /// true, solange eine Lernrunde offen oder nur unterbrochen ist.
+    var studying: Bool { session != nil || trail.contains { $0.session != nil } }
     var sidebarOpen = UserDefaults.standard.object(forKey: "sidebarOpen") as? Bool ?? true {
         didSet { UserDefaults.standard.set(sidebarOpen, forKey: "sidebarOpen") }
     }
@@ -103,6 +114,7 @@ final class Library {
     #else
     /// true, solange ein Menü oder Blatt über der Karte liegt. Dann ruht das automatische Aufdecken.
     var keysBusy = false
+    var studying: Bool { session != nil }
     #endif
 
     init(root custom: URL? = nil) throws {
@@ -114,6 +126,8 @@ final class Library {
         #endif
         try open()
         reload()
+        refreshExams()
+        loadStudyTime()
     }
 
     private func open() throws {
@@ -134,7 +148,7 @@ final class Library {
 
     func close() { try? client.closeCollection(.init()) }
     func reopen() {
-        do { try? client.closeCollection(.init()); try open(); reload() } catch { errorMessage = error.localizedDescription }
+        do { try? client.closeCollection(.init()); try open(); reload(); refreshExams() } catch { errorMessage = error.localizedDescription }
     }
 
     #if os(macOS)
@@ -179,12 +193,19 @@ final class Library {
             var request = Anki_Decks_DeckTreeRequest()
             request.now = Int64(Date.now.timeIntervalSince1970)
             let tree = try client.deckTree(request)
-            decks = tree.children.map { Self.deck($0, parent: "") }
+            let all = tree.children.map { Self.deck($0, parent: "") }
+            var key = Anki_Generic_String(); key.val = Self.archiveKey
+            let root = (try? client.getConfigJson(key)).flatMap { Int64(String(decoding: $0.json, as: UTF8.self)) }
+            archiveRoot = all.first { $0.id == root }
+            decks = all.filter { $0.id != root }
             flatDecks = decks.flatMap(Self.flatten)
+            flatArchive = (archiveRoot?.children ?? []).flatMap(Self.flatten)
+            archive = Self.archived(in: archiveRoot, active: flatDecks)
             tags = try client.allTags().vals
             noteTypes = try client.getNotetypeNamesAndCounts().entries.map { .init(id: $0.id, name: $0.name, count: Int($0.useCount)) }
             let undo = try client.getUndoStatus()
             undoLabel = undo.undo; redoLabel = undo.redo
+            examBook = loadExams()
             revision += 1
             #if os(macOS)
             if let id = route.deckID, deck(id) == nil { trail = []; go(.today) }
@@ -202,7 +223,7 @@ final class Library {
     }
     private static func flatten(_ deck: Deck) -> [Deck] { [deck] + (deck.children ?? []).flatMap(flatten) }
 
-    func deck(_ id: Int64) -> Deck? { flatDecks.first { $0.id == id } }
+    func deck(_ id: Int64) -> Deck? { flatDecks.first { $0.id == id } ?? flatArchive.first { $0.id == id } }
     #if os(macOS)
     var currentDeckID: Int64? { if let session { session.deckID } else { route.deckID } }
     #endif
@@ -234,7 +255,7 @@ final class Library {
         guard !undoLabel.isEmpty else { return }
         let label = undoLabel
         perform("Rückgängig: \(label)") { _ = try $0.undo() }
-        session?.load()
+        session?.undone()
     }
     func redo() {
         guard !redoLabel.isEmpty else { return }
@@ -246,7 +267,7 @@ final class Library {
 
     #if os(macOS)
     /// Nach dem Lernen steht man wieder auf der Übersicht.
-    func study(_ id: Int64) { go(.deck(id)); session = ReviewSession(library: self, deckID: id) }
+    func study(_ id: Int64) { go(.deck(id)); refreshExams(); session = ReviewSession(library: self, deckID: id) }
 
     func createDeck(_ name: String) {
         let id = perform { client -> Int64 in
@@ -257,7 +278,7 @@ final class Library {
         if let id { go(.deck(id)) }
     }
     #else
-    func study(_ id: Int64) { session = ReviewSession(library: self, deckID: id) }
+    func study(_ id: Int64) { refreshExams(); session = ReviewSession(library: self, deckID: id) }
     #endif
     func renameDeck(_ id: Int64, to name: String) {
         perform { var r = Anki_Decks_RenameDeckRequest(); r.deckID = id; r.newName = name; _ = try $0.renameDeck(r) }

@@ -30,7 +30,13 @@ Sync: In den Einstellungen unter „Sync“ an- und ausschaltbar, anfangs aus. S
 
 `Mobile/` ist eine eigene App nur zum Lernen: Stapel, Lernansicht mit Liquid Glass, Statistik, Suche, Anmeldung und die wichtigsten Einstellungen. Kern, Lernsitzung, Kartenanzeige und Konto teilt sie sich mit dem Mac. Sie braucht iOS 26.
 
-Karten kommen als `.apkg` oder `.colpkg` aufs iPhone, per AirDrop oder über Dateien. Einen Abgleich zwischen Mac und iPhone gibt es noch nicht.
+Karten kommen als `.apkg` oder `.colpkg` aufs iPhone, per AirDrop oder über Dateien. Mit Sync zeigen Mac und iPhone dasselbe, auch Archiv und Prüfungstermine.
+
+Archivierte Stapel zählen nirgends mit. Archivieren: Titel einer Karte gedrückt halten, in der Liste nach links wischen oder im Menü des Stapels. Zum Archiv führt der Knopf ganz unten auf der Startseite.
+
+Prüfungstermin und Lernzeit stehen auf der Seite eines Stapels, die Lernzeit auch im Menü beim Lernen. Die Lernzeit gilt nur auf diesem iPhone.
+
+Anki überträgt Einstellungen nur als Ganzes, das zuletzt geänderte Gerät gewinnt. `SyncRun` führt Archiv und Termine deshalb nach jedem Abgleich einzeln zusammen.
 
 `Widget/` enthält drei Widgets für den Home-Bildschirm: übrige Karten, Analyse und beides zusammen. Die App hinterlegt ihre Zahlen im gemeinsamen Ordner `group.app.karto`, samt den Zahlen der nächsten Tage.
 

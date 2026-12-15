@@ -23,7 +23,7 @@ struct ImportSheet: View {
                 else if let result {
                     Section { LabeledContent("Neu", value: result.new.formatted()); LabeledContent("Aktualisiert", value: result.updated.formatted()); LabeledContent("Unverändert", value: result.same.formatted()) }
                 } else if replaced {
-                    Section { LabeledContent("Stapel", value: library.flatDecks.count.formatted()); LabeledContent("Karten", value: library.decks.reduce(0) { $0 + $1.total }.formatted()) }
+                    Section { LabeledContent("Stapel", value: (library.flatDecks + library.flatArchive).count.formatted()); LabeledContent("Karten", value: library.decks.reduce(library.archiveRoot?.total ?? 0) { $0 + $1.total }.formatted()) }
                 } else if kind == "colpkg" {
                     Section { Text(file.url.lastPathComponent) } footer: { Text("Ersetzt die ganze Sammlung auf diesem iPhone. Der jetzige Stand wird vorher gesichert.") }
                 } else if let preview { package(preview) }
@@ -34,7 +34,7 @@ struct ImportSheet: View {
             .toolbar {
                 if done || failure != nil { ToolbarItem(placement: .confirmationAction) { Button("Fertig", role: .confirm) { dismiss() } } }
                 else {
-                    ToolbarItem(placement: .cancellationAction) { Button("Abbrechen", role: .cancel) { dismiss() }.disabled(working) }
+                    ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } label: { Label("Abbrechen", glyph: .close) }.disabled(working) }
                     ToolbarItem(placement: .confirmationAction) { Button(kind == "colpkg" ? "Ersetzen" : "Importieren") { Task { await run() } }.disabled(working || kind != "colpkg" && preview == nil) }
                 }
             }

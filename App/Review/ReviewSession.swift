@@ -32,11 +32,23 @@ final class ReviewSession {
     /// Erinnerung, dass die eingestellte Zeit um ist.
     private(set) var reminder = false
 
+    /// Seit wann der Nutzer pausiert.
+    private var pausedAt: Date?
+    var paused: Bool { pausedAt != nil }
+    /// true, sobald nach Ablauf der Zeit die letzte Karte beantwortet ist.
+    private(set) var resting = false
+    @ObservationIgnored private var clock: Task<Void, Never>?
+    @ObservationIgnored private var unsaved: TimeInterval = 0
+    /// Lernzeit in Minuten, 0 ohne Grenze.
+    var limit: Int { library.studyTime.limit }
+    var timeLeft: Int { library.studyTime.left }
+    var timeUp: Bool { library.studyTime.isUp }
+
     var left: Int { new + learn + due }
     /// true, wenn es in dieser Runde etwas zu widerrufen gibt.
     var canUndo: Bool { !history.isEmpty }
     /// Vergangene Zeit dieser Karte, begrenzt wie in den Optionen eingestellt.
-    func elapsed(at now: Date) -> Int { min(Int(config.capAnswerTimeToSecs), max(0, Int((config.stopTimerOnAnswer ? answeredAt ?? now : now).timeIntervalSince(shownAt)))) }
+    func elapsed(at now: Date) -> Int { let now = pausedAt ?? now; return min(Int(config.capAnswerTimeToSecs), max(0, Int((config.stopTimerOnAnswer ? answeredAt ?? now : now).timeIntervalSince(shownAt)))) }
 
     var progress: Double {
         let total = answered + new + learn + due
@@ -57,8 +69,60 @@ final class ReviewSession {
             var request = Anki_Decks_DeckId(); request.did = deckID
             _ = try library.client.setCurrentDeck(request)
         } catch { library.errorMessage = error.localizedDescription }
+        library.renewStudyTime()
         load()
+        startClock()
     }
+
+    // MARK: Lernzeit
+
+    /// Zählt nur, solange wirklich gelernt wird. Menüs, Dialoge und andere Seiten halten die Zeit an.
+    private func startClock() {
+        clock?.cancel()
+        clock = Task { [weak self] in
+            var last = Date.now
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled, let self else { return }
+                // Nach dem Ruhezustand springt die Uhr nicht.
+                tick(min(2, Date.now.timeIntervalSince(last))); last = .now
+            }
+        }
+    }
+    func tick(_ seconds: TimeInterval) {
+        // Nur die offene Runde zählt, die Zeit ist für alle dieselbe.
+        guard library.session === self, limit > 0, queued != nil, !resting, !paused, !covered else { return }
+        library.studyTime.spent += seconds; library.studyTime.day = library.studyTime.spent == seconds ? library.studyDay : library.studyTime.day
+        // Auch nach einem Absturz fehlen höchstens ein paar Sekunden.
+        unsaved += seconds
+        if unsaved >= 10 { saveTime() }
+    }
+    private func saveTime() { unsaved = 0; library.saveStudyTime() }
+    /// Liegt etwas über der Karte?
+    private var covered: Bool {
+        #if os(macOS)
+        library.hasModal || Menus.shared.owner != nil
+        #else
+        library.keysBusy
+        #endif
+    }
+
+    /// Hält Lernzeit, Kartenzeit, Ton und automatisches Aufdecken an. Wer weiterlernt, hebt die Pause auf.
+    func setPaused(_ on: Bool) {
+        guard on != paused, queued != nil || !on else { return }
+        if let since = pausedAt {
+            let gap = Date.now.timeIntervalSince(since)
+            pausedAt = nil; shownAt += gap
+            if let at = answeredAt { answeredAt = at + gap }
+        } else { pausedAt = .now; audio.stop() }
+        saveTime()
+    }
+    /// Beginnt die Lernzeit neu, 0 nimmt sie weg.
+    func setLimit(_ minutes: Int) {
+        setPaused(false); library.setStudyTime(minutes)
+        if resting { resting = false; load() }
+    }
+    func undone() { resting = false; load() }
 
     func load() {
         do {
@@ -66,7 +130,8 @@ final class ReviewSession {
             request.fetchLimit = 1
             let queue = try library.client.getQueuedCards(request)
             new = Int(queue.newCount); learn = Int(queue.learningCount); due = Int(queue.reviewCount)
-            queued = queue.cards.first
+            queued = resting ? nil : queue.cards.first
+            if left == 0 { resting = false }
             showsAnswer = false; answeredAt = nil
             audio.stop()
             guard let queued else {
@@ -95,6 +160,7 @@ final class ReviewSession {
 
     func reveal() {
         guard queued != nil, !showsAnswer else { return }
+        setPaused(false)
         guard rendered.expected != nil else { return revealNow() }
         Task { revealNow(typed: await controller.typedAnswer()) }
     }
@@ -108,6 +174,7 @@ final class ReviewSession {
 
     func answer(_ rating: Anki_Scheduler_CardAnswer.Rating) {
         guard let queued, showsAnswer else { return }
+        setPaused(false)
         auto?.cancel()
         var answer = Anki_Scheduler_CardAnswer()
         answer.cardID = queued.card.id
@@ -123,6 +190,7 @@ final class ReviewSession {
         answer.millisecondsTaken = UInt32(min(Double(config.capAnswerTimeToSecs), Date.now.timeIntervalSince(shownAt)) * 1000)
         guard library.perform(nil, { try $0.answerCard(answer) }) != nil else { return }
         answered += 1; history.append(true)
+        if timeUp { resting = true }
         load()
     }
 
@@ -139,12 +207,13 @@ final class ReviewSession {
         guard let id = queued?.card.id else { return }
         work(id); history.append(false); load()
     }
-    func end() { auto?.cancel(); audio.stop(); library.session = nil }
+    func end() { auto?.cancel(); clock?.cancel(); audio.stop(); saveTime(); library.session = nil; library.roundEnded(deckID) }
 
-    func pause() { auto?.cancel(); audio.stop() }
+    func pause() { auto?.cancel(); clock?.cancel(); audio.stop(); saveTime() }
 
     /// Macht mit derselben Karte und derselben Seite weiter, auch wenn sich inzwischen Optionen geändert haben.
     func resume() {
+        startClock()
         guard let current = queued else { return load() }
         var request = Anki_Scheduler_GetQueuedCardsRequest(); request.fetchLimit = 1
         guard let queue = try? library.client.getQueuedCards(request), let now = library.card(current.card.id), now.mtimeSecs == current.card.mtimeSecs, now.queue == current.card.queue else { return load() }
@@ -179,7 +248,7 @@ final class ReviewSession {
             while left > 0 || self?.mustWait == true {
                 try? await Task.sleep(for: .milliseconds(200))
                 guard !Task.isCancelled, let self else { return }
-                if !library.keysBusy { left -= 0.2 }
+                if !library.keysBusy, !paused { left -= 0.2 }
             }
             guard !Task.isCancelled, let self else { return }
             if question { config.questionAction == .showAnswer ? reveal() : (reminder = true); return }
@@ -192,5 +261,5 @@ final class ReviewSession {
             }
         }
     }
-    private var mustWait: Bool { library.keysBusy || (config.waitForAudio && audio.playing) }
+    private var mustWait: Bool { paused || library.keysBusy || (config.waitForAudio && audio.playing) }
 }

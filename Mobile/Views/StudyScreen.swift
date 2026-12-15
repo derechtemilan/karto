@@ -23,6 +23,7 @@ struct StudyScreen: View {
     @State private var asksDelete = false
     @State private var wantsMore = false
     @State private var showsCounts = false
+    @State private var asksTime = false
     /// Höhe des sicheren Bereichs oben.
     @State private var brow: CGFloat = 0
 
@@ -38,7 +39,7 @@ struct StudyScreen: View {
     var body: some View {
         ZStack {
             ground.ignoresSafeArea()
-            if session.queued == nil { finished } else {
+            if session.resting { rest } else if session.queued == nil { finished } else {
                 CardWebView(controller: session.controller, html: session.html).ignoresSafeArea()
             }
         }
@@ -57,11 +58,12 @@ struct StudyScreen: View {
         .statusBarHidden()
         .onAppear { session.controller.onTap = { [weak session] in session?.reveal() } }
         .onChange(of: library.revision) { session.refresh() }
-        .onChange(of: asksDelete || wantsMore) { library.keysBusy = $1 }
+        .onChange(of: asksDelete || wantsMore || showsCounts || asksTime) { library.keysBusy = $1 }
         .sensoryFeedback(.impact(weight: .light), trigger: session.showsAnswer) { $1 }
         .sensoryFeedback(.impact(weight: .medium), trigger: session.answered)
         .sensoryFeedback(.success, trigger: session.queued == nil) { $1 }
-        .sheet(isPresented: $wantsMore) { MoreSheet(deckID: session.deckID) }
+        .sheet(isPresented: $wantsMore) { MoreSheet(deckID: session.deckID).scrollIndicators(.hidden) }
+        .asksStudyTime($asksTime) { session.setLimit($0) }
         .confirmationDialog("Karte löschen?", isPresented: $asksDelete, titleVisibility: .visible) {
             Button("Löschen", role: .destructive) { session.delete() }
         } message: { Text("Alle Karten dieser Notiz werden gelöscht.") }
@@ -114,15 +116,17 @@ struct StudyScreen: View {
         .padding(.vertical, 8)
         .popover(isPresented: $showsCounts) { counts.environment(\.colorScheme, scheme).presentationCompactAdaptation(.popover) }
         .padding(.vertical, -8)
-        .accessibilityLabel("\(session.left) Karten übrig: \(session.new) neu, \(session.learn) lernen, \(session.due) fällig")
+        .accessibilityLabel("\(session.left) Karten übrig: \(session.new) neu, \(session.learn) lernen, \(session.due) fällig" + (session.limit > 0 ? ", noch \(library.studyTime.clock)" : ""))
     }
 
     private var gauge: some View {
         HStack(spacing: 9) {
             if flag > 0 { Icon(.flag, size: 15, filled: true).foregroundStyle(Theme.flags[flag]) }
-            // Die Markierung nimmt ihren Platz vom Balken. Sonst wüchse die Pille bis an die Knöpfe daneben.
-            PartBar(parts: [(session.new, Theme.new), (session.learn, Theme.learn), (session.due, Theme.due)], rest: session.answered).frame(width: flag > 0 ? 56 : 80, height: 6)
-            if session.config.showTimer {
+            if session.paused { Icon(.pause, size: 15, filled: true) }
+            // Markierung, Uhr und Pause nehmen ihren Platz vom Balken. Sonst wüchse die Pille bis an die Knöpfe daneben.
+            PartBar(parts: [(session.new, Theme.new), (session.learn, Theme.learn), (session.due, Theme.due)], rest: session.answered).frame(width: max(20, 80 - (flag > 0 ? 24 : 0) - (session.limit > 0 ? 16 : 0) - (session.paused ? 24 : 0)), height: 6)
+            if session.limit > 0 { Text(library.studyTime.clock).foregroundStyle(session.timeUp ? Theme.warning : .primary) }
+            else if session.config.showTimer {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let seconds = session.elapsed(at: context.date)
                     Text("\(seconds / 60):\(String(format: "%02d", seconds % 60))").foregroundStyle(session.reminder ? Theme.warning : .secondary)
@@ -140,6 +144,16 @@ struct StudyScreen: View {
             Text("\(session.left.asCards) übrig").font(.headline)
             Figures(new: session.new, learn: session.learn, due: session.due)
             if session.answered > 0 { Text("\(session.answered) schon beantwortet").font(.subheadline).foregroundStyle(.secondary) }
+            if session.limit > 0 {
+                Divider()
+                HStack {
+                    Text(session.timeUp ? "Nach dieser Karte ist Schluss" : "Noch \(library.studyTime.clock)").font(.subheadline.monospacedDigit())
+                    Spacer()
+                    if !session.timeUp {
+                        Button(session.paused ? "Weiter" : "Pause") { session.setPaused(!session.paused); showsCounts = false }.buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    }
+                }
+            }
         }
         .frame(width: 250, alignment: .leading).padding(20)
     }
@@ -149,6 +163,7 @@ struct StudyScreen: View {
             Button { session.replay() } label: { Label("Ton erneut abspielen", glyph: .volume) }
         }
         Menu { FlagPicker(flag: flag) { session.flag($0) } } label: { FlagPicker.label("Markierung", flag) }
+        Menu { StudyTimeChoices(asks: $asksTime) { session.setLimit($0) } } label: { Label("Lernzeit", glyph: .time) }
         Divider()
         Button { session.bury() } label: { Label("Bis morgen zurückstellen", glyph: .moon) }
         Button { session.suspend() } label: { Label("Aussetzen", glyph: .pause) }
@@ -191,6 +206,23 @@ struct StudyScreen: View {
     }
 
     // MARK: Fertig
+
+    /// Die gewählte Zeit ist um, es warten aber noch Karten.
+    private var rest: some View {
+        VStack(spacing: 28) {
+            VStack(spacing: 10) {
+                Icon(.time, size: 44).foregroundStyle(Theme.due)
+                Text("\(session.limit.asMinutes) geschafft").font(.title2.weight(.semibold))
+                Text("\(session.answered.asAnswers), \(session.left) übrig").foregroundStyle(.secondary)
+            }
+            VStack(spacing: 12) {
+                MainButton("Weiterlernen") { session.setLimit(session.limit) }
+                Button("Zur Übersicht") { session.end() }.buttonStyle(.glass).controlSize(.large)
+            }
+            .frame(maxWidth: 300)
+        }
+        .padding(24)
+    }
 
     private var finished: some View {
         VStack(spacing: 28) {
@@ -265,7 +297,7 @@ struct MoreSheet: View {
             }
             .navigationTitle("Mehr lernen").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen", role: .cancel) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } label: { Label("Abbrechen", glyph: .close) } }
                 ToolbarItem(placement: .confirmationAction) { Button("Lernen") { start() } }
             }
         }
