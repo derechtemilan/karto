@@ -12,6 +12,8 @@ enum Look {
 extension Int {
     var asCardsLeft: String { self == 1 ? L("Karte übrig") : L("Karten übrig") }
     var asMinutes: String { self == 1 ? L("1 Minute") : L("\(self) Minuten") }
+    /// Für Schätzungen: ab zwei Stunden in Stunden, genauer ist die Zahl ohnehin nicht.
+    var asEffort: String { self < 120 ? asMinutes : L("\(Int((Double(self) / 60).rounded())) Stunden") }
 }
 
 // MARK: Karten übrig, klein und länglich
@@ -27,7 +29,7 @@ struct LeftView: View {
                     Text(today.left, format: .number).font(Look.display(52)).lineLimit(1).minimumScaleFactor(0.5).frame(height: 54, alignment: .leading).widgetAccentable()
                     Text(today.left.asCardsLeft).font(.subheadline.weight(.medium)).opacity(0.8)
                     Spacer(minLength: 4)
-                    if wide { Text("Etwa \(today.minutes.asMinutes)").font(.footnote).opacity(0.75).lineLimit(1).minimumScaleFactor(0.8) } else { Counts(day: today, large: false) }
+                    if wide { Text("Etwa \(today.minutes.asEffort)").font(.footnote).opacity(0.75).lineLimit(1).minimumScaleFactor(0.8) } else { Counts(day: today, large: false) }
                 }
             }
             .frame(maxWidth: decks.isEmpty ? .infinity : 104, maxHeight: .infinity, alignment: .topLeading)
@@ -179,7 +181,7 @@ struct OverviewView: View {
                         Text(today.left, format: .number).font(Look.display(40))
                         Text(today.left.asCardsLeft).font(.headline)
                         Spacer(minLength: 4)
-                        Text("\(today.minutes) Min").font(.subheadline).opacity(0.75).accessibilityLabel("Etwa \(today.minutes.asMinutes)")
+                        Text(today.minutes < 120 ? L("\(today.minutes) Min") : L("\(Int((Double(today.minutes) / 60).rounded())) Std")).font(.subheadline).opacity(0.75).accessibilityLabel("Etwa \(today.minutes.asEffort)")
                     }
                     .lineLimit(1).minimumScaleFactor(0.7)
                     Spacer(minLength: 4)

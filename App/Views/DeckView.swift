@@ -81,7 +81,7 @@ struct DeckView: View {
     private func subtitle(_ deck: Deck, _ minutes: Int) -> String {
         if library.isArchived(deck) { return L("Im Archiv, \(deck.total.asCards)") }
         if deck.total == 0 { return L("Noch keine Karten") }
-        if deck.ready > 0 { return L("\(deck.ready.asCards), etwa \(minutes.asMinutes)") }
+        if deck.ready > 0 { return L("\(deck.ready.asCards), etwa \(minutes.asEffort)") }
         guard let future = graphs?.futureDue.futureDue, let next = future.filter({ $0.key > 0 && $0.value > 0 }).min(by: { $0.key < $1.key }) else { return L("Für heute geschafft") }
         let when = next.key == 1 ? L("morgen") : L("in \(next.key) Tagen")
         return L("Für heute geschafft, \(when) \(next.value == 1 ? L("kommt") : L("kommen")) \(Int(next.value).asCards)")

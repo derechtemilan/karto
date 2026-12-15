@@ -23,7 +23,10 @@ final class Gleichschritt: XCTestCase {
     func testMittel() throws { try run("mittel", perDay: 350) }
     func testGross() throws { try run("gross", perDay: 1_000) }
 
-    private func run(_ name: String, perDay: Int) throws {
+    /// 100.000 Karten aus Testsammlung mit KARTO_NUR=komplex, mit Pausen von bis zu drei Wochen. KARTO_START=<Zahl> würfelt einen anderen Ablauf.
+    func testKomplex() throws { try run("komplex", perDay: 1_200, pauses: true) }
+
+    private func run(_ name: String, perDay: Int, pauses: Bool = false) throws {
         let env = ProcessInfo.processInfo.environment
         guard let source = env["KARTO_SAMMLUNGEN"], let days = env["KARTO_TAGE"].flatMap(Int.init) else { throw XCTSkip("Nur auf Wunsch") }
         let base = FileManager.default.temporaryDirectory.appending(path: "karto-gleich-\(UUID().uuidString)"); defer { try? FileManager.default.removeItem(at: base) }
@@ -34,7 +37,7 @@ final class Gleichschritt: XCTestCase {
             return Side(root: root, core: core)
         }
         let anki = try side("anki", AnkiLearningCore(languages: ["en"])), karto = try side("karto", KartoLearningCore())
-        var answers = 0, resyncs = 0, dice = UInt64(days)
+        var answers = 0, resyncs = 0, dice = env["KARTO_START"].flatMap(UInt64.init) ?? UInt64(days), calendar = 0
         func roll(_ n: Int) -> Int { dice = dice &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Int((dice >> 33) % UInt64(n)) }
 
         for day in 0..<days {
@@ -52,7 +55,8 @@ final class Gleichschritt: XCTestCase {
                 for file in ["collection.anki2", "collection.anki2-wal", "collection.anki2-shm"] { try? FileManager.default.removeItem(at: karto.root.appending(path: file)) }
                 try FileManager.default.copyItem(at: anki.place.file, to: karto.place.file)
             }
-            for side in [anki, karto] { try nextDay(side.place.file) }
+            let off = pauses && roll(6) == 0 ? 2 + roll(20) : 1; calendar += off
+            for side in [anki, karto] { try nextDay(side.place.file, off) }
         }
         // Ankis Kern prüft beide Dateien. Meldet er bei KartoCore etwas, das er bei sich selbst nicht meldet, ist die Datei nicht in Ordnung.
         func problems(_ side: Side) throws -> String {
@@ -61,7 +65,7 @@ final class Gleichschritt: XCTestCase {
             return found.isEmpty ? "ohne Befund" : found.joined(separator: "; ")
         }
         _ = check("Datenbankprüfung", try problems(anki), try problems(karto), name)
-        print("GLEICH \(name): \(days) Tage, \(answers) Antworten, \(resyncs - ties) Tage mit Abweichung, \(ties) Tage wegen Gleichstand neu angesetzt")
+        print("GLEICH \(name): \(days) Lerntage über \(calendar) Tage, \(answers) Antworten, \(resyncs - ties) Tage mit Abweichung, \(ties) Tage wegen Gleichstand neu angesetzt")
         for (what, count) in checks.sorted(by: { $0.key < $1.key }) { print("GLEICH   \(what): \(count - (report[what]?.count ?? 0))/\(count) gleich") }
         for (what, list) in report.sorted(by: { $0.key < $1.key }) { for line in list.prefix(6) { print("ABWEICHUNG \(what): \(line)") } }
         XCTAssertEqual(report.values.reduce(0) { $0 + $1.count }, 0)
@@ -94,6 +98,11 @@ final class Gleichschritt: XCTestCase {
         // Jede zweite Runde stattdessen eine Übung, deren Antworten nicht zählen.
         if round % 2 == 1, let deck = decks.first(where: { !$0.filtered && $0.total > 20 }) { _ = try core.startExtra(round % 4 == 1 ? .all : .forgot, amount: round % 4 == 1 ? 60 : 30, deck: deck.id) }
         else if let deck = decks.first(where: { !$0.filtered && $0.total > 20 }) { _ = try? core.addSearchDeck(name: "Auswahl \(round)", search: "deck:\"\(deck.name)\" -is:suspended", limit: 25, weakestFirst: round % 2 == 0) }
+    }
+
+    /// Dasselbe Zeichen, zwei Schreibweisen: Im Attribut liest der Browser beide gleich.
+    private func plain(_ html: String) -> String {
+        [("&#x3C;", "&lt;"), ("&#x3E;", "&gt;"), ("&#x22;", "&quot;"), ("&#x26;", "&amp;")].reduce(html) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
     }
 
     private func describe(_ nodes: [DeckNode], _ path: String = "") -> [String] {
@@ -148,7 +157,7 @@ final class Gleichschritt: XCTestCase {
                 guard check("Knöpfe", x.intervals.joined(separator: " "), y.intervals.joined(separator: " "), "\(place) Karte \(x.card)") else { return false }
                 if step % 5 == 0 {
                     let f = try a.render(card: x.card.id), g = try b.render(card: y.card.id)
-                    _ = check("Kartenbild", "\(f)", "\(g)", place)
+                    _ = check("Kartenbild", plain("\(f)"), plain("\(g)"), place)
                 }
                 switch roll(60) {
                 case 0: trail.append("Markieren \(x.card.id)"); try a.flag([x.card.id], step % 8); try b.flag([x.card.id], step % 8)
@@ -189,12 +198,13 @@ final class Gleichschritt: XCTestCase {
         return same
     }
 
-    /// Schiebt die Sammlung um einen Tag zurück, für beide Kerne gleich.
-    private func nextDay(_ file: URL) throws {
+    /// Schiebt die Sammlung um ganze Tage zurück, für beide Kerne gleich.
+    private func nextDay(_ file: URL, _ days: Int) throws {
+        let s = days * 86_400
         let db = try SQLiteFile(file, readOnly: false)
-        for sql in ["update col set crt = crt - 86400", "update cards set due = due - 86400 where due > 1000000000", "update cards set odue = odue - 86400 where odue > 1000000000",
-                    "update cards set data = json_set(data, '$.lrt', json_extract(data, '$.lrt') - 86400) where data like '%\"lrt\"%'",
-                    "update revlog set id = -(id - 86400000)", "update revlog set id = -id", "pragma wal_checkpoint(truncate)"] { try db.run(sql) }
+        for sql in ["update col set crt = crt - \(s)", "update cards set due = due - \(s) where due > 1000000000", "update cards set odue = odue - \(s) where odue > 1000000000",
+                    "update cards set data = json_set(data, '$.lrt', json_extract(data, '$.lrt') - \(s)) where data like '%\"lrt\"%'",
+                    "update revlog set id = -(id - \(s)000)", "update revlog set id = -id", "pragma wal_checkpoint(truncate)"] { try db.run(sql) }
     }
 }
 #endif

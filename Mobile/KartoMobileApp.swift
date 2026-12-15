@@ -12,7 +12,11 @@ struct KartoMobileApp: App {
     init() {
         // Ton der Karten soll auch bei stummgeschaltetem iPhone kommen, ohne Musik zu unterbrechen.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.mixWithOthers])
-        do { _library = State(initialValue: try Library()) }
+        do {
+            let library = try Library()
+            _library = State(initialValue: library)
+            Self.secure(library)
+        }
         catch { _failure = State(initialValue: error.localizedDescription) }
     }
 
@@ -73,7 +77,17 @@ struct KartoMobileApp: App {
         }
     }
 
-    /// Anki legt höchstens alle halbe Stunde eine Sicherung an und räumt alte selbst auf.
+    /// Bis zur Umstellung schrieb Ankis Kern diese Sammlung. Bevor der eigene zum ersten Mal etwas ändert, entsteht einmal eine Sicherung.
+    private static func secure(_ library: Library) {
+        let key = "coreSecured"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        do {
+            if !library.flatDecks.isEmpty || !library.flatArchive.isEmpty { try library.backup() }
+            UserDefaults.standard.set(true, forKey: key)
+        } catch { library.errorMessage = L("Sicherung: \(error.localizedDescription)") }
+    }
+
+    /// Der Kern legt höchstens alle halbe Stunde eine Sicherung an und räumt alte selbst auf.
     private func backup(_ library: Library) {
         guard library.busy == nil else { return }
         let app = UIApplication.shared

@@ -38,6 +38,8 @@ struct StudyStats {
 
 extension Int {
     var asMinutes: String { self == 1 ? L("1 Minute") : L("\(self) Minuten") }
+    /// Für Schätzungen: ab zwei Stunden in Stunden, genauer ist die Zahl ohnehin nicht.
+    var asEffort: String { self < 120 ? asMinutes : L("\(Int((Double(self) / 60).rounded())) Stunden") }
     var asCards: String { self == 1 ? L("1 Karte") : L("\(formatted()) Karten") }
     var asDuration: String { self >= 120 ? L("\(self / 60) Std \(self % 60) Min") : L("\(self) Min") }
 }

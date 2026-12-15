@@ -36,6 +36,9 @@ targetTemplates:
         # Zeigt die Sprachwahl in den iOS-Einstellungen immer, auch wenn das iPhone nur eine Sprache kennt.
         UIPrefersShowingLanguageSettings: true
         UILaunchScreen: {}
+        LSApplicationCategoryType: public.app-category.education
+        # Nur HTTPS und Prüfsummen, keine eigene Verschlüsselung.
+        ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         LSSupportsOpeningDocumentsInPlace: false
         CFBundleDocumentTypes:
@@ -106,12 +109,12 @@ targets:
         CODE_SIGN_ENTITLEMENTS: App/Karto.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-  # iPhone-App: nur Lernen. Kern, Sitzung und Kartenanzeige kommen vom Mac.
+  # iPhone-App: nur Lernen. Sitzung und Kartenanzeige teilt sie mit dem Mac. Der Kern ist Kartos eigener, Ankis Code steckt nicht darin.
   KartoMobile:
     templates: [Phone]
     sources:
       - path: App/Core
-        excludes: ["Karto"]
+        excludes: ["Anki"]
       - path: App/Resources/AppIcon.icon
     # Sync über iCloud: unsichtbarer Ordner im Container von Karto.
     entitlements:
@@ -123,7 +126,7 @@ targets:
         # Gemeinsamer Ordner mit den Widgets.
         com.apple.security.application-groups: [group.app.karto]
     dependencies:
-      - package: AnkiCore
+      - package: KartoCore
       - target: KartoWidget
     info:
       path: Mobile/Info.plist
@@ -132,10 +135,10 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Karto
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KARTO_KERN"
         PRODUCT_BUNDLE_IDENTIFIER: $(KARTO_ID)
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-  # Testfassung mit dem eigenen Lernkern, siehe PLAN-KERN.md. Oranges Icon, eigene Kennung, ohne Widgets. Sync nur gegen einen Testordner.
-  # Kommt ganz ohne Ankis Kern aus.
+  # Testfassung neben der echten App, siehe PLAN-KERN.md. Oranges Icon, eigene Kennung und Sammlung, ohne Widgets. Sync nur gegen einen Testordner.
   KartoKern:
     templates: [Phone]
     sources:
@@ -153,7 +156,7 @@ targets:
         PRODUCT_NAME: KartoKern
         PRODUCT_MODULE_NAME: Karto
         PRODUCT_BUNDLE_IDENTIFIER: app.karto.kern
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KARTO_KERN"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KARTO_KERN KARTO_TESTFASSUNG"
         ASSETCATALOG_COMPILER_APPICON_NAME: KernIcon
   # Widgets für den Home-Bildschirm. Sie lesen nur, was die App hinterlegt, und kommen ohne Ankis Kern aus.
   KartoWidget:
@@ -206,6 +209,7 @@ targets:
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Karto.app/Karto"
         BUNDLE_LOADER: "$(TEST_HOST)"
         SWIFT_VERSION: "5.10"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KARTO_KERN"
         GENERATE_INFOPLIST_FILE: YES
   KartoKernTests:
     type: bundle.unit-test

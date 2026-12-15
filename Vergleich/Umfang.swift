@@ -13,6 +13,8 @@ final class Umfang: XCTestCase {
     }
     private var report: [String: [String]] = [:], checks: [String: Int] = [:], base = FileManager.default.temporaryDirectory
     private var env: [String: String] { ProcessInfo.processInfo.environment }
+    /// KARTO_NAMEN=komplex nimmt statt der üblichen Sammlungen eine andere.
+    private func names(_ usual: String...) -> [String] { env["KARTO_NAMEN"]?.components(separatedBy: ",") ?? usual }
 
     override func setUpWithError() throws {
         guard env["KARTO_SAMMLUNGEN"] != nil else { throw XCTSkip("Nur auf Wunsch") }
@@ -62,7 +64,7 @@ final class Umfang: XCTestCase {
 
     func testAendern() throws {
         let rounds = env["KARTO_RUNDEN"].flatMap(Int.init) ?? 60
-        for name in ["klein", "mittel"] {
+        for name in names("klein", "mittel") {
             let (a, b) = try pair(name)
             var dice = UInt64(rounds + name.count)
             func roll(_ n: Int) -> Int { dice = dice &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Int((dice >> 33) % UInt64(max(1, n))) }
@@ -147,7 +149,7 @@ final class Umfang: XCTestCase {
 
     /// Nach jeder Änderung und dem Widerrufen steht wieder genau dasselbe in der Datei, nach dem Wiederholen wieder die Änderung.
     func testWiderrufen() throws {
-        let (_, b) = try pair("mittel")
+        let (_, b) = try pair(names("mittel")[0])
         func dump(_ since: Int64) throws -> [String: [String]] { try b.core.close(); defer { try? b.core.open(b.place) }; return try Dateivergleich.dump(b.place.file, since: since) }
         try b.core.open(b.place)
         let cards = try b.core.search("deck:*", sort: "noteCrt", reverse: false), paths = try b.core.deckPaths().sorted()
@@ -188,10 +190,11 @@ final class Umfang: XCTestCase {
         "re:Nie", "re:^Frage", "re:\\d{3}", "re:(", "re:(?i)niere", "nc:Uber", "nc:niere", "w:Niere", "w:Nier", "w:Nier*", "sc:Niere", "has-cd:x", "has:x",
         "Front:Niere", "Front:*Niere*", "Front:", "Front:_*", "front:*", "Fr*:*a*", "Back:*a*", "Front:re:a$", "Front:nc:*u*", "Gibtesnicht:x", "\"Front:*a b*\"", "Front:\"*a*\"", "*:*Niere*",
         "and", "or", "Niere or", "or Niere", "Niere and", "()", "(", ")", "(Niere", "Niere)", "\"", "\"Niere", "\"\"", "-", "--Niere", "\\", "\\x", "\\*", "\\_", "\\\"", "a\\:b", "\\(x\\)", "%", "'", "';drop table cards;--", "<br>", "&amp;", "  Niere  ", "Niere\tHerz", "Niere　Herz", ":x", "deck:", "prop:", "added:", "added:0", "added:-1", "edited:0", "dupe:1,x",
+        "解剖", "東京", "とうきょう", "عاصمة", "ẞ", "ß", "É", "nc:unicode", "🧠", "int_0", "tag:日本語", "tag:fach", "tag:fach::*", "tag:prüfung::2026::1*", "tag:PRÜFUNG", "tag:x_y", "tag:x\\_y", "deck:*Herz*", "deck:a\\_b\\*c*", "deck:Übung*", "deck:übung*", "note:\"Vokabel breit\"", "Wort:*1*", "Beispiel:", "card:6", "card:Karte*", "preset:\"Profil 3\"", "dupe:1", "prop:lapses>=10 tag:Wichtig -is:suspended",
         "deck:\"Fach 001\" is:due", "(is:due or is:new) deck:*", "deck:\"Fach 001\" (is:new -is:suspended or -is:learn is:due -is:suspended)", "-(is:new or is:due) rated:30", "tag:leech or flag:1", "is:review prop:ivl>=21 -is:suspended",
     ]
     func testSuchen() throws {
-        for name in ["klein", "mittel", "gross"] {
+        for name in names("klein", "mittel", "gross") {
             let (a, b) = try pair(name)
             try a.core.open(a.place); try b.core.open(b.place)
             let paths = try a.core.deckPaths().sorted(), cards = try a.core.search("deck:*", sort: "noteCrt", reverse: false)
@@ -290,7 +293,7 @@ final class Umfang: XCTestCase {
 
     func testDateien() throws {
         let start = Int64(Date.now.timeIntervalSince1970 * 1000)
-        let (source, spare) = try pair("mittel"); _ = spare
+        let (source, spare) = try pair(names("mittel")[0]); _ = spare
         try source.core.open(source.place)
         let client = (source.core as! AnkiLearningCore).client, cards = try source.core.search("deck:*", sort: "noteCrt", reverse: false), paths = try source.core.deckPaths().sorted()
         for (name, text) in [("bild.png", "eins"), ("ton ä.mp3", "zwei"), ("_stil.css", "drei"), ("unbenutzt.png", "vier")] { try Data(text.utf8).write(to: source.place.media.appending(path: name)) }
@@ -311,11 +314,11 @@ final class Umfang: XCTestCase {
         }
         // In eine andere, in eine verwandte und in dieselbe Sammlung, jeweils mit beiden Kernen.
         func media(_ side: Side) -> String { ((try? FileManager.default.contentsOfDirectory(atPath: side.place.media.path)) ?? []).sorted().map { name in "\(name):\((try? String(contentsOf: side.place.media.appending(path: name), encoding: .utf8)) ?? "")" }.joined(separator: ", ") }
-        for into in ["klein", "mittel"] { for (what, file) in packages { for progress in [true, false] { for options in [true, false] {
+        for into in ["klein", names("mittel")[0]] { for (what, file) in packages { for progress in [true, false] { for options in [true, false] {
             let (a, b) = try pair(into), label = "\(what) → \(into), Lernstand \(progress), Optionen \(options)"
             for side in [a, b] {
                 try Data("anders".utf8).write(to: side.place.media.appending(path: "bild.png")); try side.core.open(side.place)
-                if into == "mittel" { try side.core.deleteNotes(of: Array(cards.prefix(60))); try side.core.renameDeck(side.core.deckID(path: paths[3]), to: "Umbenannt") }
+                if into != "klein" { try side.core.deleteNotes(of: Array(cards.prefix(60))); try side.core.renameDeck(side.core.deckID(path: paths[3]), to: "Umbenannt") }
             }
             settle()
             let (x, xe) = result { try a.core.importPackage(file, progress: progress, options: options) }, (y, ye) = result { try b.core.importPackage(file, progress: progress, options: options) }
@@ -361,7 +364,7 @@ final class Umfang: XCTestCase {
     // MARK: Tempo
 
     func testTempo() throws {
-        for name in ["mittel", "gross"] {
+        for name in names("mittel", "gross") {
             let (a, b) = try pair(name)
             func time(_ what: String, runs: Int = 9, _ work: (Side) throws -> Void) throws {
                 var lines: [String] = []

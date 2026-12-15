@@ -1,6 +1,6 @@
 # Eigener Kern für das iPhone: Plan
 
-Stand 16.12.2026. Etappe 0 bis 6 sind umgesetzt, Ergebnisse in `docs/messungen/`. Etappe 0 bis 5 sind auf Mac und iPhone gemessen, offen ist die Messung von Etappe 6 auf dem iPhone. Danach folgt Etappe 7. Keine Rechtsberatung.
+Stand 16.12.2026. Etappe 0 bis 6 sind umgesetzt, Ergebnisse in `docs/messungen/`. Etappe 0 bis 5 sind auf Mac und iPhone gemessen, offen ist die Messung von Etappe 6 auf dem iPhone. Von Etappe 7 ist die Umstellung der iPhone-App fertig. Keine Rechtsberatung.
 
 ## Ziel
 
@@ -191,8 +191,8 @@ Heute legt Karto die Sammlung als Datei in iCloud oder Google Drive und führt s
 
 ### Etappe 7: Umstellen und veröffentlichen
 
-1. Beide Kerne laufen in der Testfassung zwei Wochen nebeneinander auf einer Kopie deiner Sammlung, Abweichungen werden protokolliert. Diese Fassung bleibt auf deinem Gerät.
-2. Danach fliegt `AnkiCore` aus dem iPhone-Ziel. Ein Prüfschritt sucht im fertigen Programm nach Resten.
+1. ~~Zwei Wochen Probelauf~~ Ersetzt durch Simulation (Entscheidung vom 16.12.2026): beide Kerne lernen dieselbe komplexe Sammlung mit 100.000 Karten, mehrere zufällige Abläufe über je 40 Lerntage mit Pausen. Echte Zufallsauswahl prüft ein Chi-Quadrat-Test (`Vergleich/Zufallsprobe.swift`).
+2. Erledigt: `AnkiCore` ist aus dem iPhone-Ziel. Im fertigen Programm nennen nur Dateinamen und eigene Hinweistexte Anki. Beim ersten Öffnen nach der Umstellung entsteht eine Sicherung.
 3. Ähnlichkeitsprüfung der beiden Codebasen, dann ein kurzer Blick von jemandem mit Lizenzwissen.
 4. Lizenzhinweise, README und Website anpassen. „Enthält Anki“ verschwindet auf dem iPhone, „Kompatibel mit Anki-Dateien“ und der Hinweis auf die fehlende Verbindung zu Anki bleiben.
 5. Einreichen.

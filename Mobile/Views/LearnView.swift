@@ -88,7 +88,7 @@ struct LearnView: View {
                     }
                 }
             // Bleibt beim Suchen unsichtbar stehen. Ändert sich die Höhe der Leiste, rutscht die Liste beim Zurückkehren kurz darunter.
-            if minutes > 0 { HeaderSubtitle(text: L("Etwa \(minutes.asMinutes)")).modifier(Pinned()).modifier(Fade(shown: !searching)) }
+            if minutes > 0 { HeaderSubtitle(text: L("Etwa \(minutes.asEffort)")).modifier(Pinned()).modifier(Fade(shown: !searching)) }
         }
         .modifier(HeaderSpace())
     }
@@ -412,7 +412,7 @@ struct DeckPage: View {
     private func subtitle(_ deck: Deck) -> String {
         if library.isArchived(deck) { return L("Im Archiv, \(deck.total.asCards)") }
         if deck.total == 0 { return L("Noch keine Karten") }
-        if deck.ready > 0 { return L("\(deck.ready.asCards), etwa \(StudyStats.minutes(new: deck.new, learn: deck.learn, due: deck.due, seconds: seconds).asMinutes)") }
+        if deck.ready > 0 { return L("\(deck.ready.asCards), etwa \(StudyStats.minutes(new: deck.new, learn: deck.learn, due: deck.due, seconds: seconds).asEffort)") }
         guard let next = graphs?.upcoming.filter({ $0.key > 0 && $0.value > 0 }).min(by: { $0.key < $1.key }) else { return L("Für heute geschafft") }
         return L("Für heute geschafft, \(next.key == 1 ? L("morgen") : L("in \(next.key) Tagen")) \(next.value == 1 ? L("kommt") : L("kommen")) \(Int(next.value).asCards)")
     }

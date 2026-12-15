@@ -64,8 +64,8 @@ final class Sync {
     /// Warum der Sync gerade nicht laufen kann.
     var unavailable: String? {
         if testFolder != nil { return nil }
-        #if KARTO_KERN
-        // Die Testfassung rührt die echte Cloud bis Etappe 7 nicht an. Geprüft wird gegen einen Ordner.
+        #if KARTO_TESTFASSUNG
+        // Die Testfassung rührt die echte Cloud nicht an. Geprüft wird gegen einen Ordner.
         return L("In dieser Testfassung ausgeschaltet")
         #else
         switch provider {

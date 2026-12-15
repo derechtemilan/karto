@@ -75,9 +75,11 @@ struct ProfileView: View {
                     NavigationLink { BackupPage() } label: { Label(L("Sicherungen"), glyph: .history) }
                 }
                 Section {
-                    Link(destination: URL(string: "https://github.com/ankitects/anki")!) { LabeledContent("Enthält Anki", value: "AGPL 3.0") }
+                    Link(destination: Website.support) { Text("Hilfe") }
+                    Link(destination: Website.privacy) { Text("Datenschutz") }
+                    NavigationLink("Lizenzen") { LicensePage() }
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
-                }
+                } footer: { Text("Karto liest und schreibt Anki-Dateien, steht aber in keiner Verbindung zu Anki.") }
             }
             .safeAreaBar(edge: .top) { Header(L("Konto")) }
             .navigationTitle("Konto").toolbarVisibility(.hidden, for: .navigationBar)

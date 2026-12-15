@@ -3357,17 +3357,6 @@
         }
       }
     },
-    "Enthält Anki" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Includes Anki"
-          }
-        }
-      }
-    },
     "Er ersetzt deine ganze Sammlung. Der jetzige Stand wird vorher gesichert." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10316,6 +10305,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The two collections don’t match. Nothing was changed on this device."
+          }
+        }
+      }
+    },
+    "Hilfe" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Help"
+          }
+        }
+      }
+    },
+    "Datenschutz" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy"
+          }
+        }
+      }
+    },
+    "Lizenzen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Licenses"
+          }
+        }
+      }
+    },
+    "Karto liest und schreibt Anki-Dateien, steht aber in keiner Verbindung zu Anki." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karto reads and writes Anki files but is not affiliated with Anki."
+          }
+        }
+      }
+    },
+    "Sicherung: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup: %@"
+          }
+        }
+      }
+    },
+    "%lld Stunden" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld hours"
+          }
+        }
+      }
+    },
+    "%lld Std" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld hr"
           }
         }
       }

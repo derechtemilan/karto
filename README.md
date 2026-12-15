@@ -28,11 +28,11 @@ Links stehen die Stapel wie ein Chatverlauf, ein Klick zeigt die Übersicht des 
 
 Konto: Anmeldung mit E-Mail und Passwort über Supabase, freiwillig.
 
-Sync: In den Einstellungen unter „Sync“ an- und ausschaltbar, anfangs aus. Speicherort ist das eigene iCloud oder Google Drive, Karto betreibt keinen Server. Abgeglichen werden Karten, Stapel, Optionen, Lernstand und alle Antworten, also auch die Statistik, auf Wunsch auch Bilder und Audio. Zum Zusammenführen startet Karto kurz Ankis eigenen Sync-Server auf dem Gerät (`App/Store/SyncRun.swift`). Für Google Drive nutzt Karto einen eigenen OAuth-Client (`GoogleDrive.clientID`) mit Zugriff nur auf den versteckten App-Ordner.
+Sync: In den Einstellungen unter „Sync“ an- und ausschaltbar, anfangs aus. Speicherort ist das eigene iCloud oder Google Drive, Karto betreibt keinen Server. Abgeglichen werden Karten, Stapel, Optionen, Lernstand und alle Antworten, also auch die Statistik, auf Wunsch auch Bilder und Audio. Der Ablauf steht in `App/Store/SyncRun.swift`. Zum Zusammenführen startet der Mac kurz Ankis eigenen Sync-Server auf dem Gerät, auf dem iPhone erledigt das KartoCore. Für Google Drive nutzt Karto einen eigenen OAuth-Client (`GoogleDrive.clientID`) mit Zugriff nur auf den versteckten App-Ordner.
 
 ## iPhone
 
-`Mobile/` ist eine eigene App nur zum Lernen: Stapel, Lernansicht mit Liquid Glass, Statistik, Suche, Anmeldung und die wichtigsten Einstellungen. Kern, Lernsitzung, Kartenanzeige und Konto teilt sie sich mit dem Mac. Sie braucht iOS 26.
+`Mobile/` ist eine eigene App nur zum Lernen: Stapel, Lernansicht mit Liquid Glass, Statistik, Suche, Anmeldung und die wichtigsten Einstellungen. Lernsitzung, Kartenanzeige und Konto teilt sie sich mit dem Mac. Der Lernkern ist Kartos eigener, KartoCore (MIT, eigenes Repo). Ankis Kern steckt nicht in der iPhone-App. Sie braucht iOS 26.
 
 Karten kommen als `.apkg` oder `.colpkg` aufs iPhone, per AirDrop oder über Dateien. Mit Sync zeigen Mac und iPhone dasselbe, auch Archiv und Prüfungstermine.
 
@@ -44,7 +44,7 @@ Anki überträgt Einstellungen nur als Ganzes, das zuletzt geänderte Gerät gew
 
 `Widget/` enthält drei Widgets für den Home-Bildschirm: übrige Karten, Analyse und beides zusammen. Die App hinterlegt ihre Zahlen im gemeinsamen Ordner `group.app.karto`, samt den Zahlen der nächsten Tage.
 
-Im Schema `KartoMobile` bauen. Für ein echtes iPhone `Mobile/Team.xcconfig` mit `DEVELOPMENT_TEAM = …` anlegen.
+Vor dem Bauen `./scripts/kartocore.sh` ausführen, das holt KartoCore aus dem Nachbarordner. `./scripts/lizenzen.py` schreibt danach die Lizenztexte für die App neu. Im Schema `KartoMobile` bauen. `KartoKern` ist eine Testfassung mit orangem Icon, die daneben läuft und nur gegen einen Testordner abgleicht. Für ein echtes iPhone `Mobile/Team.xcconfig` mit `DEVELOPMENT_TEAM = …` anlegen.
 
 ## Bauen
 
@@ -65,4 +65,4 @@ Veröffentlichen: `./scripts/publish.sh 1.1 "- Neue Ablage"` setzt die Version, 
 
 ## Lizenz
 
-AGPL-3.0-or-later. Enthält Code von [Anki](https://github.com/ankitects/anki) (AGPL-3.0), [MathJax](https://www.mathjax.org) (Apache-2.0) und Icons von [MingCute](https://github.com/Richard9394/MingCute) (Apache-2.0). Karto steht in keiner Verbindung zu Anki.
+AGPL-3.0-or-later. Die Mac-App enthält Code von [Anki](https://github.com/ankitects/anki) (AGPL-3.0), [MathJax](https://www.mathjax.org) (Apache-2.0) und Icons von [MingCute](https://github.com/Richard9394/MingCute) (Apache-2.0). Karto steht in keiner Verbindung zu Anki.

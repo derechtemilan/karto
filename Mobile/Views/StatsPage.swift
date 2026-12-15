@@ -37,7 +37,7 @@ struct StatsPage: View {
                 HStack(spacing: 12) {
                     tile(stats.retention.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "–", L("Behalten"))
                     tile(Self.short(stats.minutes), L("Lernzeit"))
-                    tile((Double(stats.answers) / Double(days)).formatted(.number.precision(.fractionLength(0...1))), L("Pro Tag"))
+                    tile((Double(stats.answers) / Double(days)).formatted(.number.precision(.fractionLength(0...(stats.answers < days * 100 ? 1 : 0)))), L("Pro Tag"))
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 box { ActivityGrid(graphs: graphs) }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Wählt den Lernkern. Die Fassung „Karto Kern“ nutzt den eigenen, alle anderen Ankis.
+/// Wählt den Lernkern. Auf dem iPhone läuft Kartos eigener, auf dem Mac Ankis.
 enum Cores {
     #if DEBUG && !KARTO_KERN
     nonisolated(unsafe) static var other: (() throws -> any LearningCore)?

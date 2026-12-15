@@ -14,7 +14,7 @@ struct TodayView: View {
         let seconds = stats?.pace ?? 8
         let minutes = library.decks.reduce(0) { $0 + StudyStats.minutes(new: $1.new, learn: $1.learn, due: $1.due, seconds: seconds) }
         VStack(spacing: 0) {
-            PageBar(title: L("Heute"), detail: library.totalReady > 0 ? L("\(library.totalReady.asCards), etwa \(minutes.asMinutes)") : "") { EmptyView() }
+            PageBar(title: L("Heute"), detail: library.totalReady > 0 ? L("\(library.totalReady.asCards), etwa \(minutes.asEffort)") : "") { EmptyView() }
             if hasCards {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 36) {
@@ -49,7 +49,7 @@ struct TodayView: View {
             HStack(alignment: .center, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(next.name).font(.system(size: 26, weight: .semibold)).lineLimit(2)
-                    Text("\(next.ready.asCards), etwa \(StudyStats.minutes(new: next.new, learn: next.learn, due: next.due, seconds: seconds).asMinutes)").font(.system(size: 14)).foregroundStyle(.secondary)
+                    Text("\(next.ready.asCards), etwa \(StudyStats.minutes(new: next.new, learn: next.learn, due: next.due, seconds: seconds).asEffort)").font(.system(size: 14)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 12)
                 StudyTimeButton()
