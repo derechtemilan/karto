@@ -32,6 +32,8 @@ final class SnapshotTests: XCTestCase {
         defer { Provider.gemini.customPath = "" }
         let decks = library.decks
         let big = try XCTUnwrap(decks.max { $0.total < $1.total }), math = decks.first { $0.name == "Mathematik" } ?? big
+        let update = Updater.Release(version: "1.1", notes: "- Prüfungstermin je Stapel\n- Lernzeit mit Pause\n- Ablage für Folien und Skripte", file: root)
+        defer { Updater.shared.show(.idle) }
         let scenes: [(String, CGFloat, () async -> Void)] = [
             ("heute", 1240, { library.go(.today) }),
             ("heute-agent", 1240, { library.go(.today); library.showAgent = true }),
@@ -194,6 +196,9 @@ final class SnapshotTests: XCTestCase {
                 Menus.shared.show([.item("Bearbeiten", keys: "E", glyph: .edit) {}, .item("Mit Agent überarbeiten", keys: "A", glyph: .chat) {}, .menu("Markierung", glyph: .flag) { library.flagMenu(current: 2) { _ in } }, .divider, .item("Aussetzen", keys: "S", glyph: .pause) {}, .item("Löschen", keys: "⌫", destructive: true, glyph: .delete) {}], at: .init(x: 1160, y: 11, width: 30, height: 30), owner: UUID())
                 Menus.shared.row = 2; Menus.shared.open = 2; Menus.shared.subrow = 2
             }),
+            ("update-dialog", 1240, { library.go(.today); Updater.shared.show(.found(update)); library.sheet = .update }),
+            ("update-laden", 1240, { library.go(.today); Updater.shared.show(.loading(update, 0.4)); library.sheet = .update }),
+            ("update-bereit", 1240, { library.go(.today); Updater.shared.show(.ready(update, root)) }),
             ("palette", 1240, { library.go(.today); library.showPalette = true }),
             ("neue-karte", 1240, { library.draft = NoteDraft(); library.compose(in: math.id) }),
             ("neue-karte-inhalt", 1240, { library.draft = NoteDraft(); library.draft.deck = big.id; library.draft.type = library.usualType(in: big.id) ?? 0; library.draft.fields = ["What is <b>market research</b>?", "Systematic gathering of information", "Kurz: sammeln und deuten"]; library.go(.compose); library.showAgent = false }),
@@ -204,6 +209,7 @@ final class SnapshotTests: XCTestCase {
                 await Account.shared.signOut()
                 Menus.shared.close(); library.session = nil; library.agent.newChat(); library.showAgent = false; library.agent.draft = ""; library.agent.files = []; library.showPalette = false; library.sheet = nil; library.confirmation = nil; library.agent.popup = nil
                 window.setContentSize(.init(width: width, height: 800))
+                Updater.shared.show(.idle)
                 await prepare()
                 for _ in 0..<3 { keepDrawing(window); try await Task.sleep(for: .seconds(0.25)) }
                 try await Task.sleep(for: .seconds(1.4))

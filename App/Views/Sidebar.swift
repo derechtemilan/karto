@@ -97,7 +97,8 @@ struct Sidebar: View {
         Hairline(onSide: true)
         HStack(spacing: 4) {
             ProfileRow()
-            if Account.shared.session == nil { Button("Anmelden") { library.sheet = .login }.buttonStyle(QuietButtonStyle()).fixedSize() }
+            if Updater.shared.release != nil { Button("Update") { Updater.shared.open() }.buttonStyle(QuietButtonStyle()).fixedSize() }
+            else if Account.shared.session == nil { Button("Anmelden") { library.sheet = .login }.buttonStyle(QuietButtonStyle()).fixedSize() }
         }
         .padding(8)
         .task { await Account.shared.check() }
@@ -146,6 +147,7 @@ extension Sidebar {
 private struct ProfileRow: View {
     @Environment(Library.self) private var library
     private let account = Account.shared
+    private let updater = Updater.shared
     @AppStorage("profileName") private var name = ""
     @AppStorage("appearance") private var appearance = "system"
     var body: some View {
@@ -158,6 +160,7 @@ private struct ProfileRow: View {
             MenuEntry.divider
             MenuEntry.item("Anki übernehmen", glyph: .importFile) { library.go(.anki) }
             MenuEntry.item("Jetzt sichern", glyph: .storage) { do { try library.backup(); library.toast = "Gesichert" } catch { library.errorMessage = error.localizedDescription } }
+            MenuEntry.item(updater.title, enabled: updater.phase != .checking, glyph: .retry) { updater.open() }
             MenuEntry.divider
             if account.session == nil {
                 MenuEntry.item("Anmelden", glyph: .login) { library.sheet = .login }

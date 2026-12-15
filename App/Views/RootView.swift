@@ -102,6 +102,7 @@ struct SheetContent: View {
         case .deckText(let id): DeckTextSheet(deckID: id)
         case .editNote(let id): EditNoteSheet(noteID: id)
         case .profile: ProfileSheet()
+        case .update: UpdateSheet()
         case .login: LoginSheet()
         }
     }

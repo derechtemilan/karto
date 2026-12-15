@@ -22,9 +22,9 @@ struct KartoApp: App {
             Group {
                 if let library {
                     RootView().environment(library)
-                        .onAppear { delegate.library = library; Sync.shared.attach(library) }
+                        .onAppear { delegate.library = library; Sync.shared.attach(library); Updater.shared.start(library) }
                         // Am nächsten Tag gilt eine neue Menge für die Prüfung.
-                        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in if !Sync.shared.running { library.refreshExams() } }
+                        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in if !Sync.shared.running { library.refreshExams() }; Updater.shared.checkDaily() }
                         // Nach einer Lernrunde gleich abgleichen.
                         .onChange(of: library.session == nil) { _, ended in if ended { Task { await Sync.shared.now(quiet: true) } } }
                 } else {
@@ -70,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct KartoCommands: Commands {
     @Bindable var library: Library
     var body: some Commands {
+        CommandGroup(after: .appInfo) { Button(Updater.shared.title) { Updater.shared.open() }.disabled(Updater.shared.phase == .checking) }
         CommandGroup(replacing: .appSettings) {
             Button("Einstellungen") { library.go(.settings) }.keyboardShortcut(",")
         }

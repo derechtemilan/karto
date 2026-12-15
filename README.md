@@ -43,6 +43,8 @@ Icons: `scripts/import-icons.py` übernimmt MingCute-Symbole.
 
 Tests: `xcodebuild test -project Karto.xcodeproj -scheme Karto` und `swift test` in `Packages/AnkiCore`.
 
+Veröffentlichen: `./scripts/publish.sh 1.1 "- Neue Ablage"` setzt die Version, baut und notarisiert die DMG und stellt sie als Release auf GitHub. Karto sucht dort einmal am Tag und über „Nach Updates suchen“ im Profilmenü. Eingesetzt wird nur, was mit demselben Developer-ID-Zertifikat signiert ist.
+
 `KARTO_HOME=/pfad` startet mit einer separaten Sammlung.
 
 ## Lizenz
