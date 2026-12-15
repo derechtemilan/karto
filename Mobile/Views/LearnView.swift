@@ -22,7 +22,7 @@ struct LearnView: View {
     @State private var dragging = false
     @State private var due = false
     private static let reach: CGFloat = 70
-    @Namespace private var glass
+    @State private var width: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var still
     private var seconds: Double { graphs.map { StudyStats($0, days: 30).pace } ?? 8 }
 
@@ -45,10 +45,10 @@ struct LearnView: View {
                 else {
                     // Bleibt beim Suchen stehen, so ist die Liste danach noch an derselben Stelle.
                     // Solange die Filter noch da sind, zöge iOS den Scrolleffekt der Liste bis unter sie. Er läge als Kasten mit harter Kante über den Karten.
-                    list.scrollEdgeEffectHidden(results, for: .top).modifier(Layer(shown: !searching))
+                    list.scrollEdgeEffectHidden(results, for: .top).modifier(Fade(shown: !searching))
                     if results {
                         SearchResults(query: query, lift: minutes > 0 ? HeaderTitle.subline : 0) { path.append(.card($0)) }
-                            .modifier(Layer(shown: searching)).transition(.asymmetric(insertion: .opacity, removal: .identity))
+                            .modifier(Fade(shown: searching)).transition(.asymmetric(insertion: .opacity.animation(still ? nil : Fade.rise), removal: .identity))
                     }
                 }
             }
@@ -70,43 +70,72 @@ struct LearnView: View {
 
     // MARK: Leiste
 
-    /// Aus dem Suchsymbol wächst die Suchleiste, aus dem Importsymbol der Knopf zum Schließen.
+    /// Die Suchleiste wächst aus dem runden Suchknopf und läuft wieder in ihn zurück. Beides ist dieselbe Ansicht,
+    /// nur ihre Breite ändert sich. Zwei Ansichten im Wechsel würden springen.
     private var bar: some View {
-        GlassEffectContainer(spacing: 10) {
-            VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                if searching {
-                    HStack(spacing: 10) {
-                        Icon(.search, size: 20).foregroundStyle(.secondary)
-                        TextField("Text oder Schlagwort", text: $query)
-                            .focused($typing).submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
-                        if !query.isEmpty { Button { query = "" } label: { Icon(.close, size: 16).foregroundStyle(.secondary).frame(width: 28, height: 44) }.buttonStyle(.plain).accessibilityLabel("Eingabe löschen") }
+        VStack(alignment: .leading, spacing: 0) {
+            HeaderTitle(text: !hasCards ? "Karto" : library.totalReady == 0 ? "Geschafft" : library.totalReady.asCards).contentTransition(.numericText())
+                .padding(.trailing, hasCards ? 2 * (Self.knob + Self.gap) : Self.knob + Self.gap)
+                .modifier(Fade(shown: !searching))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                .overlay(alignment: .trailing) {
+                    GlassEffectContainer(spacing: Self.gap) {
+                        HStack(spacing: Self.gap) {
+                            if hasCards { field }
+                            side
+                        }
                     }
-                    .padding(.leading, 16).padding(.trailing, 10).frame(height: 46).frame(maxWidth: .infinity)
-                    .glassEffect(.regular.interactive(), in: .capsule).glassEffectID("search", in: glass)
-                    round(.close, "Suche schließen", id: "side") { closeSearch() }
-                } else {
-                    HeaderTitle(text: !hasCards ? "Karto" : library.totalReady == 0 ? "Geschafft" : library.totalReady.asCards).contentTransition(.numericText())
-                    Spacer(minLength: 8)
-                    if hasCards { round(.search, "Suchen", id: "search") { move { searching = true; results = true }; typing = true } }
-                    round(.importFile, "Importieren", id: "side") { flow.picking = true }
                 }
-            }
             // Bleibt beim Suchen unsichtbar stehen. Ändert sich die Höhe der Leiste, rutscht die Liste beim Zurückkehren kurz darunter.
-            if minutes > 0 { HeaderSubtitle(text: "Etwa \(minutes.asMinutes)").opacity(searching ? 0 : 1).accessibilityHidden(searching) }
-            }
+            if minutes > 0 { HeaderSubtitle(text: "Etwa \(minutes.asMinutes)").modifier(Fade(shown: !searching)) }
         }
         .modifier(HeaderSpace())
     }
-    private func round(_ glyph: Glyph, _ name: String, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Icon(glyph, size: 22).frame(width: 46, height: 46).contentShape(.circle) }
-            .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).glassEffectID(id, in: glass).accessibilityLabel(name)
+    private static let knob: CGFloat = HeaderTitle.row, gap: CGFloat = 10
+
+    private var field: some View {
+        let full = max(Self.knob, width - Self.knob - Self.gap)
+        return ZStack(alignment: .leading) {
+            // Immer in voller Breite gesetzt, so steht der Text still, während die Leiste ihn freigibt.
+            HStack(spacing: 10) {
+                TextField("Text oder Schlagwort", text: $query)
+                    .focused($typing).submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
+                if !query.isEmpty { Button { query = "" } label: { Icon(.close, size: 16).foregroundStyle(.secondary).frame(width: 28, height: 44) }.buttonStyle(.plain).accessibilityLabel("Eingabe löschen") }
+            }
+            .padding(.leading, 46).padding(.trailing, 10).frame(width: full, height: Self.knob)
+            .modifier(Fade(shown: searching))
+            Icon(.search, size: 22).padding(.leading, 12).opacity(searching ? 0.6 : 1).allowsHitTesting(false)
+        }
+        .frame(width: searching ? full : Self.knob, height: Self.knob, alignment: .leading)
+        .clipShape(.capsule)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .overlay {
+            if !searching { Button(action: openSearch) { Color.clear.contentShape(.circle) }.buttonStyle(.plain).accessibilityLabel("Suchen") }
+        }
     }
-    private var spring: Animation? { still ? nil : .spring(duration: 0.4, bounce: 0.15) }
-    private func move(_ change: @escaping () -> Void) { withAnimation(spring, change) }
+    /// Importieren, beim Suchen der Knopf zum Schließen.
+    private var side: some View {
+        Button { if searching { closeSearch() } else { flow.picking = true } } label: {
+            ZStack {
+                Icon(.importFile, size: 22).modifier(Fade(shown: !searching, shrinks: true))
+                Icon(.close, size: 22).modifier(Fade(shown: searching, shrinks: true))
+            }
+            .frame(width: Self.knob, height: Self.knob).contentShape(.circle)
+        }
+        .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel(searching ? "Suche schließen" : "Importieren")
+    }
+
+    private var motion: Animation? { still ? nil : .smooth(duration: 0.34) }
+    private func openSearch() {
+        withAnimation(motion) { searching = true; results = true } completion: {
+            // Die Tastatur hält die App kurz an, beim ersten Mal auch länger. Sie kommt erst, wenn die Leiste steht.
+            if searching { typing = true }
+        }
+    }
     private func closeSearch() {
         typing = false
-        withAnimation(spring) { searching = false } completion: {
+        withAnimation(motion) { searching = false } completion: {
             // Wer sofort wieder sucht, behält die Treffer.
             if !searching { results = false; query = "" }
         }
@@ -185,11 +214,16 @@ private struct Touch: UIGestureRecognizerRepresentable {
     }
 }
 
-/// Überblendet Startseite und Suche.
-private struct Layer: ViewModifier {
+/// Überblendet Startseite und Suche. Das Alte geht zügig, das Neue kommt etwas später, so liegen beide kaum übereinander.
+private struct Fade: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var still
     let shown: Bool
+    /// Für Symbole auf Glas. Dort bliebe beim reinen Ausblenden bis zum Schluss ein Rest stehen.
+    var shrinks = false
+    static let rise = Animation.easeOut(duration: 0.24).delay(0.1)
     func body(content: Content) -> some View {
-        content.opacity(shown ? 1 : 0).allowsHitTesting(shown).accessibilityHidden(!shown)
+        content.animation(still ? nil : shown ? Self.rise : .easeOut(duration: 0.16)) { $0.opacity(shown ? 1 : 0).scaleEffect(shown || !shrinks ? 1 : 0.01) }
+            .allowsHitTesting(shown).accessibilityHidden(!shown)
     }
 }
 
