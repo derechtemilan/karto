@@ -6,6 +6,14 @@ import XCTest
 /// Eine Layout-Schleife wirft in AppKit eine Ausnahme und beendet den Testlauf.
 @MainActor
 final class LayoutTests: XCTestCase {
+    /// Der Umschalter bleibt gleich breit, egal was gewählt ist. Sonst ruckelt er beim Klicken.
+    func testSwitcherKeepsItsWidth() {
+        for names in [["Nach Art", "Nach Stapel"], ["30 Tage", "90 Tage", "Jahr"], ["Felder", "Vorderseite", "Rückseite", "Stil"]] {
+            let sizes = names.indices.map { NSHostingView(rootView: Switcher(options: Array(names.enumerated()).map { ($0.offset, $0.element) }, selection: .constant($0))).fittingSize }
+            XCTAssertEqual(Set(sizes.map(\.width)).count, 1, "\(sizes)"); XCTAssertGreaterThan(sizes[0].width, 100)
+        }
+    }
+
     func testPanelsAtEveryWidth() throws {
         let library = try Library(root: FileManager.default.temporaryDirectory.appending(path: "karto-layout-\(UUID().uuidString)"))
         Samples.install(in: library)
