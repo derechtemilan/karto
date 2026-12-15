@@ -58,6 +58,23 @@ final class StudyTests: XCTestCase {
         XCTAssertEqual(library.deck(capitals)?.new, 3); XCTAssertEqual(library.deck(maths)?.new, 4)
         XCTAssertEqual(library.profiles.count, 1)
     }
+
+    /// Das Widget zeigt heute dieselben Zahlen wie die App und rechnet die nächsten Tage voraus.
+    func testWidgetMatchesTheApp() async throws {
+        let library = try makeLibrary()
+        library.study(try deck("Hauptstädte", library).id)
+        let session = try XCTUnwrap(library.session)
+        for _ in 0..<3 { session.revealNow(); session.answer(.easy) }
+        session.end(); library.reload()
+        let found = await WidgetFeed.snapshot(library), snapshot = try XCTUnwrap(found)
+        XCTAssertEqual(snapshot.days.count, 8)
+        XCTAssertEqual(snapshot.days[0].left, library.totalReady); XCTAssertEqual(snapshot.days[0].new, library.decks.reduce(0) { $0 + $1.new })
+        XCTAssertLessThanOrEqual(snapshot.days[0].start, .now); XCTAssertGreaterThan(snapshot.days[1].start, .now)
+        XCTAssertEqual(snapshot.answers.first, 3); XCTAssertEqual(snapshot.streak, 1)
+        // Morgen hält die Serie noch, übermorgen ist sie gerissen.
+        XCTAssertEqual(snapshot.seen(from: 1).streak, 1); XCTAssertEqual(snapshot.seen(from: 2).streak, 0)
+        XCTAssertEqual(snapshot.seen(from: 1).days[0], snapshot.days[1])
+    }
 }
 
 @MainActor

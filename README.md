@@ -32,6 +32,8 @@ Sync: In den Einstellungen unter „Sync“ an- und ausschaltbar, anfangs aus. S
 
 Karten kommen als `.apkg` oder `.colpkg` aufs iPhone, per AirDrop oder über Dateien. Einen Abgleich zwischen Mac und iPhone gibt es noch nicht.
 
+`Widget/` enthält drei Widgets für den Home-Bildschirm: übrige Karten, Analyse und beides zusammen. Die App hinterlegt ihre Zahlen im gemeinsamen Ordner `group.app.karto`, samt den Zahlen der nächsten Tage.
+
 Im Schema `KartoMobile` bauen. Für ein echtes iPhone `Mobile/Team.xcconfig` mit `DEVELOPMENT_TEAM = …` anlegen.
 
 ## Bauen

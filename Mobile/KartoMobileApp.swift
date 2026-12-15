@@ -22,6 +22,7 @@ struct KartoMobileApp: App {
                 if let library {
                     HomeView().environment(library).environment(flow)
                         .onAppear { Sync.shared.attach(library) }
+                        .task(id: library.quietRevision) { if library.session == nil { await WidgetFeed.update(library) } }
                         // Nach einer Lernrunde gleich abgleichen.
                         .onChange(of: library.session == nil) { _, ended in if ended { Task { await Sync.shared.now(quiet: true) } } }
                         .alert("Welche Sammlung soll bleiben?", isPresented: Binding { Sync.shared.choosing } set: { Sync.shared.choosing = $0 }) {
@@ -40,7 +41,7 @@ struct KartoMobileApp: App {
         .onChange(of: phase) { old, new in
             guard let library else { return }
             library.keysBusy = new != .active
-            if new == .background { backup(library); sync() }
+            if new == .background { backup(library); sync(); widgets(library) }
             // Über Nacht kann ein neuer Lerntag begonnen haben.
             if new == .active, old != .active, library.session == nil { library.reload() }
             // Aus dem Hintergrund kommt iOS über „inactive“, nie direkt.
@@ -56,6 +57,18 @@ struct KartoMobileApp: App {
         task = app.beginBackgroundTask { app.endBackgroundTask(task) }
         Task {
             await Sync.shared.now(quiet: true, anytime: true)
+            app.endBackgroundTask(task)
+        }
+    }
+
+    /// Wer mitten in einer Lernrunde geht, soll im Widget trotzdem den neuen Stand sehen.
+    private func widgets(_ library: Library) {
+        guard library.session != nil else { return }
+        let app = UIApplication.shared
+        var task = UIBackgroundTaskIdentifier.invalid
+        task = app.beginBackgroundTask { app.endBackgroundTask(task) }
+        Task {
+            await WidgetFeed.update(library)
             app.endBackgroundTask(task)
         }
     }

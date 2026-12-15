@@ -55,6 +55,7 @@ targets:
     sources:
       - path: Mobile
         excludes: ["Info.plist", "*.xcconfig"]
+      - path: Widget/WidgetSnapshot.swift
       - path: App/Design/Palette.swift
       - path: App/Review
         excludes: ["ReviewView.swift"]
@@ -73,8 +74,11 @@ targets:
         com.apple.developer.icloud-container-identifiers: [iCloud.app.karto]
         com.apple.developer.icloud-services: [CloudDocuments]
         com.apple.developer.ubiquity-container-identifiers: [iCloud.app.karto]
+        # Gemeinsamer Ordner mit den Widgets.
+        com.apple.security.application-groups: [group.app.karto]
     dependencies:
       - package: AnkiCore
+      - target: KartoWidget
     info:
       path: Mobile/Info.plist
       properties:
@@ -109,6 +113,37 @@ targets:
         CODE_SIGN_STYLE: Automatic
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  # Widgets für den Home-Bildschirm. Sie lesen nur, was die App hinterlegt, und kommen ohne Ankis Kern aus.
+  KartoWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+        excludes: ["Info.plist", "*.entitlements"]
+      - path: App/Resources/Assets.xcassets
+      - path: Mobile/Resources/Fonts/Lora-Bold.ttf
+    configFiles: { Debug: Mobile/Signing.xcconfig, Release: Mobile/Signing.xcconfig }
+    entitlements:
+      path: Widget/KartoWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.karto]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Karto
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        CFBundleDevelopmentRegion: de
+        CFBundleLocalizations: [de]
+        UIAppFonts: [Lora-Bold.ttf]
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.karto.ios.widget
+        SWIFT_VERSION: "5.10"
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
   KartoMobileTests:
     type: bundle.unit-test
     platform: iOS
