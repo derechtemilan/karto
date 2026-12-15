@@ -3,13 +3,18 @@ import Foundation
 
 /// Direkter Weg zu Ankis Kern, für alles, was nur der Mac kann, und für Tests. Geteilter Code benutzt `library.core`.
 extension Library {
-    var client: AnkiCoreBackendClient { (core as! AnkiLearningCore).client }
+    var client: AnkiCoreBackendClient {
+        #if KARTO_KERN
+        if let core = core as? KartoLearningCore { return core.anki.client }
+        #endif
+        return (core as! AnkiLearningCore).client
+    }
 
     /// Führt eine Änderung aus, meldet Fehler und lädt danach neu.
     @discardableResult
     func perform<T>(_ message: String? = nil, _ work: (AnkiCoreBackendClient) throws -> T) -> T? { change(message) { _ in try work(client) } }
     func performSlow<T: Sendable>(_ title: String, reloading: Bool = true, _ work: @escaping @Sendable (AnkiCoreBackendClient) throws -> T) async -> T? {
-        await changeSlow(title, reloading: reloading) { try work(($0 as! AnkiLearningCore).client) }
+        await changeSlow(title, reloading: reloading) { [client] _ in try work(client) }
     }
 
     /// Sync läuft heute ganz über Ankis Kern.

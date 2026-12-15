@@ -63,6 +63,10 @@ final class Sync {
 
     /// Warum der Sync gerade nicht laufen kann.
     var unavailable: String? {
+        #if KARTO_KERN
+        // Den Sync bekommt der eigene Kern erst in Etappe 6. Bis dahin rührt die Testfassung die Cloud nicht an.
+        return L("In dieser Testfassung ausgeschaltet")
+        #else
         if testFolder != nil { return nil }
         switch provider {
         case .iCloud: return ICloud.available ? nil : L("Auf diesem Gerät ist iCloud nicht angemeldet")
@@ -70,6 +74,7 @@ final class Sync {
             if !GoogleDrive.configured { return L("Google Drive ist in Karto noch nicht eingerichtet") }
             return google.connected ? nil : L("Google-Konto verbinden")
         }
+        #endif
     }
 
     /// Hat sich seit dem letzten Sync etwas geändert?

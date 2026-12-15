@@ -12,3 +12,5 @@ Mobile/Info.plist
 Widget/Info.plist
 Mobile/Team.xcconfig
 Vergleich/Sammlungen/
+Packages/KartoCore/Frameworks/
+Mobile/Kern/Info.plist

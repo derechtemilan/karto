@@ -6,13 +6,67 @@ options:
   developmentLanguage: de
 packages:
   AnkiCore: { path: Packages/AnkiCore }
+  KartoCore: { path: Packages/KartoCore }
+targetTemplates:
+  Phone:
+    type: application
+    platform: iOS
+    sources:
+      - path: Mobile
+        excludes: ["Info.plist", "*.xcconfig", "Kern"]
+      - path: Widget/WidgetSnapshot.swift
+      - path: App/Design/Palette.swift
+      - path: App/Review
+        excludes: ["ReviewView.swift"]
+      - path: App/Store
+        excludes: ["AnkiTransfer.swift", "DeckSelection.swift", "Shelf.swift", "ShelfReader.swift", "Updater.swift"]
+      - path: App/Resources/Assets.xcassets
+      - path: App/Resources/Localizable.xcstrings
+      - path: App/Resources/InfoPlist.xcstrings
+      - path: App/Resources/Web
+        type: folder
+        buildPhase: resources
+    configFiles: { Debug: Mobile/Signing.xcconfig, Release: Mobile/Signing.xcconfig }
+    dependencies:
+      - package: AnkiCore
+    info:
+      properties:
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        CFBundleDevelopmentRegion: de
+        CFBundleLocalizations: [de, en]
+        # Zeigt die Sprachwahl in den iOS-Einstellungen immer, auch wenn das iPhone nur eine Sprache kennt.
+        UIPrefersShowingLanguageSettings: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        LSSupportsOpeningDocumentsInPlace: false
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Anki-Paket
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [net.ankiweb.apkg, net.ankiweb.colpkg]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: net.ankiweb.apkg
+            UTTypeDescription: Anki-Stapel
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification: { public.filename-extension: [apkg] }
+          - UTTypeIdentifier: net.ankiweb.colpkg
+            UTTypeDescription: Anki-Sammlung
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification: { public.filename-extension: [colpkg] }
+    settings:
+      base:
+        SWIFT_VERSION: "5.10"
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
 targets:
   Karto:
     type: application
     platform: macOS
     sources:
       - path: App
-        excludes: ["Resources/Web/**"]
+        excludes: ["Resources/Web/**", "Core/Karto"]
       - path: App/Resources/Web
         type: folder
         buildPhase: resources
@@ -56,26 +110,11 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
   # iPhone-App: nur Lernen. Kern, Sitzung und Kartenanzeige kommen vom Mac.
   KartoMobile:
-    type: application
-    platform: iOS
+    templates: [Phone]
     sources:
-      - path: Mobile
-        excludes: ["Info.plist", "*.xcconfig"]
-      - path: Widget/WidgetSnapshot.swift
-      - path: App/Design/Palette.swift
-      - path: App/Review
-        excludes: ["ReviewView.swift"]
       - path: App/Core
-      - path: App/Store
-        excludes: ["AnkiTransfer.swift", "DeckSelection.swift", "Shelf.swift", "ShelfReader.swift", "Updater.swift"]
-      - path: App/Resources/Assets.xcassets
+        excludes: ["Karto"]
       - path: App/Resources/AppIcon.icon
-      - path: App/Resources/Localizable.xcstrings
-      - path: App/Resources/InfoPlist.xcstrings
-      - path: App/Resources/Web
-        type: folder
-        buildPhase: resources
-    configFiles: { Debug: Mobile/Signing.xcconfig, Release: Mobile/Signing.xcconfig }
     # Sync über iCloud: unsichtbarer Ordner im Container von Karto.
     entitlements:
       path: Mobile/Karto.entitlements
@@ -86,44 +125,36 @@ targets:
         # Gemeinsamer Ordner mit den Widgets.
         com.apple.security.application-groups: [group.app.karto]
     dependencies:
-      - package: AnkiCore
       - target: KartoWidget
     info:
       path: Mobile/Info.plist
       properties:
         CFBundleDisplayName: Karto
-        CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "1"
-        CFBundleDevelopmentRegion: de
-        CFBundleLocalizations: [de, en]
-        # Zeigt die Sprachwahl in den iOS-Einstellungen immer, auch wenn das iPhone nur eine Sprache kennt.
-        UIPrefersShowingLanguageSettings: true
-        UILaunchScreen: {}
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
-        LSSupportsOpeningDocumentsInPlace: false
-        CFBundleDocumentTypes:
-          - CFBundleTypeName: Anki-Paket
-            CFBundleTypeRole: Viewer
-            LSHandlerRank: Alternate
-            LSItemContentTypes: [net.ankiweb.apkg, net.ankiweb.colpkg]
-        UTImportedTypeDeclarations:
-          - UTTypeIdentifier: net.ankiweb.apkg
-            UTTypeDescription: Anki-Stapel
-            UTTypeConformsTo: [public.data]
-            UTTypeTagSpecification: { public.filename-extension: [apkg] }
-          - UTTypeIdentifier: net.ankiweb.colpkg
-            UTTypeDescription: Anki-Sammlung
-            UTTypeConformsTo: [public.data]
-            UTTypeTagSpecification: { public.filename-extension: [colpkg] }
     settings:
       base:
         PRODUCT_NAME: Karto
         PRODUCT_BUNDLE_IDENTIFIER: $(KARTO_ID)
-        SWIFT_VERSION: "5.10"
-        TARGETED_DEVICE_FAMILY: "1"
-        CODE_SIGN_STYLE: Automatic
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  # Testfassung mit dem eigenen Lernkern, siehe PLAN-KERN.md. Oranges Icon, eigene Kennung, ohne Sync und Widgets.
+  # Enthält für alles Übrige noch Ankis Kern und darf deshalb nicht in den App Store.
+  KartoKern:
+    templates: [Phone]
+    sources:
+      - path: App/Core
+      - path: Mobile/Kern/KernIcon.icon
+    dependencies:
+      - package: KartoCore
+    info:
+      path: Mobile/Kern/Info.plist
+      properties:
+        CFBundleDisplayName: Karto Kern
+    settings:
+      base:
+        PRODUCT_NAME: KartoKern
+        PRODUCT_MODULE_NAME: Karto
+        PRODUCT_BUNDLE_IDENTIFIER: app.karto.kern
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KARTO_KERN"
+        ASSETCATALOG_COMPILER_APPICON_NAME: KernIcon
   # Widgets für den Home-Bildschirm. Sie lesen nur, was die App hinterlegt, und kommen ohne Ankis Kern aus.
   KartoWidget:
     type: app-extension
@@ -176,6 +207,25 @@ targets:
         BUNDLE_LOADER: "$(TEST_HOST)"
         SWIFT_VERSION: "5.10"
         GENERATE_INFOPLIST_FILE: YES
+  KartoKernTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: MobileTests
+      - path: Vergleich
+        excludes: ["Sammlungen/**"]
+      - path: Vergleich/Sammlungen
+        type: folder
+        optional: true
+        buildPhase: resources
+    dependencies:
+      - target: KartoKern
+    settings:
+      base:
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/KartoKern.app/KartoKern"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        SWIFT_VERSION: "5.10"
+        GENERATE_INFOPLIST_FILE: YES
   KartoTests:
     type: bundle.unit-test
     platform: macOS
@@ -190,6 +240,7 @@ targets:
         buildPhase: resources
     dependencies:
       - package: AnkiCore
+      - package: KartoCore
     settings:
       base:
         SWIFT_VERSION: "5.10"
@@ -206,3 +257,7 @@ schemes:
     run: { config: Debug }
     # Die Tests vergleichen deutsche Texte.
     test: { targets: [KartoMobileTests], language: de, region: DE }
+  KartoKern:
+    build: { targets: { KartoKern: all } }
+    run: { config: Debug }
+    test: { targets: [KartoKernTests], language: de, region: DE }

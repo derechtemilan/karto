@@ -4571,6 +4571,17 @@
         }
       }
     },
+    "In dieser Testfassung ausgeschaltet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turned off in this test version"
+          }
+        }
+      }
+    },
     "In Kapitel sortieren" : {
       "extractionState" : "manual",
       "localizations" : {
