@@ -29,12 +29,9 @@ codesign --verify --deep --strict "$app"
 # Die Debugger-Berechtigung, die Xcode sonst einbaut, lehnt Apple ab.
 if codesign -d --entitlements - "$app" 2>/dev/null | grep -q get-task-allow; then echo "get-task-allow ist noch gesetzt." >&2; exit 1; fi
 
-# DMG mit Verknüpfung zu Programme, zum Hineinziehen.
-rm -rf "$out"; mkdir -p "$out/dmg"
-ditto "$app" "$out/dmg/Karto.app"
-ln -s /Applications "$out/dmg/Programme"
-hdiutil create -quiet -volname Karto -srcfolder "$out/dmg" -ov -format UDZO "$out/Karto.dmg"
-rm -rf "$out/dmg"
+# Gestaltetes Installationsfenster mit Pfeil zu Programme.
+rm -rf "$out"; mkdir -p "$out"
+./scripts/make-dmg.sh "$app" "$out/Karto.dmg"
 codesign --sign "$identity" --timestamp "$out/Karto.dmg"
 
 if ! xcrun notarytool history --keychain-profile "$profile" >/dev/null 2>&1; then
