@@ -57,6 +57,16 @@ final class SnapshotTests: XCTestCase {
             ("profil", 1240, { library.go(.today); try? await Task.sleep(for: .milliseconds(400)); Menus.shared.show([.item("Profil", glyph: .user) {}, .item("Einstellungen", keys: ",", opensPage: true, glyph: .settings) {}, .menu("Darstellung", glyph: .palette) { MenuEntry.item("Hell") {} }, .divider, .item("Anki übernehmen", glyph: .importFile) {}, .item("Jetzt sichern", glyph: .storage) {}], at: .init(x: 8, y: 750, width: 240, height: 42), owner: UUID()) }),
             ("unterstapel", 1240, { library.go(.deck(big.children?.first?.id ?? big.id)) }),
             ("karten-schmal", 980, { library.go(.cards); library.showAgent = true }),
+            ("bewerten", 1240, {
+                if library.flatDecks.allSatisfy({ $0.total == 0 }) { Samples.install(in: library) }
+                try? await Task.sleep(for: .seconds(0.4))
+                if let deck = library.flatDecks.first(where: { $0.ready > 0 }) { library.study(deck.id) }
+                try? await Task.sleep(for: .seconds(1)); library.session?.reveal(); try? await Task.sleep(for: .seconds(0.6))
+                let move = NSEvent.mouseEvent(with: .mouseMoved, location: .init(x: 690, y: 50), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)
+                move.map(window.sendEvent)
+                func visit(_ view: NSView) { for area in view.trackingAreas where area.options.contains(.mouseMoved) { move.map { (area.owner as? NSResponder)?.mouseMoved(with: $0) } }; view.subviews.forEach(visit) }
+                visit(window.contentView!)
+            }),
             ("umbenennen", 1240, { library.go(.today); library.renaming = math.id }),
             ("feld-text", 1240, { library.go(.today); library.showAgent = true; await library.agent.check(); library.agent.draft = "Erstelle drei Karten" }),
             ("feld-lang", 1240, { library.go(.today); library.showAgent = true; await library.agent.check(); library.agent.draft = "Erstelle drei Karten zu Ableitungen und erkläre mir danach, worauf es bei der Kettenregel ankommt" }),

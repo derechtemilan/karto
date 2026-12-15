@@ -164,25 +164,22 @@ private struct StudyMeter: View {
     }
 }
 
-/// Eine Bewertung. Beim Hover steht die Taste an der Stelle des Intervalls, damit nichts verrutscht.
+/// Eine Bewertung. Die Taste dazu steht im Hinweis darüber.
 private struct RatingButton: View {
     let title: String, interval: String, key: String
     let action: () -> Void
-    @State private var hover = false
     var body: some View {
-        Button(action: action) {
+        Button { Tips.shared.clear(); action() } label: {
             VStack(spacing: 1) {
                 Text(title).font(.system(size: 14, weight: .medium))
-                ZStack {
-                    Text(interval).font(.system(size: 11)).foregroundStyle(.secondary).opacity(hover ? 0 : 1)
-                    Text("Taste \(key)").font(.system(size: 11)).foregroundStyle(.secondary).opacity(hover ? 1 : 0).accessibilityHidden(true)
-                }
+                Text(interval).font(.system(size: 11)).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .buttonStyle(WashButtonStyle(radius: 24))
-        .onHover { hover = $0 }
         .accessibilityLabel("\(title), \(interval)")
+        // Der Hinweis hält Abstand zur Kapsel, nicht nur zum Knopf.
+        .padding(.vertical, 4).tip(title, key).padding(.vertical, -4)
     }
 }
 
