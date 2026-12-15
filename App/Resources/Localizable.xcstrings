@@ -8636,6 +8636,10 @@
         }
       }
     },
+    "Version %@" : {
+      "extractionState" : "manual",
+      "shouldTranslate" : false
+    },
     "Verwerfen" : {
       "extractionState" : "manual",
       "localizations" : {
