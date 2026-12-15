@@ -61,11 +61,20 @@ struct SyncRun: Sendable {
                       snapshots: Set(items.compactMap { Snapshot(name: $0.name) }))
     }
 
+    /// Der Stand, auf dem dieser Abgleich aufsetzt.
+    /// Sieht die Cloud leer aus, obwohl dieses Gerät schon abgeglichen hat, geht es mit der eigenen Kopie des letzten Stands weiter: Alte Stände sind dann
+    /// schon weggeräumt und neue noch nicht zu sehen. Als neue Sammlung hochgeladen, passte sie zu keinem anderen Gerät mehr.
+    private func base(_ remote: Remote, _ state: SyncState) -> Snapshot? {
+        if let head = remote.head { return head }
+        guard let name = state.basis, name == state.cached, FileManager.default.fileExists(atPath: copy.collection.path) else { return nil }
+        return Snapshot(name: name)
+    }
+
     /// true, wenn der zuletzt von hier hochgeladene Stand nicht im Verlauf der Cloud liegt.
     /// Das passiert, wenn zwei Geräte gleichzeitig hochgeladen haben oder iCloud einen Stand spät zeigte.
     func isLost(_ remote: Remote, _ state: SyncState) -> Bool {
         guard let name = state.basis else { return false }
-        guard let basis = Snapshot(name: name), var current = remote.head else { return true }
+        guard let basis = Snapshot(name: name), var current = base(remote, state) else { return true }
         while current.gen > basis.gen {
             guard let parent = remote.snapshots.first(where: { $0.gen == current.gen - 1 && $0.device == current.parent }) else { return true }
             current = parent
@@ -77,9 +86,9 @@ struct SyncRun: Sendable {
     /// true heißt: Er ist untergegangen und muss neu übertragen werden.
     func verify(_ remote: Remote, _ state: inout SyncState) -> Bool {
         if isLost(remote, state) { return true }
-        if state.basis != nil { state.confirmedTime = state.basisTime }
+        if state.basis != nil, remote.head != nil { state.confirmedTime = state.basisTime }
         // Abgebrochen vor dem Hochladen, und inzwischen gilt ein anderer Stand: Die Server-Kopie mit den Änderungen wird gleich verworfen.
-        return state.pending == true && (state.cached != remote.head?.name || !FileManager.default.fileExists(atPath: copy.collection.path))
+        return state.pending == true && (state.cached != base(remote, state)?.name || !FileManager.default.fileExists(atPath: copy.collection.path))
     }
 
     /// Merkt alles, was seit dem letzten sicheren Sync geändert wurde, wieder als nicht übertragen vor.
@@ -90,7 +99,7 @@ struct SyncRun: Sendable {
     func merge(_ remote: Remote, _ state: inout SyncState, choice: SyncChoice?, start: Double) async throws -> Outcome {
         let files = FileManager.default
         try files.createDirectory(at: copy.folder, withIntermediateDirectories: true)
-        let head = remote.head, link = try core.link(with: copy, place: place)
+        let head = base(remote, state), link = try core.link(with: copy, place: place)
         if state.cached != head?.name || (head != nil && !files.fileExists(atPath: copy.collection.path)) {
             try clearServer()
             if let head { try await unpack(head) }
@@ -129,7 +138,7 @@ struct SyncRun: Sendable {
         } catch { link.stop(); throw error }
         link.stop()
 
-        let changed = unfinished || stamp() != before
+        let changed = unfinished || stamp() != before || remote.head == nil
         if changed {
             if media { try await uploadMedia(remote) }
             let next = Snapshot(gen: (head?.gen ?? 0) + 1, device: state.device, parent: head?.device ?? "x")

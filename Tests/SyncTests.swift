@@ -106,6 +106,23 @@ class SyncTests: XCTestCase {
         XCTAssertEqual(try fronts(phone), ["Start", "Vom Mac", "Vom iPhone"])
     }
 
+    /// Der Mac war länger aus. Alte Stände hat das iPhone schon weggeräumt, neue sind am Mac noch nicht zu sehen: Die Cloud wirkt leer.
+    /// Der Mac darf sie dann nicht für neu halten, sonst passen beide Sammlungen nicht mehr zusammen.
+    func testCloudThatLooksEmptyStartsNoNewCollection() async throws {
+        let mac = try makeDevice("aaaa"), phone = try makeDevice("bbbb")
+        try add("Start", to: mac)
+        try await sync(mac); try await sync(phone); try await sync(mac)
+        for i in 0...SyncRun.keep + 1 { try add("iPhone \(i)", to: phone); try await sync(phone) }
+        try add("Vom Mac", to: mac)
+        let blind = Blind(inner: FolderStore(folder: cloud))
+        blind.hidden = Set(try FileManager.default.contentsOfDirectory(atPath: cloud.path).filter { $0.hasPrefix("sammlung-") })
+        guard case .done = try await sync(mac, store: blind) else { return XCTFail("Auswahl nicht erwartet") }
+        guard case .done = try await sync(phone) else { return XCTFail("Auswahl nicht erwartet") }
+        guard case .done = try await sync(mac) else { return XCTFail("Auswahl nicht erwartet") }
+        try await sync(phone)
+        for device in [mac, phone] { XCTAssertEqual(try fronts(device), Set(["Start", "Vom Mac"] + (0...SyncRun.keep + 1).map { "iPhone \($0)" })) }
+    }
+
     /// Gibt der neuesten Karte von `phone` die ID der zweiten Karte von `mac`, auf Wunsch auch ihrer Notiz. Beide Sammlungen sind geschlossen.
     private func giveSameIDs(from mac: Library, to phone: Library, onlyCards: Bool) throws {
         let there = try SQLiteFile(mac.root.appending(path: "collection.anki2"), readOnly: true).rows("select id, nid from cards order by id")[1].compactMap { $0 }
