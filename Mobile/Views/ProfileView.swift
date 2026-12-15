@@ -27,7 +27,9 @@ struct ProfileView: View {
     @State private var draft = PresetDraft()
     @State private var saved = PresetDraft()
     @State private var dayStart = 4
-    @State private var export: URL?
+    @State private var savedDayStart = 4
+    /// Gilt nur, solange sich seit dem Export nichts geändert hat.
+    @State private var export: (url: URL, revision: Int)?
     private let account = Account.shared
     @FocusState private var typing: Bool
 
@@ -70,7 +72,7 @@ struct ProfileView: View {
                 }
                 Section("Sammlung") {
                     Button { flow.picking = true } label: { Label("Importieren", glyph: .importFile) }
-                    if let export { ShareLink(item: export) { Label("Datei teilen", glyph: .exportFile) } }
+                    if let export, export.revision == library.revision { ShareLink(item: export.url) { Label("Datei teilen", glyph: .exportFile) } }
                     else { Button { Task { await makeExport() } } label: { Label(library.busy ?? "Exportieren", glyph: .exportFile) }.disabled(library.busy != nil) }
                     NavigationLink { BackupPage() } label: { Label("Sicherungen", glyph: .history) }
                 }
@@ -85,12 +87,9 @@ struct ProfileView: View {
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Fertig") { typing = false } }
             }
         }
-        .onAppear {
-            profiles = library.profiles
-            if !profiles.contains(where: { $0.id == profile }) { profile = profiles.first?.id ?? 0 }
-            dayStart = Int(library.value(of: .dayStart)) ?? 4
-            load()
-        }
+        .onAppear { refresh() }
+        // Import und Sync können die Einstellungen ersetzen. Offene Eingaben bleiben stehen.
+        .onChange(of: library.quietRevision) { if library.session == nil, draft == saved, dayStart == savedDayStart { refresh() } }
         .onChange(of: profile) { save(); load() }
         .onDisappear { save() }
         .task(id: [draft.config.hashValue, dayStart]) {
@@ -99,6 +98,12 @@ struct ProfileView: View {
         }
     }
 
+    private func refresh() {
+        profiles = library.profiles
+        if !profiles.contains(where: { $0.id == profile }) { profile = profiles.first?.id ?? 0 }
+        dayStart = Int(library.value(of: .dayStart)) ?? 4; savedDayStart = dayStart
+        load()
+    }
     private var deck: Int64 { deck(of: profile) }
     private func deck(of id: Int64) -> Int64 { profiles.first { $0.id == id }?.deck ?? 1 }
     private func number(_ path: WritableKeyPath<DeckConfig, UInt32>) -> Binding<Int> {
@@ -110,7 +115,7 @@ struct ProfileView: View {
     private func save() {
         do {
             if draft != saved { try library.save(draft, for: deck(of: saved.preset.id)); saved = draft }
-            if Int(library.value(of: .dayStart)) != dayStart { try library.set(.dayStart, to: String(dayStart)) }
+            if dayStart != savedDayStart { try library.set(.dayStart, to: String(dayStart)); savedDayStart = dayStart }
         } catch { library.errorMessage = error.localizedDescription }
     }
 
@@ -127,7 +132,7 @@ struct ProfileView: View {
         }
         // Der Kern schließt die Sammlung beim Export.
         library.reopen()
-        if done == true { export = url }
+        if done == true { export = (url, library.revision) }
     }
 }
 

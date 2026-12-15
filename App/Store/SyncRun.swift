@@ -17,6 +17,8 @@ struct SyncState: Codable, Sendable {
     /// Stand, der gerade als Server-Kopie auf dem Gerät liegt.
     var cached: String?
     var last: Double?
+    /// Ein Abgleich hat begonnen, sein Ergebnis ist aber noch nicht hochgeladen. Optional, damit alte Dateien lesbar bleiben.
+    var pending: Bool?
 }
 
 /// Ein Stand der Sammlung in der Cloud. Jeder Sync legt einen neuen an, überschrieben wird nie.
@@ -102,7 +104,8 @@ struct SyncRun: Sendable {
     func verify(_ remote: Remote, _ state: inout SyncState) -> Bool {
         if isLost(remote, state) { return true }
         if state.basis != nil { state.confirmedTime = state.basisTime }
-        return false
+        // Abgebrochen vor dem Hochladen, und inzwischen gilt ein anderer Stand: Die Server-Kopie mit den Änderungen wird gleich verworfen.
+        return state.pending == true && (state.cached != remote.head?.name || !FileManager.default.fileExists(atPath: serverFolder.appending(path: "collection.anki2").path))
     }
 
     /// Markiert alles, was seit dem letzten sicheren Sync geändert wurde, wieder als nicht übertragen,
@@ -147,6 +150,11 @@ struct SyncRun: Sendable {
         var warning: String?
         if media { warning = try await prefetch(remote) }
 
+        // Ab hier gelten Änderungen auf dem Gerät als übertragen. Bricht es vor dem Hochladen ab, holt der nächste Lauf das nach.
+        let unfinished = state.pending == true
+        state.pending = true
+        try save(state)
+
         let password = UUID().uuidString
         let server = try AnkiSyncServer(folder: serverRoot, user: Self.user, password: password)
         do {
@@ -164,7 +172,7 @@ struct SyncRun: Sendable {
             case .fullSync:
                 if try isEmpty() { upload = false }
                 else if let choice { upload = choice == .device }
-                else { server.stop(); return .needsChoice }
+                else { server.stop(); state.pending = unfinished; try save(state); return .needsChoice }
             default: break
             }
             if let upload {
@@ -179,7 +187,7 @@ struct SyncRun: Sendable {
         } catch { server.stop(); throw error }
         server.stop()
 
-        let changed = stamp() != before
+        let changed = unfinished || stamp() != before
         if changed {
             if media { try await uploadMedia(remote) }
             let next = Snapshot(gen: (head?.gen ?? 0) + 1, device: state.device, parent: head?.device ?? "x")
@@ -188,6 +196,7 @@ struct SyncRun: Sendable {
         } else {
             state.basis = head?.name; state.basisTime = start; state.confirmedTime = start
         }
+        state.pending = nil
         state.last = Date.now.timeIntervalSince1970
         try save(state)
         await tidy(remote, newest: Snapshot(name: state.basis ?? "") ?? head)

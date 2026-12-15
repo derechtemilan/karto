@@ -222,6 +222,7 @@ final class Library {
     func performSlow<T: Sendable>(_ title: String, reloading: Bool = true, _ work: @escaping @Sendable (AnkiCoreBackendClient) throws -> T) async -> T? {
         busy = title
         defer { busy = nil }
+        await Sync.shared.settle()
         do {
             let result = try await client.runAsync(work)
             if reloading { reload() }
@@ -377,6 +378,7 @@ final class Library {
         }()
         busy = "Sammlung wird ersetzt"
         defer { busy = nil }
+        await Sync.shared.settle()
         do {
             try backup()
             try client.closeCollection(.init())
