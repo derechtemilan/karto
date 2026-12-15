@@ -147,7 +147,7 @@ enum ICloud {
 final class GoogleDrive {
     /// Client-ID eines OAuth-Clients vom Typ „iOS“ aus der Google Cloud Console, mit Drive API und Bereich drive.appdata.
     /// Leer, solange Karto dort nicht eingerichtet ist.
-    nonisolated static let clientID = ""
+    nonisolated static let clientID = "628520154809-8r312lt1me9msr189qsdtprni0tjpk5m.apps.googleusercontent.com"
     nonisolated static var configured: Bool { !clientID.isEmpty }
 
     struct Tokens: Codable, Equatable { var access: String; var refresh: String; var expires: Double; var email: String? }
