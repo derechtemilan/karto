@@ -7,6 +7,8 @@ func L(_ text: String.LocalizationValue) -> String { String(localized: text) }
 enum Language {
     /// Sprache, in der die App gerade läuft: "de" oder "en".
     static let current = Bundle.main.preferredLocalizations.first.map { String($0.prefix(2)) } ?? "de"
+    /// Name der Sprache für den Auftrag an den Agenten, der auf Deutsch geschrieben ist.
+    static let name = current == "de" ? "Deutsch" : "Englisch"
     /// Für Ankis Kern, zum Beispiel Abstände, Fehler und die Namen neuer Notiztypen.
     static let anki = current == "de" ? ["de", "en"] : ["en"]
 }

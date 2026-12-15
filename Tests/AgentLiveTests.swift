@@ -1,3 +1,4 @@
+import NaturalLanguage
 import XCTest
 
 /// Echte Aufträge an Claude Code, nur mit Beispielkarten. Läuft mit TEST_RUNNER_KARTO_LIVE=1.
@@ -40,6 +41,20 @@ final class AgentLiveTests: XCTestCase {
         store.newChat()
         let explained = try await ask(suggestion("Erklären"))
         XCTAssertNil(explained.changes); XCTAssertGreaterThan(explained.text.count, 40)
+    }
+
+    /// Geantwortet wird in der Sprache der Frage, Karten bleiben in der Sprache des Stapels.
+    func testLanguage() async throws {
+        library.go(.deck(try deck("Hauptstädte").id))
+        let english = try await ask("Which countries are covered in this deck? Answer in one full sentence. Don't change anything.")
+        XCTAssertEqual(NLLanguageRecognizer.dominantLanguage(for: english.text), .english, english.text)
+        let german = try await ask("Und welches davon liegt am weitesten im Süden? Antworte in einem ganzen Satz. Ändere nichts.")
+        XCTAssertEqual(NLLanguageRecognizer.dominantLanguage(for: german.text), .german, german.text)
+        let card = try await ask("Please add one card for Spain.")
+        // Der Satz nennt deutsche Wörter von der Karte, das täuscht die Spracherkennung.
+        XCTAssertTrue(card.text.contains("card") && !card.text.contains("Karte "), card.text)
+        let fields = try XCTUnwrap(card.changes?.create.first).fields.joined(separator: " ")
+        print("LIVE Karte:", fields); XCTAssertTrue(fields.contains("Spanien"), fields)
     }
 
     /// Die Folie widerspricht der Karte bewusst nicht, nennt aber etwas, das nur dort steht.
