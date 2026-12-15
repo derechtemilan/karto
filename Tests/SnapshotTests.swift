@@ -59,6 +59,7 @@ final class SnapshotTests: XCTestCase {
             ("analyse", 1240, { library.go(.stats) }),
             ("analyse-hoch", 1240, { library.go(.stats); window.setContentSize(.init(width: 1240, height: 1300)) }),
             ("einstellungen", 1240, { library.settingsPage = .learning; library.go(.settings) }),
+            ("sync", 1240, { library.settingsPage = .sync; library.go(.settings) }),
             ("konto", 1240, { Account.shared = Account(file: root.appending(path: "konto.json")); library.settingsPage = .account; library.go(.settings) }),
             ("konto-code", 1240, {
                 // Eigener Server nur für das Bild, es geht keine Mail raus.

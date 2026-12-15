@@ -22,7 +22,9 @@ Links stehen die Stapel wie ein Chatverlauf, ein Klick zeigt die Übersicht des 
 - Alle Stapeloptionen von Anki
 - Heller und dunkler Modus
 
-Konto und Synchronisierung sind in dieser Version nur eine Demo.
+Konto ist in dieser Version nur eine Demo.
+
+Sync: In den Einstellungen unter „Sync“ an- und ausschaltbar, anfangs aus. Speicherort ist das eigene iCloud oder Google Drive, Karto betreibt keinen Server. Abgeglichen werden Karten, Stapel, Optionen, Lernstand und alle Antworten, also auch die Statistik, auf Wunsch auch Bilder und Audio. Zum Zusammenführen startet Karto kurz Ankis eigenen Sync-Server auf dem Gerät (`App/Store/SyncRun.swift`). Google Drive braucht noch eine OAuth-Client-ID in `GoogleDrive.clientID`.
 
 ## Bauen
 
