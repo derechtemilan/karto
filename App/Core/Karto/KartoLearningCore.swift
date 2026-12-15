@@ -2,7 +2,6 @@ import Foundation
 import KartoCore
 
 /// Kartos eigener Kern hinter der Schnittstelle, siehe PLAN-KERN.md. Kommt ganz ohne Ankis Kern aus.
-/// Nur der Sync fehlt noch, er folgt in Etappe 6.
 final class KartoLearningCore: LearningCore, @unchecked Sendable {
     private let engine = KartoEngine()
     private let lock = NSRecursiveLock()
@@ -229,6 +228,7 @@ final class KartoLearningCore: LearningCore, @unchecked Sendable {
     func redo() throws { try run("redo") }
     func beginStep(_ name: String) throws -> UInt32 { try call("beginStep", ["name": name], as: [String: UInt32].self)["step"] ?? 0 }
     func mergeStep(_ step: UInt32) throws { try run("mergeStep", ["step": step]) }
+    func link(with copy: SyncCopy, place: CollectionPlace) throws -> any SyncLink { KartoSyncLink(engine: engine, place: place, copy: copy) }
 }
 
 extension KartoCoreError { static let closed = KartoCoreError(code: "closed", message: "Die Sammlung ist geschlossen") }

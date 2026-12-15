@@ -41,6 +41,8 @@ final class AnkiLearningCore: LearningCore {
         return ImportCounts(new: log.new.count, updated: log.updated.count, same: log.duplicate.count)
     }
 
+    func link(with copy: SyncCopy, place: CollectionPlace) throws -> any SyncLink { AnkiSyncLink(client: client, place: place, copy: copy) }
+
     // MARK: Stapel
 
     private static func key(_ id: Int64) -> Anki_Decks_DeckId { var key = Anki_Decks_DeckId(); key.did = id; return key }

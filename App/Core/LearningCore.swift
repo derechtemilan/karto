@@ -80,6 +80,10 @@ protocol LearningCore: AnyObject, Sendable {
     /// Beginnt einen Schritt, in dem folgende Änderungen mit `mergeStep` zusammengefasst werden.
     func beginStep(_ name: String) throws -> UInt32
     func mergeStep(_ step: UInt32) throws
+
+    // Sync
+    /// Die Sammlung an `place` muss offen sein.
+    func link(with copy: SyncCopy, place: CollectionPlace) throws -> any SyncLink
 }
 
 extension LearningCore {

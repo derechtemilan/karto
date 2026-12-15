@@ -1,4 +1,3 @@
-import AnkiCore
 import Foundation
 
 /// Ein Stand der Sammlung in der Cloud. Jeder Sync legt einen neuen an, überschrieben wird nie.
@@ -21,25 +20,21 @@ struct Snapshot: Hashable, Sendable {
 
 /// Ein Sync-Durchlauf. Läuft abseits des Hauptthreads.
 ///
-/// Ablauf: Den neuesten Stand aus der Cloud als Server-Kopie ablegen, Ankis Sync-Server darauf starten,
-/// die Sammlung normal dagegen abgleichen, die geänderte Kopie als neuen Stand hochladen.
+/// Ablauf: Den neuesten Stand aus der Cloud als Kopie auf dem Gerät ablegen, der Lernkern führt die Sammlung damit zusammen,
+/// die geänderte Kopie wird als neuer Stand hochgeladen. Wie zusammengeführt wird, weiß nur der Kern, siehe `SyncLink`.
 /// Bilder und Audio liegen einzeln in der Cloud, benannt nach ihrer Prüfsumme.
 struct SyncRun: Sendable {
-    let client: AnkiCoreBackendClient
+    let core: any LearningCore
     let store: any CloudStore
-    let home: URL
-    let mediaFolder: URL
+    let place: CollectionPlace
     let media: Bool
     let provider: String
 
-    static let user = "karto"
     static let keep = 10
-    var folder: URL { home.appending(path: "Sync") }
-    var serverRoot: URL { folder.appending(path: "server-\(provider)") }
-    var serverFolder: URL { serverRoot.appending(path: Self.user) }
-    var staged: URL { serverFolder.appending(path: "media") }
+    var folder: URL { place.root.appending(path: "Sync") }
+    var copy: SyncCopy { SyncCopy(root: folder.appending(path: "server-\(provider)")) }
     var stateFile: URL { folder.appending(path: "zustand-\(provider).json") }
-    var collection: URL { home.appending(path: "collection.anki2") }
+    var collection: URL { place.file }
 
     enum Outcome: Sendable { case done(changed: Bool, warning: String?), needsChoice }
 
@@ -85,7 +80,7 @@ struct SyncRun: Sendable {
         if isLost(remote, state) { return true }
         if state.basis != nil { state.confirmedTime = state.basisTime }
         // Abgebrochen vor dem Hochladen, und inzwischen gilt ein anderer Stand: Die Server-Kopie mit den Änderungen wird gleich verworfen.
-        return state.pending == true && (state.cached != remote.head?.name || !FileManager.default.fileExists(atPath: serverFolder.appending(path: "collection.anki2").path))
+        return state.pending == true && (state.cached != remote.head?.name || !FileManager.default.fileExists(atPath: copy.collection.path))
     }
 
     /// Markiert alles, was seit dem letzten sicheren Sync geändert wurde, wieder als nicht übertragen,
@@ -114,18 +109,18 @@ struct SyncRun: Sendable {
 
     func merge(_ remote: Remote, _ state: inout SyncState, choice: SyncChoice?, start: Double) async throws -> Outcome {
         let files = FileManager.default
-        try files.createDirectory(at: serverFolder, withIntermediateDirectories: true)
-        let head = remote.head
-        if state.cached != head?.name || (head != nil && !files.fileExists(atPath: serverFolder.appending(path: "collection.anki2").path)) {
+        try files.createDirectory(at: copy.folder, withIntermediateDirectories: true)
+        let head = remote.head, link = try core.link(with: copy, place: place)
+        if state.cached != head?.name || (head != nil && !files.fileExists(atPath: copy.collection.path)) {
             try clearServer()
             if let head { try await unpack(head) }
             state.cached = head?.name
             try save(state)
         }
-        if let head, head.name != state.basis { try separate(since: isLost(remote, state) ? 0 : state.usn ?? 0) }
-        try? files.removeItem(at: staged)
-        try files.createDirectory(at: staged, withIntermediateDirectories: true)
-        defer { try? files.removeItem(at: staged) }
+        if let head, head.name != state.basis { try link.separate(since: isLost(remote, state) ? 0 : state.usn ?? 0) }
+        try? files.removeItem(at: copy.staged)
+        try files.createDirectory(at: copy.staged, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: copy.staged) }
         let before = stamp()
 
         var warning: String?
@@ -137,44 +132,22 @@ struct SyncRun: Sendable {
         try save(state)
 
         let mine = try stampExams(state), theirs = serverSettings()
-        let password = UUID().uuidString
-        let server = try AnkiSyncServer(folder: serverRoot, user: Self.user, password: password)
+        try link.start()
         do {
-            var login = Anki_Sync_SyncLoginRequest()
-            login.username = Self.user; login.password = password; login.endpoint = server.endpoint
-            var auth = try client.syncLogin(login)
-            auth.endpoint = server.endpoint
-            var request = Anki_Sync_SyncCollectionRequest()
-            request.auth = auth; request.syncMedia = false
-            let answer = try client.syncCollection(request)
-            var upload: Bool?
-            switch answer.required {
-            case .fullDownload: upload = false
-            case .fullUpload: upload = true
-            case .fullSync:
-                if try isEmpty() { upload = false }
-                else if let choice { upload = choice == .device }
-                else { server.stop(); state.pending = unfinished; try save(state); return .needsChoice }
-            default: break
-            }
-            if let upload {
-                var full = Anki_Sync_FullUploadOrDownloadRequest()
-                full.auth = auth; full.upload = upload
-                try client.fullUploadOrDownload(full)
-            }
-            if upload == nil {
-                // Anki vergleicht nur die Änderungszeit in Millisekunden. Fiele die Korrektur in dieselbe wie das Ende des Abgleichs,
-                // hielte Anki beide Seiten für gleich, und sie bliebe auf diesem Gerät liegen.
-                try await Task.sleep(for: .milliseconds(2))
+            switch try link.merge(choice: choice) {
+            case .needsChoice: link.stop(); state.pending = unfinished; try save(state); return .needsChoice
+            case .replaced: break
+            case .merged:
+                try await link.settle()
                 let archive = try keepArchive([mine.archive, theirs.archive].compactMap { $0 }), exams = try keepExams(mine, theirs, state)
-                if archive || exams { _ = try client.syncCollection(request) }
+                if archive || exams { _ = try link.merge(choice: nil) }
             }
             if media {
-                do { try client.syncMedia(auth); try await waitForMedia() }
+                do { try await link.mergeMedia() }
                 catch { warning = L("Bilder und Audio: \(error.localizedDescription)") }
             }
-        } catch { server.stop(); throw error }
-        server.stop()
+        } catch { link.stop(); throw error }
+        link.stop()
 
         let changed = unfinished || stamp() != before
         if changed {
@@ -192,75 +165,6 @@ struct SyncRun: Sendable {
         try save(state)
         await tidy(remote, newest: Snapshot(name: state.basis ?? "") ?? head)
         return .done(changed: changed, warning: warning)
-    }
-
-    // MARK: Doppelte IDs
-
-    /// Anki vergibt als ID die aktuelle Millisekunde. Legen zwei Geräte im selben Moment etwas an, tragen zwei verschiedene
-    /// Notizen oder Karten dieselbe ID, und der Abgleich hielte sie für eine einzige. Dann bekommt die von hier vorher eine neue.
-    private func separate(since usn: Int64) throws {
-        guard try hasTwins(since: usn) else { return }
-        // Anki hält die Sammlung exklusiv offen, deshalb kurz schließen. Das passiert nur, wenn es wirklich eine doppelte ID gibt.
-        try client.closeCollection(.init())
-        let result = Result { try Self.renumber(collection, against: serverFolder.appending(path: "collection.anki2")) }
-        var request = Anki_Collection_OpenCollectionRequest()
-        request.collectionPath = collection.path
-        request.mediaFolderPath = mediaFolder.path
-        request.mediaDbPath = home.appending(path: "collection.media.db2").path
-        try client.openCollection(request)
-        try result.get()
-    }
-
-    /// Steht in der Cloud seit `usn` etwas unter einer ID, die auf dem Gerät eine andere Notiz oder Karte bezeichnet?
-    private func hasTwins(since usn: Int64) throws -> Bool {
-        let server = try SQLiteFile(serverFolder.appending(path: "collection.anki2"), readOnly: true)
-        let notes = try server.text("select id, guid from notes where usn >= \(usn)"), cards = try server.rows("select id, nid from cards where usn >= \(usn)")
-        if !notes.isEmpty {
-            let local = Set(try client.searchNotes(.init()).ids)
-            for row in notes {
-                guard let id = row[0].flatMap({ Int64($0) }), local.contains(id) else { continue }
-                var request = Anki_Notes_NoteId(); request.nid = id
-                if try client.getNote(request).guid != row[1] { return true }
-            }
-        }
-        if !cards.isEmpty {
-            let local = Set(try client.searchCards(.init()).ids)
-            for row in cards {
-                guard let id = row[0], local.contains(id) else { continue }
-                var request = Anki_Cards_CardId(); request.cid = id
-                if try client.getCard(request).noteID != row[1] { return true }
-            }
-        }
-        return false
-    }
-
-    /// Gibt noch nicht übertragenen Notizen und Karten eine freie ID, wenn ihre in `server` etwas anderes bezeichnet.
-    /// Erst die Notizen: Danach gehören zwei Karten mit gleicher ID genau dann zusammen, wenn auch ihre Notiz dieselbe ist.
-    /// Die Sammlung muss dafür geschlossen sein.
-    static func renumber(_ collection: URL, against server: URL) throws {
-        let db = try SQLiteFile(collection, readOnly: false)
-        try db.run("attach '\(server.path.replacing("'", with: "''"))' as cloud; begin")
-        func free(_ table: String, after id: Int64) throws -> Int64 {
-            var next = id + 1
-            while try !db.rows("""
-                select 1 from main.\(table) where id = \(next) union all select 1 from cloud.\(table) where id = \(next)
-                union all select 1 from main.graves where oid = \(next) union all select 1 from cloud.graves where oid = \(next)
-                """).isEmpty { next += 1 }
-            return next
-        }
-        var last: Int64 = 0
-        for id in try db.rows("select a.id from main.notes a join cloud.notes b on b.id = a.id where a.usn = -1 and a.guid <> b.guid order by a.id").compactMap(\.first) {
-            guard let id else { continue }
-            last = try free("notes", after: max(id, last))
-            try db.run("update main.notes set id = \(last) where id = \(id); update main.cards set nid = \(last), usn = -1 where nid = \(id)")
-        }
-        last = 0
-        for id in try db.rows("select a.id from main.cards a join cloud.cards b on b.id = a.id where a.usn = -1 and a.nid <> b.nid order by a.id").compactMap(\.first) {
-            guard let id else { continue }
-            last = try free("cards", after: max(id, last))
-            try db.run("update main.cards set id = \(last) where id = \(id); update main.revlog set cid = \(last), usn = -1 where cid = \(id)")
-        }
-        try db.run("commit")
     }
 
     // MARK: Einstellungen
@@ -283,16 +187,13 @@ struct SyncRun: Sendable {
                  stamp: read(stampKey).flatMap { try? JSONDecoder().decode(String.self, from: $0) } ?? "")
     }
     private func localSettings() -> Settings {
-        Self.settings { name in var key = Anki_Generic_String(); key.val = name; return try? client.getConfigJson(key).json }
+        Self.settings { name in try? core.value(name) }
     }
     private func serverSettings() -> Settings {
-        let db = try? SQLiteFile(serverFolder.appending(path: "collection.anki2"), readOnly: true)
+        let db = try? SQLiteFile(copy.collection, readOnly: true)
         return Self.settings { name in (try? db?.text("select cast(val as text) from config where key = '\(name)'"))?.first?.first.flatMap { $0 }.map { Data($0.utf8) } }
     }
-    private func write(_ name: String, _ value: Data) throws {
-        var request = Anki_Config_SetConfigJsonRequest(); request.key = name; request.valueJson = value
-        try client.setConfigJsonNoUndo(request)
-    }
+    private func write(_ name: String, _ value: Data) throws { try core.setValue(name, value, undoable: false) }
     private func setStamp(_ stamp: String) throws { try write(Self.stampKey, JSONEncoder().encode(stamp)) }
 
     /// Termine, die seit dem letzten Abgleich hier geändert wurden, bekommen eine neue Kennung.
@@ -337,47 +238,34 @@ struct SyncRun: Sendable {
     /// Hält fest, welcher Stapel das Archiv ist. Sonst stünden seine Karten wieder überall an.
     private func keepArchive(_ known: [Int64]) throws -> Bool {
         guard !known.isEmpty else { return false }
-        let present = try client.deckTree(.init()).children.filter { known.contains($0.deckID) }, current = localSettings().archive
+        let present = try core.tree(at: .now).filter { known.contains($0.id) }, current = localSettings().archive
         // Haben beide Geräte gleichzeitig ihr erstes Archiv angelegt, liegen alle Stapel unter einem davon. Das andere ist leer.
         guard let root = present.first(where: { !$0.children.isEmpty }) ?? present.first else { return false }
-        let spare = present.filter { $0.deckID != root.deckID && $0.children.isEmpty && $0.totalIncludingChildren == 0 }
-        guard current != root.deckID || !spare.isEmpty else { return false }
-        if current != root.deckID { try write(Library.archiveKey, Data(String(root.deckID).utf8)) }
+        let spare = present.filter { $0.id != root.id && $0.children.isEmpty && $0.total == 0 }
+        guard current != root.id || !spare.isEmpty else { return false }
+        if current != root.id { try write(Library.archiveKey, Data(String(root.id).utf8)) }
         if !spare.isEmpty {
-            var r = Anki_Decks_DeckIds(); r.dids = spare.map(\.deckID); _ = try client.removeDecks(r)
+            try core.removeDecks(spare.map(\.id))
             // Auf der anderen Seite heißt dieses Archiv wegen des doppelten Namens „Archiv+“. Hin und zurück umbenannt, geht der richtige Name noch einmal mit.
-            for name in [root.name + " neu", root.name] { var r = Anki_Decks_RenameDeckRequest(); r.deckID = root.deckID; r.newName = name; _ = try client.renameDeck(r) }
+            for name in [root.name + " neu", root.name] { try core.renameDeck(root.id, to: name) }
         }
         return true
-    }
-
-    private func isEmpty() throws -> Bool {
-        var request = Anki_Search_SearchRequest(); request.search = "deck:*"
-        return try client.searchCards(request).ids.isEmpty
-    }
-
-    private func waitForMedia() async throws {
-        let deadline = Date.now.addingTimeInterval(1800)
-        while try client.mediaSyncStatus().active {
-            guard Date.now < deadline else { try? client.abortMediaSync(); throw CancellationError() }
-            try await Task.sleep(for: .milliseconds(150))
-        }
     }
 
     // MARK: Server-Kopie
 
     private func clearServer() throws {
         for name in ["collection.anki2", "collection.anki2-wal", "collection.anki2-shm", "media.db", "media.db-wal", "media.db-shm"] {
-            try? FileManager.default.removeItem(at: serverFolder.appending(path: name))
+            try? FileManager.default.removeItem(at: copy.folder.appending(path: name))
         }
     }
 
     /// Erkennt, ob der Sync die Server-Kopie verändert hat.
     private struct Stamp: Equatable { var mod: Int64, usn: Int64, schema: Int64, media: Int64 }
     private func stamp() -> Stamp? {
-        guard let col = try? SQLiteFile(serverFolder.appending(path: "collection.anki2"), readOnly: true),
+        guard let col = try? SQLiteFile(copy.collection, readOnly: true),
               let row = try? col.rows("select mod, usn, scm from col").first, row.count == 3 else { return nil }
-        let media = (try? SQLiteFile(serverFolder.appending(path: "media.db"), readOnly: true).rows("select last_usn from meta").first?.first).flatMap { $0 } ?? 0
+        let media = (try? SQLiteFile(copy.mediaList, readOnly: true).rows("select last_usn from meta").first?.first).flatMap { $0 } ?? 0
         return Stamp(mod: row[0] ?? 0, usn: row[1] ?? 0, schema: row[2] ?? 0, media: media)
     }
 
@@ -385,7 +273,7 @@ struct SyncRun: Sendable {
     private func pack(as snapshot: Snapshot) async throws {
         var parts: [(String, Data)] = []
         for name in ["collection.anki2", "media.db"] {
-            let url = serverFolder.appending(path: name)
+            let url = copy.folder.appending(path: name)
             guard FileManager.default.fileExists(atPath: url.path) else { continue }
             try? SQLiteFile(url, readOnly: false).run("pragma wal_checkpoint(truncate)")
             parts.append((name, try Data(contentsOf: url)))
@@ -417,7 +305,7 @@ struct SyncRun: Sendable {
         offset += length
         for part in parts where ["collection.anki2", "media.db"].contains(part.name) {
             guard offset + part.size <= body.count else { throw CocoaError(.fileReadCorruptFile) }
-            try body[offset..<offset + part.size].write(to: serverFolder.appending(path: part.name))
+            try body[offset..<offset + part.size].write(to: copy.folder.appending(path: part.name))
             offset += part.size
         }
     }
@@ -427,7 +315,7 @@ struct SyncRun: Sendable {
     private struct MediaEntry { let name: String; let blob: String }
     /// Dateien, die laut Server-Kopie existieren.
     private func mediaEntries() -> [MediaEntry] {
-        guard let db = try? SQLiteFile(serverFolder.appending(path: "media.db"), readOnly: true),
+        guard let db = try? SQLiteFile(copy.mediaList, readOnly: true),
               let rows = try? db.text("select fname, hex(csum) from media where size > 0") else { return [] }
         return rows.compactMap { row in
             guard row.count == 2, let name = row[0], let sum = row[1], !sum.isEmpty else { return nil }
@@ -437,10 +325,10 @@ struct SyncRun: Sendable {
 
     /// Legt Dateien bereit, die dieses Gerät noch nicht hat, damit der Server sie ausliefern kann.
     private func prefetch(_ remote: Remote) async throws -> String? {
-        let local = Set((try? FileManager.default.contentsOfDirectory(atPath: mediaFolder.path)) ?? [])
+        let local = Set((try? FileManager.default.contentsOfDirectory(atPath: place.media.path)) ?? [])
         let missing = mediaEntries().filter { !local.contains($0.name) && !$0.name.contains("/") }
         let ready = missing.filter { remote.items[$0.blob] != nil }
-        try await forEach(ready) { entry in try await store.download(entry.blob, to: staged.appending(path: entry.name)) }
+        try await forEach(ready) { entry in try await store.download(entry.blob, to: copy.staged.appending(path: entry.name)) }
         let absent = missing.count - ready.count
         return absent > 0 ? L("\(absent) Dateien sind noch nicht in der Cloud angekommen") : nil
     }
@@ -449,8 +337,8 @@ struct SyncRun: Sendable {
         var seen = Set<String>()
         let todo = mediaEntries().filter { remote.items[$0.blob] == nil && seen.insert($0.blob).inserted }
         try await forEach(todo) { entry in
-            let fresh = staged.appending(path: entry.name)
-            let source = FileManager.default.fileExists(atPath: fresh.path) ? fresh : mediaFolder.appending(path: entry.name)
+            let fresh = copy.staged.appending(path: entry.name)
+            let source = FileManager.default.fileExists(atPath: fresh.path) ? fresh : place.media.appending(path: entry.name)
             guard FileManager.default.fileExists(atPath: source.path) else { return }
             try await store.upload(source, as: entry.blob)
         }

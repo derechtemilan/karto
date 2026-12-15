@@ -1,9 +1,10 @@
-import AnkiCore
 import XCTest
 
 /// Abgebrochenes Hochladen, Archiv und Termine: Danach darf auf keinem Gerät etwas fehlen.
 @MainActor
-final class SyncSettingsTests: XCTestCase {
+class SyncSettingsTests: XCTestCase {
+    /// Kern eines Geräts, `nil` heißt: der übliche. Siehe `SyncSettingsKernTests`.
+    func core(for device: String) -> (any LearningCore)? { nil }
     private struct Offline: Error {}
     /// Ein Ordner, bei dem das Hochladen eines Stands abbrechen kann.
     private struct Flaky: CloudStore {
@@ -16,13 +17,17 @@ final class SyncSettingsTests: XCTestCase {
     }
 
     private let base = FileManager.default.temporaryDirectory.appending(path: "karto-sync-\(UUID().uuidString)")
-    private func library(_ name: String) throws -> Library { try Library(root: base.appending(path: name)) }
+    private func library(_ name: String) throws -> Library {
+        if let own = core(for: name) { Cores.other = { own } }
+        defer { Cores.other = nil }
+        return try Library(root: base.appending(path: name))
+    }
     private func cloud(broken: Bool = false) -> Flaky { Flaky(folder: FolderStore(folder: base.appending(path: "wolke")), broken: broken) }
     override func tearDown() { try? FileManager.default.removeItem(at: base) }
 
     /// Derselbe Ablauf wie in `Sync.now`.
     private func sync(_ library: Library, _ store: Flaky) async throws {
-        let run = SyncRun(client: library.client, store: store, home: library.root, mediaFolder: library.mediaFolder, media: false, provider: "test")
+        let run = SyncRun(core: library.core, store: store, place: library.place, media: false, provider: "test")
         var state = run.loadState()
         let remote = try await run.look(), start = Date.now.timeIntervalSince1970
         if run.verify(remote, &state) {
@@ -39,12 +44,10 @@ final class SyncSettingsTests: XCTestCase {
         XCTAssertNil(library.errorMessage)
     }
     private func learned(_ library: Library) throws -> Int {
-        var request = Anki_Search_SearchRequest(); request.search = "rated:1 -is:new"
-        return try library.client.searchCards(request).ids.count
+        try library.core.search("rated:1 -is:new", sort: nil, reverse: false).count
     }
     private func ids(_ library: Library) throws -> [Int64] {
-        var request = Anki_Search_SearchRequest(); request.search = "deck:*"
-        return try library.client.searchCards(request).ids.sorted()
+        try library.core.search("deck:*", sort: nil, reverse: false).sorted()
     }
     private func pair() async throws -> (Library, Library) {
         let mac = try library("mac"), phone = try library("iphone")

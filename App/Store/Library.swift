@@ -52,7 +52,7 @@ struct NoteTypeInfo: Identifiable, Hashable, Sendable { let id: Int64; let name:
 final class Library {
     let core: any LearningCore
     let root: URL
-    private var place: CollectionPlace { CollectionPlace(root: root) }
+    var place: CollectionPlace { CollectionPlace(root: root) }
     var mediaFolder: URL { root.appending(path: "collection.media") }
     var backupFolder: URL { root.appending(path: "Backups") }
 
