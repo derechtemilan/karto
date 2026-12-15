@@ -1,5 +1,7 @@
 @testable import Karto
+#if !KARTO_KERN
 import AnkiCore
+#endif
 import XCTest
 
 @MainActor
@@ -32,6 +34,8 @@ final class StudyTests: XCTestCase {
         let session = try XCTUnwrap(mac.session)
         session.revealNow(); session.answer(.easy); session.end()
 
+        // Einzelne Stapel gibt nur der Mac weiter. Das Einlesen prüft für den eigenen Kern der Vergleich am Mac.
+        #if !KARTO_KERN
         let package = mac.root.appending(path: "a.apkg")
         var export = Anki_ImportExport_ExportAnkiPackageRequest()
         export.outPath = package.path; export.limit.wholeCollection = .init(); export.options.withScheduling = true; export.options.withMedia = true
@@ -39,6 +43,7 @@ final class StudyTests: XCTestCase {
         _ = try phone.core.importPackage(package, progress: true, options: false); phone.reload()
         XCTAssertEqual(try deck("Mathematik", phone).total, 4)
         XCTAssertEqual(try phone.search("deck:Mathematik -is:new", sort: "noteFld", reverse: false).count, 1)
+        #endif
 
         let whole = mac.root.appending(path: "b.colpkg")
         try mac.core.exportCollection(to: whole, media: true)

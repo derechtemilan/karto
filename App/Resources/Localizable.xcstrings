@@ -10109,6 +10109,186 @@
           }
         }
       }
+    },
+    "Dafür gibt es gerade keine Karten." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There are no cards for this right now."
+          }
+        }
+      }
+    },
+    "Die Datei ist beschädigt oder kein Lernkarten-Paket." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file is damaged or not a flashcard package."
+          }
+        }
+      }
+    },
+    "Die Datei stammt aus einer neueren Version." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file was made by a newer version."
+          }
+        }
+      }
+    },
+    "Die Datei enthält Daten aus der Zukunft. Prüfe die Uhrzeit des Geräts." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file contains data from the future. Check the time on your device."
+          }
+        }
+      }
+    },
+    "Das geht so nicht: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That doesn’t work: %@"
+          }
+        }
+      }
+    },
+    "Zusätzliche Runde" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extra Round"
+          }
+        }
+      }
+    },
+    "Stapel anlegen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Deck"
+          }
+        }
+      }
+    },
+    "Stapel umbenennen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename Deck"
+          }
+        }
+      }
+    },
+    "Stapel verschieben" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Deck"
+          }
+        }
+      }
+    },
+    "Stapel ändern" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Deck"
+          }
+        }
+      }
+    },
+    "Karten anlegen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Cards"
+          }
+        }
+      }
+    },
+    "Karten löschen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Cards"
+          }
+        }
+      }
+    },
+    "Lernstand zurücksetzen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset Progress"
+          }
+        }
+      }
+    },
+    "Karten verschieben" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Cards"
+          }
+        }
+      }
+    },
+    "Einstellung" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setting"
+          }
+        }
+      }
+    },
+    "Die Vorderseite dieser Karte ist leer." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The front of this card is empty."
+          }
+        }
+      }
+    },
+    "Diese Karte hat keine Lücke mehr." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This card no longer has a cloze."
+          }
+        }
+      }
+    },
+    "Die Vorlage nennt ein Feld, das es nicht gibt: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The template names a field that doesn’t exist: %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

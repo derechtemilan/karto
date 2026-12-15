@@ -1,24 +1,14 @@
-import AnkiCore
 import XCTest
 
 @MainActor
-final class ExamTests: XCTestCase {
+class ExamTests: XCTestCase {
     private func makeLibrary(_ decks: [String: Int]) throws -> Library {
         let library = try Library(root: FileManager.default.temporaryDirectory.appending(path: "karto-exam-\(UUID().uuidString)"))
-        let type = try XCTUnwrap(library.client.getNotetypeNames().entries.min { $0.id < $1.id }).id
-        library.perform { client in
-            var key = Anki_Notetypes_NotetypeId(); key.ntid = type
-            for (name, count) in decks.sorted(by: { $0.key < $1.key }) {
-                var deck = try client.newDeck(); deck.name = name
-                let id = try client.addDeck(deck).id
-                var batch = Anki_Notes_AddNotesRequest()
-                batch.requests = try (0..<count).map { i in
-                    var request = Anki_Notes_AddNoteRequest(); request.note = try client.newNote(key)
-                    request.note.fields = ["\(name) \(i)", "Antwort"]; request.deckID = id; return request
-                }
-                _ = try client.addNotes(batch)
-            }
+        for (name, count) in decks.sorted(by: { $0.key < $1.key }) {
+            let id = try library.core.addDeck(path: name)
+            try library.core.addPlainNotes((0..<count).map { ["\(name) \($0)", "Antwort"] }, deck: id)
         }
+        library.reload()
         XCTAssertNil(library.errorMessage)
         return library
     }

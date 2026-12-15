@@ -18,6 +18,8 @@ protocol LearningCore: AnyObject, Sendable {
     // Stapel
     /// Stapel mit Zahlen für einen Zeitpunkt.
     func tree(at date: Date) throws -> [DeckNode]
+    /// Dasselbe für mehrere Zeitpunkte, der früheste zuerst.
+    func trees(at dates: [Date]) throws -> [[DeckNode]]
     func today() throws -> StudyDayInfo
     func deckPaths() throws -> [String]
     func deckID(path: String) throws -> Int64
@@ -81,6 +83,7 @@ protocol LearningCore: AnyObject, Sendable {
 }
 
 extension LearningCore {
+    func trees(at dates: [Date]) throws -> [[DeckNode]] { try dates.map(tree) }
     /// Arbeitet abseits des Hauptthreads.
     func background<T: Sendable>(_ work: @escaping @Sendable (any LearningCore) throws -> T) async throws -> T {
         try await Task.detached(priority: .userInitiated) { try work(self) }.value

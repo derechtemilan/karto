@@ -17,9 +17,9 @@ enum WidgetFeed {
         let coming = try? await library.core.background { core -> [WidgetSnapshot.Day] in
             // Der Tag wechselt zur eingestellten Uhrzeit, nicht um Mitternacht.
             let next = try core.today().next
-            return try (0..<count).map { offset in
-                let start = Calendar.current.date(byAdding: .day, value: offset - 1, to: next)!
-                let decks = try core.tree(at: offset == 0 ? .now : start).filter { $0.id != hidden }
+            let starts = (0..<count).map { Calendar.current.date(byAdding: .day, value: $0 - 1, to: next)! }
+            return zip(starts, try core.trees(at: [.now] + starts.dropFirst())).map { start, all in
+                let decks = all.filter { $0.id != hidden }
                 let new = decks.reduce(0) { $0 + $1.new }, learn = decks.reduce(0) { $0 + $1.learn }, due = decks.reduce(0) { $0 + $1.due }
                 // Wiederholungen zuerst, wie auf der Startseite.
                 let first = decks.filter { $0.new + $0.learn + $0.due > 0 }

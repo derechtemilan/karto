@@ -9,6 +9,8 @@ final class Gleichschritt: XCTestCase {
     private var report: [String: [String]] = [:]
     private var checks: [String: Int] = [:]
     private var ties = 0
+    /// Was an diesem Tag geschah, um eine Abweichung in der Datei zu erklären.
+    private var diary: [String] = []
 
     private func check(_ what: String, _ a: String, _ b: String, _ context: @autoclosure () -> String) -> Bool {
         checks[what, default: 0] += 1
@@ -31,12 +33,13 @@ final class Gleichschritt: XCTestCase {
             try FileManager.default.copyItem(at: URL(filePath: source).appending(path: name), to: root)
             return Side(root: root, core: core)
         }
-        let anki = try side("anki", AnkiLearningCore(languages: ["en"])), karto = try side("karto", KartoLearningCore(languages: ["en"]))
+        let anki = try side("anki", AnkiLearningCore(languages: ["en"])), karto = try side("karto", KartoLearningCore())
         var answers = 0, resyncs = 0, dice = UInt64(days)
         func roll(_ n: Int) -> Int { dice = dice &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Int((dice >> 33) % UInt64(n)) }
 
         for day in 0..<days {
             try anki.core.open(anki.place); try karto.core.open(karto.place)
+            diary = []
             let ok = try study(anki.core, karto.core, "\(name) Tag \(day)", perDay, roll, &answers)
             try anki.core.close(); try karto.core.close()
             let same = try compareFiles(anki.root, karto.root, "\(name) Tag \(day)")
@@ -88,7 +91,9 @@ final class Gleichschritt: XCTestCase {
         }
         // Auswahlstapel: fällige und vergessene Karten eines Stapels, Antworten zählen.
         for old in decks where old.filtered { try core.removeDecks([old.id]) }
-        if let deck = decks.first(where: { !$0.filtered && $0.total > 20 }) { _ = try? core.addSearchDeck(name: "Auswahl \(round)", search: "deck:\"\(deck.name)\" -is:suspended", limit: 25, weakestFirst: round % 2 == 0) }
+        // Jede zweite Runde stattdessen eine Übung, deren Antworten nicht zählen.
+        if round % 2 == 1, let deck = decks.first(where: { !$0.filtered && $0.total > 20 }) { _ = try core.startExtra(round % 4 == 1 ? .all : .forgot, amount: round % 4 == 1 ? 60 : 30, deck: deck.id) }
+        else if let deck = decks.first(where: { !$0.filtered && $0.total > 20 }) { _ = try? core.addSearchDeck(name: "Auswahl \(round)", search: "deck:\"\(deck.name)\" -is:suspended", limit: 25, weakestFirst: round % 2 == 0) }
     }
 
     private func describe(_ nodes: [DeckNode], _ path: String = "") -> [String] {
@@ -110,7 +115,7 @@ final class Gleichschritt: XCTestCase {
         for offset in [1, 7] { _ = check("Zahlen für später", describe(try a.tree(at: now.addingTimeInterval(Double(offset) * 86_400))).joined(separator: "|"), describe(try b.tree(at: now.addingTimeInterval(Double(offset) * 86_400))).joined(separator: "|"), "\(when) +\(offset)") }
 
         var left = limit
-        let decks = try a.tree(at: now).filter { $0.new + $0.learn + $0.due > 0 }.sorted { ($0.new + $0.learn + $0.due, $0.id) > ($1.new + $1.learn + $1.due, $1.id) }
+        let decks = try a.tree(at: now).filter { $0.new + $0.learn + $0.due > 0 }.sorted { ($0.filtered ? 1 : 0, $0.new + $0.learn + $0.due, $0.id) > ($1.filtered ? 1 : 0, $1.new + $1.learn + $1.due, $1.id) }
         for deck in decks where left > 0 {
             // Mal den ganzen Stapel, mal nur ein Kapitel.
             let target = roll(4) == 0 ? deck.children.first { $0.new + $0.due > 0 }?.id ?? deck.id : deck.id
@@ -157,6 +162,7 @@ final class Gleichschritt: XCTestCase {
                 }
                 step += 1
             }
+            diary.append("Stapel \(deck.name)"); diary += trail
             if roll(5) == 0 { try a.unbury(deck: deck.id); try b.unbury(deck: deck.id) }
             guard try trees("Stapelzahlen", "\(when) nach \(deck.name)") else { return false }
         }
@@ -171,7 +177,7 @@ final class Gleichschritt: XCTestCase {
             let p = try x.text(sql).map { $0[0] ?? "" }, q = try y.text(sql).map { $0[0] ?? "" }
             checks[what, default: 0] += p.count
             if p.count != q.count { same = check(what, "\(p.count) Zeilen", "\(q.count) Zeilen", when) && same; return }
-            for (u, v) in zip(p, q) where u != v { same = check(what, u, v, when) && same }
+            for (u, v) in zip(p, q) where u != v { let id = String(u.prefix { $0 != " " }); same = check(what, u, v, when + " " + diary.enumerated().filter { $1.contains(id) || $1.hasPrefix("Stapel") || $0 > 0 && diary[$0 - 1].contains(id) }.map(\.1).joined(separator: ", ")) && same }
             guard let clock else { return }
             for (u, v) in zip(try x.rows(clock), try y.rows(clock)) where abs((u[0] ?? 0) - (v[0] ?? 0)) > 2 { same = check(what + " (Uhrzeit)", "\(u)", "\(v)", when) && same }
         }

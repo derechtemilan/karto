@@ -100,6 +100,7 @@ final class Sync {
     func now(choice: SyncChoice? = nil, quiet: Bool = false, anytime: Bool = false) async {
         // Import, Export und Zurückspielen schließen die Sammlung. Dazwischen darf kein Abgleich laufen.
         guard enabled, !running, let library, library.busy == nil, unavailable == nil else { return }
+        #if !KARTO_KERN
         if quiet, !anytime, library.session != nil { return }
         running = true; problem = nil
         if !quiet { library.busy = L("Wird synchronisiert") }
@@ -147,6 +148,7 @@ final class Sync {
             problem = error.localizedDescription
             if !quiet { library.errorMessage = L("Sync: \(error.localizedDescription)") }
         }
+        #endif
     }
 
     /// Wartet, bis ein laufender Abgleich fertig ist.
@@ -163,9 +165,8 @@ final class Sync {
         do {
             let (store, key) = try await makeStore()
             for item in try await store.list() { try await store.delete(item.name) }
-            let run = library.syncRun(store: store, media: media, provider: key)
-            try? FileManager.default.removeItem(at: run.stateFile)
-            try? FileManager.default.removeItem(at: run.serverRoot)
+            let folder = library.root.appending(path: "Sync")
+            for name in ["zustand-\(key).json", "server-\(key)"] { try? FileManager.default.removeItem(at: folder.appending(path: name)) }
             last = nil; choosing = false; warning = nil
             library.toast = L("Kopie in der Cloud gelöscht")
         } catch {

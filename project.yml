@@ -27,8 +27,6 @@ targetTemplates:
         type: folder
         buildPhase: resources
     configFiles: { Debug: Mobile/Signing.xcconfig, Release: Mobile/Signing.xcconfig }
-    dependencies:
-      - package: AnkiCore
     info:
       properties:
         CFBundleShortVersionString: "1.0"
@@ -125,6 +123,7 @@ targets:
         # Gemeinsamer Ordner mit den Widgets.
         com.apple.security.application-groups: [group.app.karto]
     dependencies:
+      - package: AnkiCore
       - target: KartoWidget
     info:
       path: Mobile/Info.plist
@@ -136,11 +135,12 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(KARTO_ID)
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   # Testfassung mit dem eigenen Lernkern, siehe PLAN-KERN.md. Oranges Icon, eigene Kennung, ohne Sync und Widgets.
-  # Enthält für alles Übrige noch Ankis Kern und darf deshalb nicht in den App Store.
+  # Kommt ganz ohne Ankis Kern aus.
   KartoKern:
     templates: [Phone]
     sources:
       - path: App/Core
+        excludes: ["Anki"]
       - path: Mobile/Kern/KernIcon.icon
     dependencies:
       - package: KartoCore
@@ -225,6 +225,7 @@ targets:
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/KartoKern.app/KartoKern"
         BUNDLE_LOADER: "$(TEST_HOST)"
         SWIFT_VERSION: "5.10"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KARTO_KERN"
         GENERATE_INFOPLIST_FILE: YES
   KartoTests:
     type: bundle.unit-test

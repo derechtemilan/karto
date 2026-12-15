@@ -82,7 +82,9 @@ final class Messung: XCTestCase {
         report(name, "Statistik", stats); report(name, "Widgets", widgets); report(name, "Speicher bei der Statistik (MB)", [statsPeak])
 
         // Karto Kern gleicht erst ab Etappe 6 ab.
-        if Bundle.main.bundleIdentifier?.hasSuffix(".kern") == true { library.close(); return }
+        #if KARTO_KERN
+        library.close()
+        #else
 
         // Sync gegen einen Ordner, ohne Netz: einmal alles, danach je eine geänderte Karte.
         let cloud = FileManager.default.temporaryDirectory.appending(path: "karto-cloud-\(UUID().uuidString)"); defer { try? FileManager.default.removeItem(at: cloud) }
@@ -99,6 +101,7 @@ final class Messung: XCTestCase {
         report(name, "Sync, kleine Änderung", small)
         XCTAssertNil(library.errorMessage)
         library.close()
+        #endif
     }
 }
 #endif
