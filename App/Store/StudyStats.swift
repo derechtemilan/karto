@@ -40,6 +40,20 @@ struct StudyStats {
     }
 }
 
+extension Anki_Stats_GraphsResponse {
+    /// Antworten an einem Tag, 0 ist heute, -1 gestern.
+    func answers(on day: Int) -> Int {
+        guard let r = reviews.count[Int32(day)] else { return 0 }
+        return Int(r.learn + r.relearn + r.young + r.mature + r.filtered)
+    }
+    /// Tage in Folge. Heute zählt erst mit, wenn schon gelernt wurde.
+    var streak: Int {
+        var day = answers(on: 0) > 0 ? 0 : -1, n = 0
+        while answers(on: day) > 0 { n += 1; day -= 1 }
+        return n
+    }
+}
+
 extension Int {
     var asMinutes: String { self == 1 ? "1 Minute" : "\(self) Minuten" }
     var asCards: String { self == 1 ? "1 Karte" : "\(formatted()) Karten" }

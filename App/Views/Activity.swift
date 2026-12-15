@@ -16,16 +16,11 @@ struct Activity: View {
     private var weekday: Int { (Calendar.current.component(.weekday, from: .now) + 5) % 7 }
 
     private func count(_ day: Int) -> Int {
-        guard let r = graphs.reviews.count[Int32(day)] else { return 0 }
-        return Int(r.learn + r.relearn + r.young + r.mature + r.filtered)
+        graphs.answers(on: day)
     }
     private func offset(week: Int, row: Int) -> Int { (week - weeks + 1) * 7 + row - weekday }
     private func date(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, value: offset, to: .now)! }
-    private var streak: Int {
-        var day = count(0) > 0 ? 0 : -1, n = 0
-        while count(day) > 0 { n += 1; day -= 1 }
-        return n
-    }
+    private var streak: Int { graphs.streak }
 
     var body: some View {
         let first = offset(week: 0, row: 0), shown = first...0

@@ -30,6 +30,16 @@ Konto: Anmeldung mit E-Mail und Passwort über Supabase, freiwillig.
 
 Sync: In den Einstellungen unter „Sync“ an- und ausschaltbar, anfangs aus. Speicherort ist das eigene iCloud oder Google Drive, Karto betreibt keinen Server. Abgeglichen werden Karten, Stapel, Optionen, Lernstand und alle Antworten, also auch die Statistik, auf Wunsch auch Bilder und Audio. Zum Zusammenführen startet Karto kurz Ankis eigenen Sync-Server auf dem Gerät (`App/Store/SyncRun.swift`). Für Google Drive nutzt Karto einen eigenen OAuth-Client (`GoogleDrive.clientID`) mit Zugriff nur auf den versteckten App-Ordner.
 
+## iPhone
+
+`Mobile/` ist eine eigene App nur zum Lernen: Stapel, Lernansicht mit Liquid Glass, Statistik, Suche, Anmeldung und die wichtigsten Einstellungen. Kern, Lernsitzung, Kartenanzeige und Konto teilt sie sich mit dem Mac. Sie braucht iOS 26.
+
+Karten kommen als `.apkg` oder `.colpkg` aufs iPhone, per AirDrop oder über Dateien. Mac und iPhone gleichen sich über iCloud oder Google Drive ab, siehe Sync.
+
+`Widget/` enthält drei Widgets für den Home-Bildschirm: übrige Karten, Analyse und beides zusammen. Die App hinterlegt ihre Zahlen im gemeinsamen Ordner `group.app.karto`, samt den Zahlen der nächsten Tage.
+
+Im Schema `KartoMobile` bauen. Für ein echtes iPhone `Mobile/Team.xcconfig` mit `DEVELOPMENT_TEAM = …` anlegen.
+
 ## Bauen
 
 Benötigt macOS 15, Xcode und `brew install xcodegen rustup protobuf swift-protobuf`.
@@ -41,7 +51,7 @@ Benötigt macOS 15, Xcode und `brew install xcodegen rustup protobuf swift-proto
 
 Icons: `scripts/import-icons.py` übernimmt MingCute-Symbole.
 
-Tests: `xcodebuild test -project Karto.xcodeproj -scheme Karto` und `swift test` in `Packages/AnkiCore`.
+Tests: `xcodebuild test -project Karto.xcodeproj -scheme Karto`, für das iPhone `-scheme KartoMobile` mit einem Simulator als Ziel, und `swift test` in `Packages/AnkiCore`.
 
 Veröffentlichen: `./scripts/publish.sh 1.1 "- Neue Ablage"` setzt die Version, baut und notarisiert die DMG und stellt sie als Release auf GitHub. Karto sucht dort einmal am Tag und über „Nach Updates suchen“ im Profilmenü. Eingesetzt wird nur, was mit demselben Developer-ID-Zertifikat signiert ist.
 

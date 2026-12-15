@@ -200,6 +200,12 @@ final class Account {
         }
     }
     private final class Anchor: NSObject, ASWebAuthenticationPresentationContextProviding {
-        func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { MainActor.assumeIsolated { NSApp.keyWindow } ?? ASPresentationAnchor() }
+        func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+            #if os(macOS)
+            MainActor.assumeIsolated { NSApp.keyWindow } ?? ASPresentationAnchor()
+            #else
+            MainActor.assumeIsolated { UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first ?? ASPresentationAnchor() }
+            #endif
+        }
     }
 }

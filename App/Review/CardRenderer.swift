@@ -100,23 +100,41 @@ enum CardRenderer {
             #"<a class="karto-play" href="karto-play://\#($0.1)/\#($0.2)" aria-label="Abspielen"></a>"#
         })
         let stock = card.css.contains("font-family: arial") && card.css.count < 900
+        // Mit Formeln bleibt die Karte unsichtbar, bis sie gesetzt sind. Sonst springt der Text beim Ersetzen.
+        let waits = typesets(html)
         return """
-        <!doctype html><html><head><meta charset="utf-8">
+        <!doctype html><html\(waits ? #" class="karto-wait""# : "")><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
         <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; img-src * data: blob:; media-src * data: blob:; font-src * data:; style-src * 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; connect-src 'none'; form-action 'none'; frame-src https:">
-        <style>\(baseCSS)</style><style>\(card.css)</style>\(stock ? "<style>\(stockCSS)</style>" : "")\(compact ? "<style>\(compactCSS)</style>" : "")
+        <style>\(baseCSS)</style><style>\(card.css)</style>\(stock ? "<style>\(stockCSS)</style>" : "")\(phoneCSS)\(compact ? "<style>\(compactCSS)</style>" : "")
         <script>\(bootJS)</script></head>
-        <body class="card card\(card.ordinal + 1) mac"><div id="qa">\(html)</div>
-        \(html.contains("\\(") || html.contains("\\[") || html.localizedCaseInsensitiveContains("mathjax") ? #"<script src="/__karto/mathjax.js" async></script>"# : "")
+        <body class="card card\(card.ordinal + 1) \(platform)"><div id="qa">\(html)</div>
+        \(formulas(html + card.css) ? #"<script src="/__karto/mathjax.js" async></script>"# : "")
         <script>document.getElementById('typeans')?.focus();
         \(answer ? "document.getElementById('answer')?.scrollIntoView({block:'nearest'});" : "")</script>
         </body></html>
         """
     } }
 
+    private static func typesets(_ html: String) -> Bool { html.contains("\\(") || html.contains("\\[") }
+
+    #if os(macOS)
+    private static let platform = "mac", phoneCSS = ""
+    private static func formulas(_ text: String) -> Bool { true }
+    #else
+    /// Dieselben Klassen wie in AnkiMobile, damit angepasste Vorlagen greifen.
+    private static let platform = "mobile ios iphone"
+    /// Das Formelskript ist groß. Auf dem iPhone kommt es nur mit, wenn es etwas zu setzen gibt oder die Vorlage es selbst benutzt.
+    private static func formulas(_ text: String) -> Bool { ["\\(", "\\[", "MathJax", "<script"].contains { text.contains($0) } }
+    private static let phoneCSS = """
+    <style>html{box-sizing:border-box;padding:var(--top,0px) 0 var(--bottom,0px);scroll-padding:var(--top,0px) 0 var(--bottom,0px);-webkit-text-size-adjust:100%}
+    body{padding:20px 22px;margin:0}body.card{min-height:calc(100vh - var(--top,0px) - var(--bottom,0px))}
+    html,body{-webkit-tap-highlight-color:transparent}table{max-width:100%}pre{white-space:pre-wrap}#typeans{font-size:max(16px,1em)}</style>
+    """
+    #endif
     private static let baseCSS = """
     html{color-scheme:light dark;background:transparent}
     body{margin:0;padding:40px 32px;box-sizing:border-box;overflow-wrap:break-word;-webkit-font-smoothing:antialiased}
-    #qa{max-width:860px;margin:0 auto}
+    #qa{max-width:860px;margin:0 auto;transition:opacity .14s ease-out} .karto-wait #qa{opacity:0}
     img{max-width:100%;height:auto} hr#answer{border:0;border-top:1px solid rgba(128,128,128,.28);margin:28px 0}
     #typeans{font:inherit;text-align:center;width:min(420px,90%);padding:10px 14px;border-radius:10px;border:1px solid rgba(128,128,128,.4);background:rgba(128,128,128,.06);color:inherit;outline:none}
     #typeans:focus{border-color:#009a57} code#typeans{display:inline-block;border:0}
@@ -142,7 +160,11 @@ enum CardRenderer {
 
     private static let bootJS = """
     if(matchMedia('(prefers-color-scheme:dark)').matches)document.addEventListener('DOMContentLoaded',()=>document.body.classList.add('nightMode','night_mode'));
-    window.MathJax={tex:{inlineMath:[['\\\\(','\\\\)']],displayMath:[['\\\\[','\\\\]']],processEscapes:false},svg:{fontCache:'local'},options:{enableMenu:false}};
+    window.kartoReady=()=>{if(window.kartoShown)return;window.kartoShown=1;document.documentElement.classList.remove('karto-wait');
+      let sent=0;const post=()=>{if(!sent){sent=1;window.webkit?.messageHandlers?.kartoReady?.postMessage(1)}};requestAnimationFrame(post);setTimeout(post,60)};
+    if(document.documentElement.classList.contains('karto-wait'))setTimeout(window.kartoReady,1500);else document.addEventListener('DOMContentLoaded',window.kartoReady);
+    window.MathJax={tex:{inlineMath:[['\\\\(','\\\\)']],displayMath:[['\\\\[','\\\\]']],processEscapes:false},svg:{fontCache:'local'},options:{enableMenu:false},
+      startup:{pageReady:()=>MathJax.startup.defaultPageReady().then(window.kartoReady,window.kartoReady)}};
     window.pycmd=window.bridgeCommand=()=>{};window.onUpdateHook=[];window.onShownHook=[];
     window.anki={imageOcclusion:{setup(){const run=()=>{
       const box=document.getElementById('image-occlusion-container');if(!box)return;box.querySelector('svg')?.remove();
