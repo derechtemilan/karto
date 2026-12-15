@@ -65,6 +65,8 @@ class SyncSettingsTests: XCTestCase {
 
     func testChangesSurviveAFailedUploadWhenAnotherDeviceWasFaster() async throws {
         let (mac, phone) = try await pair()
+        // Ankis Kern hält die eben angelegte Karte sonst für so neu wie die beantwortete, er unterscheidet nur ganze Sekunden.
+        try await Task.sleep(for: .milliseconds(1100))
         try learn("Mathematik", phone)
         do { try await sync(phone, cloud(broken: true)); XCTFail("Hochladen sollte scheitern") } catch is Offline {}
         try learn("Hauptstädte", mac); try await sync(mac, cloud())
