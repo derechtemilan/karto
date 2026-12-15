@@ -30,27 +30,30 @@ Median in ms, je Zelle Anki / KartoCore.
 
 Nichts ist um mehr als 10 % und zugleich 5 ms langsamer. Andere Programme liefen mit, einzelne Werte schwanken deshalb. Die Sicherung lag in drei Läufen mit 50.000 Karten bei 37 bis 46 ms gegen 39 bis 51 ms bei Anki.
 
-## Tempo im Simulator, 50.000 Karten
+## Tempo und Speicher im Simulator
 
-Beide Fassungen als Debug-Bau der App, der Kern jeweils optimiert. Median in ms.
+Beide Fassungen gleich gemessen: nur die Messung, je drei Läufe abwechselnd, Median. Debug-Bau der App, der Kern jeweils optimiert. Je Zelle Anki / KartoCore, Zeiten in ms.
 
-| | Anki | KartoCore |
+| | 4.000 Karten | 50.000 Karten |
 | --- | --- | --- |
-| Öffnen | 13,7 | 7,4 |
-| Sammlung einlesen | 323 | 284 |
-| Stapel laden | 10,5 | 1,3 |
-| Lernen starten | 8,0 | 6,1 |
-| Bewerten bis zur nächsten Karte | 12,1 | 2,1 |
-| Widerrufen | 12,0 | 2,4 |
-| Suche alles | 29,1 | 14,4 |
-| Suche heute fällig | 9,1 | 5,7 |
-| Statistik | 71,6 | 22,4 |
-| Widgets | 143,9 | 30,5 |
-| Speicher beim Lernen (MB) | 54,7 | 70,2 |
-| Speicher beim Einlesen (MB) | 81,5 | 100,5 |
-| Speicher bei der Statistik (MB) | 89,9 | 70,7 |
+| Sammlung einlesen | 55,7 / 30,3 | 345,0 / 313,9 |
+| Speicher beim Einlesen (MB) | 52,5 / 51,8 | 79,9 / 77,4 |
+| Öffnen | 3,5 / 1,9 | 13,3 / 7,7 |
+| Stapel laden | 1,0 / 0,4 | 10,0 / 1,3 |
+| Lernen starten | 6,3 / 5,7 | 6,3 / 6,3 |
+| Antwort zeigen | 0,1 / 0,1 | 0,1 / 0,1 |
+| Bewerten bis nächste Karte | 2,1 / 1,5 | 13,3 / 2,5 |
+| Widerrufen | 2,2 / 2,5 | 14,3 / 3,1 |
+| Speicher beim Lernen (MB) | 53,6 / 51,6 | 51,3 / 48,8 |
+| Suche alles | 2,2 / 2,7 | 29,2 / 14,2 |
+| Suche Wort | 0,9 / 1,2 | 11,6 / 11,5 |
+| Suche Stapel | 0,8 / 0,5 | 1,0 / 0,8 |
+| Suche heute fällig | 0,6 / 0,9 | 9,2 / 7,1 |
+| Statistik | 16,0 / 14,3 | 72,2 / 27,2 |
+| Widgets | 25,9 / 19,3 | 145,6 / 32,3 |
+| Speicher bei der Statistik (MB) | 53,2 / 51,7 | 65,4 / 51,0 |
 
-Zwei Speicherwerte liegen über der Grenze von 10 %. Ob das am Gerät auch so ist, zeigt die Messung dort; in Etappe 2 war der Speicher am iPhone gleich.
+Ein erster Vergleich zeigte für KartoCore mehr Speicher (70 statt 55 MB beim Lernen). Er war ungleich: Dort liefen vorher sieben andere Tests im selben Prozess.
 
 ## Qualität
 
