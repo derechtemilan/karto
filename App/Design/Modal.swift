@@ -97,15 +97,15 @@ private struct QuestionView: View {
     }
 }
 
-/// Durchscheinender, warmer Grund der Seitenleiste.
+/// Milchglas der Seitenleiste. Der Schreibtisch scheint durch, eine leichte Tönung hält die Schrift lesbar.
 struct SideBackground: View {
     var body: some View {
-        ZStack { Glass(); Theme.sideTint.opacity(0.72) }
+        ZStack { Glass(); Theme.sideTint }
     }
     private struct Glass: NSViewRepresentable {
         func makeNSView(context: Context) -> NSVisualEffectView {
             let view = NSVisualEffectView()
-            view.material = .underWindowBackground; view.blendingMode = .behindWindow; view.state = .followsWindowActiveState
+            view.material = .sidebar; view.blendingMode = .behindWindow; view.state = .followsWindowActiveState
             return view
         }
         func updateNSView(_ view: NSVisualEffectView, context: Context) {}

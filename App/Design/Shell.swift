@@ -165,7 +165,7 @@ struct ResizeLine: View {
     @State private var active = false
 
     var body: some View {
-        Hairline(vertical: true, onSide: leading).background(leading ? Theme.sideTint : .clear)
+        Hairline(vertical: true, onSide: leading)
             .overlay { (active ? Color.primary.opacity(0.28) : .clear).frame(width: 2) }
             .overlay {
                 ResizeHandle(active: $active, start: { min(max(range.lowerBound, width), range.upperBound) }) { base, distance in

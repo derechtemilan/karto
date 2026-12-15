@@ -29,7 +29,8 @@ struct Sidebar: View {
             default: main
             }
         }
-        .background { SideBackground() }
+        // Reicht unter die Trennlinie am Rand.
+        .background { SideBackground().padding(.trailing, -1) }
         .onChange(of: library.route, initial: true) { reveal() }
     }
 
