@@ -17,20 +17,33 @@ struct CountLine: View {
 
 /// Anteile als schmaler Balken.
 struct PartBar: View {
+    @Environment(\.displayScale) private var scale
     let parts: [(value: Int, color: Color)]
     /// Leerer Rest, zum Beispiel schon Beantwortetes.
     var rest = 0
+    private static let gap: CGFloat = 3
+
     var body: some View {
+        // Jeder Teil behält seinen Platz in der Reihenfolge, auch wenn ein anderer leer wird.
+        let shown = (parts + [(rest, .primary.opacity(0.16))]).enumerated().filter { $0.element.value > 0 }
         GeometryReader { box in
-            let shown = parts.filter { $0.value > 0 }, total = max(1, parts.reduce(rest) { $0 + $1.value })
-            let room = box.size.width - CGFloat(max(0, shown.count - 1)) * 2
-            HStack(spacing: 2) {
-                ForEach(shown.indices, id: \.self) { i in
-                    shown[i].color.frame(width: max(3, room * Double(shown[i].value) / Double(total)))
+            let widths = widths(shown.map(\.element.value), in: box.size)
+            HStack(spacing: Self.gap) {
+                ForEach(Array(zip(shown, widths)), id: \.0.offset) { part, width in
+                    Capsule().fill(part.element.color).frame(width: width)
                 }
             }
         }
-        .background(.primary.opacity(0.09)).clipShape(.capsule).accessibilityHidden(true)
+        .accessibilityHidden(true)
+    }
+
+    /// Auf ganze Pixel gerundet, sonst verschwimmen die Kanten. Kleine Teile bleiben mindestens ein Punkt, so breit wie hoch.
+    private func widths(_ values: [Int], in size: CGSize) -> [CGFloat] {
+        let room = size.width - CGFloat(max(0, values.count - 1)) * Self.gap, total = CGFloat(max(1, values.reduce(0, +)))
+        var widths = values.map { max(size.height, (room * CGFloat($0) / total * scale).rounded() / scale) }
+        // Was Mindestbreite und Runden zu viel oder zu wenig ergeben, gleicht der breiteste Teil aus.
+        if let widest = widths.indices.max(by: { widths[$0] < widths[$1] }) { widths[widest] = max(size.height, widths[widest] + room - widths.reduce(0, +)) }
+        return widths
     }
 }
 

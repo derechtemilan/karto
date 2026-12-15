@@ -45,14 +45,14 @@ struct LearnView: View {
                 else {
                     // Bleibt beim Suchen stehen, so ist die Liste danach noch an derselben Stelle.
                     // Solange die Filter noch da sind, zöge iOS den Scrolleffekt der Liste bis unter sie. Er läge als Kasten mit harter Kante über den Karten.
-                    list.scrollEdgeEffectHidden(results, for: .top).modifier(Fade(shown: !searching))
+                    list.scrollEdgeEffectHidden(results, for: .top).modifier(Fade(shown: !searching, cover: Self.ground))
                     if results {
                         SearchResults(query: query, lift: minutes > 0 ? HeaderTitle.subline : 0) { path.append(.card($0)) }
-                            .modifier(Fade(shown: searching)).transition(.asymmetric(insertion: .opacity.animation(still ? nil : Fade.rise), removal: .identity))
+                            .modifier(Fade(shown: searching)).transition(.asymmetric(insertion: .modifier(active: Fade(shown: false), identity: Fade(shown: true)), removal: .identity))
                     }
                 }
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(Self.ground)
             .safeAreaBar(edge: .top) { bar }
             .navigationTitle("Lernen").navigationBarTitleDisplayMode(.inline).toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: Place.self) { place in
@@ -74,9 +74,9 @@ struct LearnView: View {
     /// nur ihre Breite ändert sich. Zwei Ansichten im Wechsel würden springen.
     private var bar: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HeaderTitle(text: !hasCards ? "Karto" : library.totalReady == 0 ? "Geschafft" : library.totalReady.asCards).contentTransition(.numericText())
+            HeaderTitle(text: !hasCards ? "Karto" : library.totalReady == 0 ? "Geschafft" : library.totalReady.asCards)
                 .padding(.trailing, hasCards ? 2 * (Self.knob + Self.gap) : Self.knob + Self.gap)
-                .modifier(Fade(shown: !searching))
+                .modifier(Pinned()).modifier(Fade(shown: !searching))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .overlay(alignment: .trailing) {
@@ -88,10 +88,11 @@ struct LearnView: View {
                     }
                 }
             // Bleibt beim Suchen unsichtbar stehen. Ändert sich die Höhe der Leiste, rutscht die Liste beim Zurückkehren kurz darunter.
-            if minutes > 0 { HeaderSubtitle(text: "Etwa \(minutes.asMinutes)").modifier(Fade(shown: !searching)) }
+            if minutes > 0 { HeaderSubtitle(text: "Etwa \(minutes.asMinutes)").modifier(Pinned()).modifier(Fade(shown: !searching)) }
         }
         .modifier(HeaderSpace())
     }
+    private static let ground = Color(uiColor: .systemGroupedBackground)
     private static let knob: CGFloat = HeaderTitle.row, gap: CGFloat = 10
 
     private var field: some View {
@@ -214,17 +215,28 @@ private struct Touch: UIGestureRecognizerRepresentable {
     }
 }
 
-/// Überblendet Startseite und Suche. Das Alte geht zügig, das Neue kommt etwas später, so liegen beide kaum übereinander.
-private struct Fade: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var still
-    let shown: Bool
-    /// Für Symbole auf Glas. Dort bliebe beim reinen Ausblenden bis zum Schluss ein Rest stehen.
-    var shrinks = false
-    static let rise = Animation.easeOut(duration: 0.24).delay(0.1)
+/// Überblendet Startseite und Suche im Takt der Suchleiste. Das Alte ist nach gut der Hälfte weg, das Neue kommt erst danach richtig,
+/// so liegen beide kaum übereinander. Eigene Animationen mit Verzögerung blitzen auf, wenn gleichzeitig die Tastatur geht.
+private struct Fade: ViewModifier, Animatable {
+    var animatableData: Double
+    private let shown: Bool, shrinks: Bool, cover: Color?
+    /// `shrinks` ist für Symbole auf Glas. Dort bliebe beim reinen Ausblenden bis zum Schluss ein Rest stehen.
+    /// `cover` deckt zu, statt durchsichtig zu machen. Sonst schiene im Wallet jede Karte durch die nächste.
+    init(shown: Bool, shrinks: Bool = false, cover: Color? = nil) {
+        self.shown = shown; self.shrinks = shrinks; self.cover = cover; animatableData = shown ? 1 : 0
+    }
     func body(content: Content) -> some View {
-        content.animation(still ? nil : shown ? Self.rise : .easeOut(duration: 0.16)) { $0.opacity(shown ? 1 : 0).scaleEffect(shown || !shrinks ? 1 : 0.01) }
+        let visible = min(1, max(0, (animatableData - 0.4) / 0.6))
+        content.scaleEffect(shrinks ? max(0.01, visible) : 1).opacity(cover == nil ? visible : 1)
+            .overlay { if let cover { cover.opacity(1 - visible).ignoresSafeArea().allowsHitTesting(false) } }
             .allowsHitTesting(shown).accessibilityHidden(!shown)
     }
+}
+
+/// Steht fest an seinem Platz. Sonst gleiten Titel und Unterzeile beim ersten Schließen der Suche schräg von oben herein,
+/// weil iOS neben der Deckkraft auch ihre Position animiert.
+private struct Pinned: ViewModifier {
+    func body(content: Content) -> some View { content.geometryGroup().transaction { $0.animation = nil } }
 }
 
 /// Stapel als aufklappbare Liste. Nur Sichtbares wird zur Zeile, so bleiben auch hunderte Stapel flüssig.

@@ -22,6 +22,8 @@ struct StudyScreen: View {
     @Namespace private var glass
     @State private var asksDelete = false
     @State private var wantsMore = false
+    /// Höhe des sicheren Bereichs oben.
+    @State private var brow: CGFloat = 0
 
     private static let bar: CGFloat = 44, controls: CGFloat = 58
 
@@ -48,6 +50,7 @@ struct StudyScreen: View {
         .onGeometryChange(for: [CGFloat].self) { [$0.safeAreaInsets.top, $0.safeAreaInsets.bottom] } action: {
             // Die Tastatur berücksichtigt WebKit selbst. Doppelt gerechnet rutscht die Frage aus dem Bild.
             let screen = session.controller.web.window?.safeAreaInsets.bottom ?? $0[1]
+            if brow != $0[0] { brow = $0[0] }
             session.controller.inset(top: $0[0] + Self.bar + 12, bottom: min($0[1], screen) + Self.controls + 16)
         }
         .statusBarHidden()
@@ -72,7 +75,8 @@ struct StudyScreen: View {
         LinearGradient(stops: [.init(color: ground, location: 0), .init(color: ground.opacity(0.94), location: 0.6), .init(color: ground.opacity(0), location: 1)],
                        startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top)
             .frame(height: height)
-            .background(alignment: edge == .top ? .top : .bottom) { ground.frame(height: 400).offset(y: edge == .top ? -400 : 400) }
+            // Oben nur bis zum Bildschirmrand. Mehr zöge beim Schließen als Block hinter der Ansicht her und bliebe unten stehen, bis sie ganz weg ist.
+            .background(alignment: edge == .top ? .top : .bottom) { ground.frame(height: edge == .top ? brow : 400).offset(y: edge == .top ? -brow : 400) }
             .allowsHitTesting(false)
     }
 
@@ -100,7 +104,8 @@ struct StudyScreen: View {
     private var meter: some View {
         HStack(spacing: 9) {
             if flag > 0 { Icon(.flag, size: 15, filled: true).foregroundStyle(Theme.flags[flag]) }
-            PartBar(parts: [(session.new, Theme.new), (session.learn, Theme.learn), (session.due, Theme.due)], rest: session.answered).frame(width: 78, height: 5)
+            // Die Markierung nimmt ihren Platz vom Balken. Sonst wüchse die Pille bis an die Knöpfe daneben.
+            PartBar(parts: [(session.new, Theme.new), (session.learn, Theme.learn), (session.due, Theme.due)], rest: session.answered).frame(width: flag > 0 ? 56 : 80, height: 6)
             if session.config.showTimer {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let seconds = session.elapsed(at: context.date)
@@ -186,7 +191,8 @@ struct StudyScreen: View {
 private struct FadingButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.foregroundStyle(.primary).opacity(enabled ? 1 : 0.35)
+        // Über die Farbe statt über die Deckkraft. Die ginge verloren, sobald ein Knopf daneben gedrückt wird.
+        configuration.label.foregroundStyle(Color.primary.opacity(enabled ? 1 : 0.35))
     }
 }
 
