@@ -1,4 +1,3 @@
-import AnkiCore
 import Foundation
 
 /// Archivierte Stapel liegen unter einem eigenen Anki-Stapel. Karten und Lernstand bleiben, wie sie sind,
@@ -31,19 +30,14 @@ extension Library {
         let placeholder = root.flatMap { root in flatArchive.first { $0.path == root.path + "::" + deck.path } }.flatMap { Self.own($0) == 0 ? $0 : nil }
         var name = root?.path ?? L("Archiv"), n = 2
         while root == nil, flatDecks.contains(where: { $0.path.lowercased() == name.lowercased() }) { name = L("Archiv \(n)"); n += 1 }
-        perform(L("Archiviert")) { client in
-            try step(L("Archivieren"), client) {
+        change(L("Archiviert")) { core in
+            try step(L("Archivieren"), core) {
                 if let placeholder {
-                    try reparent(placeholder.children ?? [], under: deck.id, client)
-                    try removeIfEmpty(placeholder.id, path: placeholder.path, client)
+                    try reparent(placeholder.children ?? [], under: deck.id, core)
+                    try removeIfEmpty(placeholder.id, path: placeholder.path, core)
                 }
-                try rename(deck.id, to: name + "::" + deck.path, client)
-                if root == nil {
-                    var key = Anki_Generic_String(); key.val = name
-                    var config = Anki_Config_SetConfigJsonRequest(); config.key = Self.archiveKey; config.undoable = true
-                    config.valueJson = Data(String(try client.getDeckIdByName(key).did).utf8)
-                    _ = try client.setConfigJson(config)
-                }
+                try core.renameDeck(deck.id, to: name + "::" + deck.path)
+                if root == nil { try core.setValue(Self.archiveKey, Data(String(try core.deckID(path: name)).utf8), undoable: true) }
             }
         }
     }
@@ -51,52 +45,41 @@ extension Library {
     func unarchive(_ deck: Deck) {
         guard let root = archiveRoot, isArchived(deck) else { return }
         let active = Dictionary(flatDecks.map { ($0.path, $0.id) }, uniquingKeysWith: { a, _ in a }), parts = deck.path.components(separatedBy: "::")
-        perform(L("Wiederhergestellt")) { client in
+        change(L("Wiederhergestellt")) { core in
             /// Gibt es den Stapel inzwischen wieder, werden beide zusammengelegt.
             @MainActor func bring(_ deck: Deck) throws {
-                guard let target = active[originalPath(deck)] else { return try rename(deck.id, to: originalPath(deck), client) }
+                guard let target = active[originalPath(deck)] else { return try core.renameDeck(deck.id, to: originalPath(deck)) }
                 let children = deck.children ?? []
-                try reparent(children.filter { active[originalPath($0)] == nil }, under: target, client)
+                try reparent(children.filter { active[originalPath($0)] == nil }, under: target, core)
                 for child in children where active[originalPath(child)] != nil { try bring(child) }
-                let cards = try find("deck:" + quoted(deck.path), client)
-                if !cards.isEmpty { var r = Anki_Cards_SetDeckRequest(); r.cardIds = cards; r.deckID = target; _ = try client.setDeck(r) }
-                try removeIfEmpty(deck.id, path: deck.path, client)
+                let cards = try core.search("deck:" + quoted(deck.path), sort: nil, reverse: false)
+                if !cards.isEmpty { try core.move(cards: cards, to: target) }
+                try removeIfEmpty(deck.id, path: deck.path, core)
             }
-            try step(L("Wiederherstellen"), client) {
+            try step(L("Wiederherstellen"), core) {
                 try bring(deck)
                 // Leere Oberstapel im Archiv räumt Karto weg, vom tiefsten bis zum Archiv selbst.
                 for depth in stride(from: parts.count - 1, through: 1, by: -1) {
                     let path = parts.prefix(depth).joined(separator: "::")
                     guard let parent = path == root.path ? root : flatArchive.first(where: { $0.path == path }) else { continue }
-                    try removeIfEmpty(parent.id, path: path, client)
+                    try removeIfEmpty(parent.id, path: path, core)
                 }
             }
         }
     }
 
     /// Fasst mehrere Änderungen zu einem Schritt für „Rückgängig“ zusammen.
-    private func step(_ name: String, _ client: AnkiCoreBackendClient, _ work: () throws -> Void) throws {
-        var label = Anki_Generic_String(); label.val = name
-        let entry = try client.addCustomUndoEntry(label)
+    private func step(_ name: String, _ core: any LearningCore, _ work: () throws -> Void) throws {
+        let step = try core.beginStep(name)
         try work()
-        _ = try client.mergeUndoEntries(entry)
+        try core.mergeStep(step)
     }
-    private func rename(_ id: Int64, to name: String, _ client: AnkiCoreBackendClient) throws {
-        var r = Anki_Decks_RenameDeckRequest(); r.deckID = id; r.newName = name; _ = try client.renameDeck(r)
-    }
-    private func reparent(_ decks: [Deck], under parent: Int64, _ client: AnkiCoreBackendClient) throws {
-        guard !decks.isEmpty else { return }
-        var r = Anki_Decks_ReparentDecksRequest(); r.deckIds = decks.map(\.id); r.newParent = parent; _ = try client.reparentDecks(r)
-    }
-    private func find(_ query: String, _ client: AnkiCoreBackendClient) throws -> [Int64] {
-        var request = Anki_Search_SearchRequest(); request.search = query
-        return try client.searchCards(request).ids
+    private func reparent(_ decks: [Deck], under parent: Int64, _ core: any LearningCore) throws {
+        if !decks.isEmpty { try core.moveDecks(decks.map(\.id), under: parent) }
     }
     /// Löscht nur, wenn wirklich weder Karten noch Unterstapel darin liegen.
-    private func removeIfEmpty(_ id: Int64, path: String, _ client: AnkiCoreBackendClient) throws {
-        guard try find("deck:" + quoted(path), client).isEmpty else { return }
-        var names = Anki_Decks_GetDeckNamesRequest(); names.includeFiltered = true
-        guard try !client.getDeckNames(names).entries.contains(where: { $0.name.hasPrefix(path + "::") }) else { return }
-        var r = Anki_Decks_DeckIds(); r.dids = [id]; _ = try client.removeDecks(r)
+    private func removeIfEmpty(_ id: Int64, path: String, _ core: any LearningCore) throws {
+        guard try core.search("deck:" + quoted(path), sort: nil, reverse: false).isEmpty, try !core.deckPaths().contains(where: { $0.hasPrefix(path + "::") }) else { return }
+        try core.removeDecks([id])
     }
 }

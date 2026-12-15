@@ -1,4 +1,3 @@
-import AnkiCore
 import Foundation
 
 enum Steps {
@@ -35,19 +34,36 @@ enum StudyMode: String, CaseIterable, Identifiable {
 extension Library {
     /// Legt die Runde an und nennt den Stapel, in dem sie liegt. nil, wenn es nichts zu lernen gibt.
     func prepare(_ mode: StudyMode, amount: Int, deck: Int64) -> Int64? {
-        var request = Anki_Scheduler_CustomStudyRequest()
-        request.deckID = deck
-        let n = max(1, amount)
-        switch mode {
-        case .new: request.newLimitDelta = Int32(n)
-        case .review: request.reviewLimitDelta = Int32(n)
-        case .forgot: request.forgotDays = UInt32(n)
-        case .ahead: request.reviewAheadDays = UInt32(n)
-        case .all: request.cram.kind = .all; request.cram.cardLimit = UInt32(n)
+        let deck = source(of: deck), n = max(1, amount)
+        return change(nil) { core in
+            let chapters = mode == .new ? openChapters(of: deck) : []
+            guard !chapters.isEmpty else { return try core.startExtra(mode, amount: n, deck: deck) }
+            // Ein Schritt für „Rückgängig“. Nach jedem Teil wird zusammengefasst, weil der Kern nur die letzten 30 Schritte behält.
+            let step = try core.beginStep(mode.name)
+            let target = try core.startExtra(mode, amount: n, deck: deck); try core.mergeStep(step)
+            for chapter in chapters { try core.allowMoreNew(chapter.id, by: n, day: chapter.day); try core.mergeStep(step) }
+            return target
         }
-        let before = Set(flatDecks.map(\.id))
-        guard perform(nil, { try $0.customStudy(request) }) != nil else { return nil }
-        guard ![.new, .review].contains(mode) else { return deck }
-        return (flatDecks.first { !before.contains($0.id) } ?? flatDecks.first { $0.filtered && $0.ready > 0 })?.id ?? deck
+    }
+
+    /// Alle Kapitel eines Stapels, die heute neue Karten bringen. Jedes hat sein eigenes Tageslimit und bremst sonst den Oberstapel.
+    /// Kapitel mit Limit 0 fehlen: Sie sollen keine neuen Karten bringen, etwa weil eine Prüfung sie auslässt.
+    private func openChapters(of id: Int64) -> [(id: Int64, day: Int)] {
+        guard let root = deck(id), let day = try? core.today().number else { return [] }
+        return (flatDecks + flatArchive).filter { !$0.filtered && $0.path.hasPrefix(root.path + "::") }.compactMap { chapter in
+            guard let details = try? core.details(of: chapter.id), !details.filtered else { return nil }
+            let today = details.newToday.flatMap { $0.day == day ? $0.limit : nil }
+            return (today ?? details.newLimit ?? Int(preset(for: chapter.id)?.config.config.newPerDay ?? 0)) > 0 ? (chapter.id, day) : nil
+        }
+    }
+
+    /// Der Stapel, aus dem ein Übungsstapel seine Karten holt. Andere Stapel bleiben, wie sie sind.
+    /// Der Übungsstapel wird vor dem Füllen geleert, aus sich selbst fände er nichts.
+    private func source(of id: Int64) -> Int64 {
+        guard deck(id)?.filtered == true, let search = try? core.details(of: id).search else { return id }
+        return flatDecks.first { deck in
+            guard !deck.filtered, let text = try? core.searchTerm(deck: deck.path) else { return false }
+            return search == text || search.hasSuffix(" " + text)
+        }?.id ?? id
     }
 }

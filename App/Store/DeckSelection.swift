@@ -86,7 +86,7 @@ extension Library {
             if let first = normal.first, let data = try? presets(for: first.id) {
                 let used = Set(normal.map { presetID(of: $0.id) })
                 MenuEntry.menu(L("Profil für \(normal.count) festlegen"), glyph: .settings) {
-                    for preset in data.allConfig.map(\.config).sorted(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) {
+                    for preset in data.all.map(\.config).sorted(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) {
                         MenuEntry.item(preset.name, checked: used == [preset.id]) { self.setPreset(preset.id, name: preset.name, for: normal) }
                     }
                 }

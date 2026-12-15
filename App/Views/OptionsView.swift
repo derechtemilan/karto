@@ -8,7 +8,7 @@ struct OptionsView: View {
     @State private var draft = PresetDraft()
     @State private var saved = PresetDraft()
     @State private var defaults = PresetDraft()
-    @State private var presets: [(config: Anki_DeckConfig_DeckConfig, uses: Int)] = []
+    @State private var presets: [PresetList.Entry] = []
     @State private var optimizing = false
     @State private var status = ""
 
@@ -94,7 +94,7 @@ struct OptionsView: View {
     private func load() {
         do {
             let data = try library.presets(for: deckID)
-            presets = data.allConfig.map { ($0.config, Int($0.useCount)) }.sorted { $0.0.name.localizedStandardCompare($1.0.name) == .orderedAscending }
+            presets = data.all.sorted { $0.config.name.localizedStandardCompare($1.config.name) == .orderedAscending }
             draft = try library.presetDraft(for: deckID); saved = draft
             defaults = PresetDraft(preset: data.defaults)
         } catch { library.errorMessage = error.localizedDescription; library.back() }
@@ -111,11 +111,11 @@ struct OptionsView: View {
         optimizing = true; defer { optimizing = false }
         var request = Anki_Scheduler_ComputeFsrsParamsRequest()
         request.search = draft.config.paramSearch.isEmpty ? "preset:\(quoted(draft.preset.name)) -is:suspended" : draft.config.paramSearch
-        request.currentParams = draft.config.fsrsParams6
+        request.currentParams = draft.config.fsrsParams
         request.numOfRelearningSteps = UInt32(draft.config.relearnSteps.count)
         do {
             let response = try await library.client.runAsync { [request] in try $0.computeFsrsParams(request) }
-            if response.params.isEmpty { status = L("Zu wenig Wiederholungen") } else { draft.config.fsrsParams6 = response.params; status = L("Aus \(response.fsrsItems) Wiederholungen") }
+            if response.params.isEmpty { status = L("Zu wenig Wiederholungen") } else { draft.config.fsrsParams = response.params; status = L("Aus \(response.fsrsItems) Wiederholungen") }
         } catch { status = L("Zu wenig Wiederholungen") }
     }
 }

@@ -79,10 +79,8 @@ struct KartoMobileApp: App {
         let app = UIApplication.shared
         var task = UIBackgroundTaskIdentifier.invalid
         task = app.beginBackgroundTask { app.endBackgroundTask(task) }
-        var request = BackupRequest()
-        request.backupFolder = library.backupFolder.path; request.force = false; request.waitForCompletion = true
-        Task { [request] in
-            _ = try? await library.client.runAsync { try $0.createBackup(request) }
+        Task { [folder = library.backupFolder] in
+            try? await library.core.background { try $0.backup(to: folder, force: false) }
             app.endBackgroundTask(task)
         }
     }

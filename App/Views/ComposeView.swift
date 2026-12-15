@@ -115,7 +115,7 @@ extension Library {
         guard var path = self.deck(deck)?.path else { return nil }
         while true {
             let cards = ((try? search("deck:" + quoted(path), sort: "noteCrt", reverse: true)) ?? []).prefix(20)
-            let counts = Dictionary(grouping: cards.compactMap { card($0).flatMap { note($0.noteID)?.notetypeID } }) { $0 }
+            let counts = Dictionary(grouping: cards.compactMap { card($0).flatMap { note($0.noteID)?.typeID } }) { $0 }
             if let best = counts.max(by: { $0.value.count < $1.value.count }) { return best.key }
             guard let cut = path.range(of: "::", options: .backwards) else { return noteTypes.first { ["Einfach", "Basic"].contains($0.name) }?.id }
             path = String(path[..<cut.lowerBound])

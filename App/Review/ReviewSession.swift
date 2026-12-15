@@ -1,4 +1,3 @@
-import AnkiCore
 import Observation
 import SwiftUI
 
@@ -9,7 +8,7 @@ final class ReviewSession {
     let controller: CardWebController
     @ObservationIgnored let audio = AudioPlayer()
 
-    private(set) var queued: Anki_Scheduler_QueuedCards.QueuedCard?
+    private(set) var queued: NextCard?
     private(set) var rendered = RenderedCard()
     private(set) var html = ""
     private(set) var showsAnswer = false
@@ -20,7 +19,7 @@ final class ReviewSession {
     private(set) var answered = 0
     /// Eigener Hintergrund der Karte. Füllt die ganze Lernansicht.
     private(set) var background: NativeColor?
-    private(set) var congrats: Anki_Scheduler_CongratsInfoResponse?
+    private(set) var congrats: FinishedInfo?
     /// Letzte Schritte dieser Sitzung, true für beantwortete Karten.
     private var history: [Bool] = []
     private var shownAt = Date.now
@@ -65,10 +64,7 @@ final class ReviewSession {
             audio.play([tag], media: library.mediaFolder)
         }
         controller.onBackground = { [weak self] in self?.background = $0 }
-        do {
-            var request = Anki_Decks_DeckId(); request.did = deckID
-            _ = try library.client.setCurrentDeck(request)
-        } catch { library.errorMessage = error.localizedDescription }
+        do { try library.core.select(deck: deckID) } catch { library.errorMessage = error.localizedDescription }
         library.renewStudyTime()
         load()
         startClock()
@@ -126,36 +122,26 @@ final class ReviewSession {
 
     func load() {
         do {
-            var request = Anki_Scheduler_GetQueuedCardsRequest()
-            request.fetchLimit = 1
-            let queue = try library.client.getQueuedCards(request)
-            new = Int(queue.newCount); learn = Int(queue.learningCount); due = Int(queue.reviewCount)
-            queued = resting ? nil : queue.cards.first
+            let queue = try library.core.next()
+            new = queue.new; learn = queue.learn; due = queue.due
+            queued = resting ? nil : queue.card
             if left == 0 { resting = false }
             showsAnswer = false; answeredAt = nil
             audio.stop()
             guard let queued else {
-                congrats = try library.client.congratsInfo()
+                congrats = try library.core.finished()
                 return
             }
             congrats = nil
-            config = library.preset(for: queued.card.originalDeckID == 0 ? queued.card.deckID : queued.card.originalDeckID)?.config.config ?? DeckConfig()
+            config = library.preset(for: queued.card.homeDeckID == 0 ? queued.card.deckID : queued.card.homeDeckID)?.config.config ?? DeckConfig()
             if config.capAnswerTimeToSecs == 0 { config.capAnswerTimeToSecs = 60 }
             rendered = try CardRenderer.render(card: queued.card.id, library: library)
-            intervals = try library.client.describeNextStates(queued.states).vals
-                .map(Self.interval)
+            intervals = queued.intervals
             html = CardRenderer.page(rendered, answer: false, typed: nil, library: library)
             shownAt = .now
             if !config.disableAutoplay { audio.play(rendered.questionAudio, media: library.mediaFolder) }
             schedule(config.secondsToShowQuestion)
         } catch { library.errorMessage = error.localizedDescription }
-    }
-
-    /// Aus "<10 Min." wird "10 Min".
-    private static func interval(_ text: String) -> String {
-        var text = text.filter { !"\u{2068}\u{2069}<".contains($0) }
-        if text.hasSuffix("Tg.") { text = text.replacingOccurrences(of: "Tg.", with: text.hasPrefix("1 ") || text.hasPrefix("1\u{a0}") ? "Tag" : "Tage") }
-        return text.hasSuffix(".") ? String(text.dropLast()) : text
     }
 
     func reveal() {
@@ -172,23 +158,12 @@ final class ReviewSession {
         schedule(config.secondsToShowAnswer)
     }
 
-    func answer(_ rating: Anki_Scheduler_CardAnswer.Rating) {
+    func answer(_ rating: Rating) {
         guard let queued, showsAnswer else { return }
         setPaused(false)
         auto?.cancel()
-        var answer = Anki_Scheduler_CardAnswer()
-        answer.cardID = queued.card.id
-        answer.currentState = queued.states.current
-        answer.newState = switch rating {
-        case .again: queued.states.again
-        case .hard: queued.states.hard
-        case .easy: queued.states.easy
-        default: queued.states.good
-        }
-        answer.rating = rating
-        answer.answeredAtMillis = Int64(Date.now.timeIntervalSince1970 * 1000)
-        answer.millisecondsTaken = UInt32(min(Double(config.capAnswerTimeToSecs), Date.now.timeIntervalSince(shownAt)) * 1000)
-        guard library.perform(nil, { try $0.answerCard(answer) }) != nil else { return }
+        let spent = Int(min(Double(config.capAnswerTimeToSecs), Date.now.timeIntervalSince(shownAt)) * 1000)
+        guard library.change(nil, { try $0.answer(queued, rating, at: .now, milliseconds: spent) }) != nil else { return }
         answered += 1; history.append(true)
         if timeUp { resting = true }
         load()
@@ -200,7 +175,7 @@ final class ReviewSession {
     }
     func replay() { audio.play(!showsAnswer ? rendered.questionAudio : (config.skipQuestionWhenReplayingAnswer ? [] : rendered.questionAudio) + rendered.answerAudio, media: library.mediaFolder) }
     func suspend() { act { library.suspend([$0]) } }
-    func bury() { act { library.suspend([$0], mode: .buryUser) } }
+    func bury() { act { library.suspend([$0], mode: .bury) } }
     func delete() { act { library.delete(cards: [$0]) } }
     func flag(_ value: Int) { act { library.flag([$0], value) } }
     private func act(_ work: (Int64) -> Void) {
@@ -215,14 +190,10 @@ final class ReviewSession {
     func resume() {
         startClock()
         guard let current = queued else { return load() }
-        var request = Anki_Scheduler_GetQueuedCardsRequest(); request.fetchLimit = 1
-        guard let queue = try? library.client.getQueuedCards(request), let now = library.card(current.card.id), now.mtimeSecs == current.card.mtimeSecs, now.queue == current.card.queue else { return load() }
-        new = Int(queue.newCount); learn = Int(queue.learningCount); due = Int(queue.reviewCount)
-        if let top = queue.cards.first, top.card.id == current.card.id {
-            queued = top
-            intervals = (try? library.client.describeNextStates(top.states).vals.map(Self.interval)) ?? intervals
-        }
-        config = library.preset(for: now.originalDeckID == 0 ? now.deckID : now.originalDeckID)?.config.config ?? config
+        guard let queue = try? library.core.next(), let now = library.card(current.card.id), now.modified == current.card.modified, now.queue == current.card.queue else { return load() }
+        new = queue.new; learn = queue.learn; due = queue.due
+        if let top = queue.card, top.card.id == current.card.id { queued = top; intervals = top.intervals }
+        config = library.preset(for: now.homeDeckID == 0 ? now.deckID : now.homeDeckID)?.config.config ?? config
         if config.capAnswerTimeToSecs == 0 { config.capAnswerTimeToSecs = 60 }
         refresh()
         if !showsAnswer { shownAt = .now }

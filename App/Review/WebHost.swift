@@ -1,4 +1,3 @@
-import AnkiCore
 import SwiftUI
 import UniformTypeIdentifiers
 import WebKit

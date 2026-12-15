@@ -263,7 +263,7 @@ extension Library {
     /// Stapel, deren Ablage zum Bezug des Agenten gehört.
     private func shelfFiles(for focus: AgentFocus) -> (files: [ShelfFile], all: Bool) {
         func of(cards ids: some Sequence<Int64>) -> [ShelfFile] {
-            let decks = Set(ids.prefix(200).compactMap { card($0).map { $0.originalDeckID == 0 ? $0.deckID : $0.originalDeckID } })
+            let decks = Set(ids.prefix(200).compactMap { card($0).map { $0.homeDeckID == 0 ? $0.deckID : $0.homeDeckID } })
             var seen = Set<UUID>()
             return decks.sorted().flatMap { shelfFiles(for: $0) }.filter { seen.insert($0.id).inserted }
         }

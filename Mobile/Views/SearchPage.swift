@@ -1,4 +1,3 @@
-import AnkiCore
 import SwiftUI
 
 /// Treffer unter der aufgeklappten Suchleiste. Versteht Text und Ankis Suchsyntax.
@@ -54,11 +53,10 @@ struct SearchResults: View {
         guard !search.isEmpty else { found = []; searched = false; return }
         try? await Task.sleep(for: .milliseconds(200))
         guard !Task.isCancelled else { return }
-        var request = Anki_Search_SearchRequest()
         // Archivierte Karten bleiben draußen, wie überall sonst.
-        request.search = [search, library.activeScope].filter { !$0.isEmpty }.joined(separator: " "); request.order.builtin.column = "noteFld"
+        let query = [search, library.activeScope].filter { !$0.isEmpty }.joined(separator: " ")
         // Halb getippte Suchen sind oft noch ungültig, das ist kein Fehler.
-        let ids = (try? await library.client.runAsync { [request] in try $0.searchCards(request).ids }) ?? []
+        let ids = (try? await library.core.background { try $0.search(query, sort: "noteFld", reverse: false) }) ?? []
         guard !Task.isCancelled else { return }
         found = ids; searched = true
     }

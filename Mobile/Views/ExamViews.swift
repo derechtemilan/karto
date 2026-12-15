@@ -1,4 +1,3 @@
-import AnkiCore
 import SwiftUI
 
 /// Eine anstehende Prüfung und was heute dafür zu tun ist.

@@ -1,4 +1,3 @@
-import AnkiCore
 import Foundation
 
 /// Prüfungstermin eines Stapels. Liegt in der Konfiguration der Sammlung und wandert deshalb mit dem Sync.
@@ -76,8 +75,7 @@ extension Library {
     var exams: [Exam] { examBook.exams.filter { exam in flatDecks.contains { $0.id == exam.deck } }.sorted { $0.day < $1.day } }
 
     func loadExams() -> ExamBook {
-        var key = Anki_Generic_String(); key.val = Self.examKey
-        return (try? client.getConfigJson(key)).flatMap { try? JSONDecoder().decode(ExamBook.self, from: $0.json) } ?? ExamBook()
+        (try? core.value(Self.examKey)).flatMap { try? JSONDecoder().decode(ExamBook.self, from: $0) } ?? ExamBook()
     }
 
     func setExam(_ exam: Exam) {
@@ -92,8 +90,8 @@ extension Library {
 
     /// Der heutige Lerntag. Er beginnt nicht um Mitternacht, sondern zu der in den Einstellungen gewählten Stunde.
     private func today() throws -> (number: Int, date: Date) {
-        let timing = try client.schedTimingToday()
-        return (Int(timing.daysElapsed), Calendar.current.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(timing.nextDayAt) - 86_400)))
+        let today = try core.today()
+        return (today.number, Calendar.current.startOfDay(for: today.next.addingTimeInterval(-86_400)))
     }
     var studyDay: Date { (try? today().date) ?? Calendar.current.startOfDay(for: .now) }
 
@@ -106,8 +104,7 @@ extension Library {
     func plan(for exam: Exam) -> ExamPlan? {
         guard let scope = scope(exam), let today = try? today(), let left = Calendar.current.dateComponents([.day], from: today.date, to: exam.date).day, left >= 0,
               let new = try? count(scope + " is:new -is:suspended") else { return nil }
-        var id = DeckID(); id.did = exam.deck
-        let started = max(0, Int((try? client.countsForDeckToday(id).new) ?? 0))
+        let started = max(0, (try? core.startedToday(exam.deck)) ?? 0)
         let learnDays = max(1, left - exam.finalDays), final = left <= exam.finalDays
         var round = 0
         if final {
@@ -124,12 +121,12 @@ extension Library {
     func refreshExams(force: Bool = false) {
         guard force || !examBook.exams.isEmpty || !examBook.limits.isEmpty || examBook.round != nil, !studying else { return }
         do {
-            let today = try today(), day = UInt32(today.number)
+            let today = try today()
             var book = examBook, changed = force
             let old = book.day == today.number ? book.limits : [:]
             book.exams.removeAll { $0.date < today.date }
             if let round = book.round {
-                if deck(round)?.filtered == true { var r = Anki_Decks_DeckIds(); r.dids = [round]; _ = try client.removeDecks(r) }
+                if deck(round)?.filtered == true { try core.removeDecks([round]) }
                 book.round = nil
             }
 
@@ -147,21 +144,22 @@ extension Library {
 
             var limits: [String: Int] = [:]
             for id in Set(wanted.keys).union(old.keys.compactMap { Int64($0) }) {
-                var key = DeckID(); key.did = id
-                guard deck(id) != nil, var item = try? client.getDeck(key), case .normal(var normal)? = item.kind else { continue }
-                let now = normal.hasNewLimitToday && normal.newLimitToday.today == day ? Int(normal.newLimitToday.limit) : nil
+                guard deck(id) != nil, let details = try? core.details(of: id), !details.filtered else { continue }
+                func active(_ limit: DeckDetails.Today?) -> Int? { limit?.day == today.number ? limit?.limit : nil }
+                let now = active(details.newToday)
                 if let now, old[String(id)] != now { continue }
+                // Steht heute schon ein Wert für Wiederholungen, bleibt er.
+                var review = details.reviewToday.map { ($0.limit, $0.day) }
                 if let new = wanted[id] {
                     limits[String(id)] = new
                     if now == new { continue }
-                    normal.newLimitToday.limit = UInt32(new); normal.newLimitToday.today = day
-                    if new > 0, !(normal.hasReviewLimitToday && normal.reviewLimitToday.today == day) { normal.reviewLimitToday.limit = 9999; normal.reviewLimitToday.today = day }
+                    if new > 0, active(details.reviewToday) == nil { review = (9999, today.number) }
+                    try core.setTodayLimits(id, new: new, review: review?.0, day: today.number)
                 } else {
-                    normal.clearNewLimitToday()
-                    if normal.reviewLimitToday.limit == 9999 { normal.clearReviewLimitToday() }
+                    if review?.0 == 9999 { review = nil }
+                    try core.setTodayLimits(id, new: nil, review: review?.0, day: today.number)
                 }
-                item.kind = .normal(normal)
-                _ = try client.updateDeck(item); changed = true
+                changed = true
             }
             book.day = today.number; book.limits = limits
             guard changed || book != examBook else { return }
@@ -170,8 +168,7 @@ extension Library {
         } catch { errorMessage = error.localizedDescription }
     }
     private func saveExams(_ book: ExamBook) throws {
-        var request = Anki_Config_SetConfigJsonRequest(); request.key = Self.examKey; request.valueJson = try JSONEncoder().encode(book)
-        try client.setConfigJsonNoUndo(request)
+        try core.setValue(Self.examKey, JSONEncoder().encode(book), undoable: false)
         examBook = book
     }
 
@@ -182,12 +179,8 @@ extension Library {
         session?.end()
         refreshExams()
         guard let scope = scope(exam), let plan = plan(for: exam), plan.round > 0, let name = deck(exam.deck)?.name else { return }
-        let id = perform { client -> Int64 in
-            var update = try client.getOrCreateFilteredDeck(DeckID())
-            var term = Anki_Decks_Deck.Filtered.SearchTerm()
-            term.search = roundQuery(scope, exam, plan.daysLeft); term.limit = UInt32(plan.round); term.order = .retrievabilityAscending
-            update.name = L("Schlussrunde \(name)"); update.config.searchTerms = [term]; update.config.reschedule = true
-            let id = try client.addOrUpdateFilteredDeck(update).id
+        let id = change { core -> Int64 in
+            let id = try core.addSearchDeck(name: L("Schlussrunde \(name)"), search: roundQuery(scope, exam, plan.daysLeft), limit: plan.round, weakestFirst: true)
             var book = examBook; book.round = id
             try saveExams(book)
             return id

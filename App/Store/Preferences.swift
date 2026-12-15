@@ -1,4 +1,3 @@
-import AnkiCore
 import Foundation
 
 enum SettingsPage: String, CaseIterable, Identifiable {
@@ -8,12 +7,10 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var glyph: Glyph { switch self { case .appearance: .palette; case .learning: .brain; case .agent: .chat; case .account: .user; case .sync: .move; case .data: .storage } }
 }
 
-typealias DeckConfig = Anki_DeckConfig_DeckConfig.Config
-
 /// Arbeitskopie aller Optionen eines Stapels.
 struct PresetDraft: Equatable {
-    var preset = Anki_DeckConfig_DeckConfig()
-    var limits = Anki_DeckConfig_DeckConfigsForUpdate.CurrentDeck.Limits()
+    var preset = Preset()
+    var limits = DeckLimits()
     var newIgnoresReviews = false
     var parentLimits = false
     var fsrs = false
@@ -122,10 +119,10 @@ struct Setting: Identifiable, Hashable {
 
     private static let presetOnly: [Setting] = [
         newPerDay, reviewsPerDay,
-        limit("new_this_deck", L("Neue Karten, nur dieser Stapel"), { $0.hasNew ? $0.new : nil }, { if let v = $1 { $0.new = v } else { $0.clearNew() } }),
-        limit("reviews_this_deck", L("Wiederholungen, nur dieser Stapel"), { $0.hasReview ? $0.review : nil }, { if let v = $1 { $0.review = v } else { $0.clearReview() } }),
-        limit("new_today", L("Neue Karten, nur heute"), { $0.hasNewToday && $0.newTodayActive ? $0.newToday : nil }, { if let v = $1 { $0.newToday = v } else { $0.clearNewToday() }; $0.newTodayActive = $1 != nil }),
-        limit("reviews_today", L("Wiederholungen, nur heute"), { $0.hasReviewToday && $0.reviewTodayActive ? $0.reviewToday : nil }, { if let v = $1 { $0.reviewToday = v } else { $0.clearReviewToday() }; $0.reviewTodayActive = $1 != nil }),
+        limit("new_this_deck", L("Neue Karten, nur dieser Stapel"), { $0.new }, { $0.new = $1 }),
+        limit("reviews_this_deck", L("Wiederholungen, nur dieser Stapel"), { $0.review }, { $0.review = $1 }),
+        limit("new_today", L("Neue Karten, nur heute"), { $0.newToday }, { $0.newToday = $1 }),
+        limit("reviews_today", L("Wiederholungen, nur heute"), { $0.reviewToday }, { $0.reviewToday = $1 }),
         Setting("new_ignores_review_limit", L("Neue Karten trotz vollem Wiederholungslimit"), .toggle, help: L("Gilt für alle Stapel."), section: .limits, read: { String($0.newIgnoresReviews) }, write: { $0.newIgnoresReviews = $1 == "true" }),
         Setting("parent_limits", L("Limits der Oberstapel gelten mit"), .toggle, help: L("Auch wenn du nur ein Kapitel lernst. Gilt für alle Stapel."), section: .limits, read: { String($0.parentLimits) }, write: { $0.parentLimits = $1 == "true" }),
 
@@ -192,8 +189,7 @@ struct Setting: Identifiable, Hashable {
     private static func mix(_ key: String, _ name: String, _ path: WritableKeyPath<DeckConfig, DeckConfig.ReviewMix>) -> Setting {
         choice(key, name, .order, path, [(.mixWithReviews, "mixed", L("Gemischt mit Wiederholungen")), (.afterReviews, "after", L("Nach den Wiederholungen")), (.beforeReviews, "before", L("Vor den Wiederholungen"))])
     }
-    private typealias Limits = Anki_DeckConfig_DeckConfigsForUpdate.CurrentDeck.Limits
-    private static func limit(_ key: String, _ name: String, _ get: @escaping (Limits) -> UInt32?, _ set: @escaping (inout Limits, UInt32?) -> Void) -> Setting {
+    private static func limit(_ key: String, _ name: String, _ get: @escaping (DeckLimits) -> UInt32?, _ set: @escaping (inout DeckLimits, UInt32?) -> Void) -> Setting {
         Setting(key, name, .number(0...9999, unit: ""), section: .limits, read: { get($0.limits).map(String.init) ?? "" }, write: { set(&$0.limits, UInt32($1)) })
     }
 }
@@ -204,41 +200,27 @@ struct SettingError: LocalizedError {
 }
 
 extension Library {
-    func presets(for deck: Int64) throws -> Anki_DeckConfig_DeckConfigsForUpdate {
-        var id = DeckID(); id.did = deck
-        return try client.getDeckConfigsForUpdate(id)
-    }
-    func preset(for deck: Int64) -> (config: Anki_DeckConfig_DeckConfig, uses: Int)? {
-        guard let data = try? presets(for: deck), let found = data.allConfig.first(where: { $0.config.id == data.currentDeck.configID }) else { return nil }
-        return (found.config, Int(found.useCount))
+    func presets(for deck: Int64) throws -> PresetList { try core.presets(for: deck) }
+    func preset(for deck: Int64) -> PresetList.Entry? {
+        guard let data = try? presets(for: deck) else { return nil }
+        return data.all.first { $0.config.id == data.current }
     }
     func presetDraft(for deck: Int64) throws -> PresetDraft {
         let data = try presets(for: deck)
-        return PresetDraft(preset: data.allConfig.first { $0.config.id == data.currentDeck.configID }?.config ?? data.defaults, limits: data.currentDeck.limits,
-                           newIgnoresReviews: data.newCardsIgnoreReviewLimit, parentLimits: data.applyAllParentLimits, fsrs: data.fsrs)
+        return PresetDraft(preset: data.all.first { $0.config.id == data.current }?.config ?? data.defaults, limits: data.limits,
+                           newIgnoresReviews: data.newIgnoresReviews, parentLimits: data.parentLimits, fsrs: data.fsrs)
     }
     func save(_ draft: PresetDraft, for deck: Int64) throws {
-        let data = try presets(for: deck)
-        var request = Anki_DeckConfig_UpdateDeckConfigsRequest()
-        request.targetDeckID = deck
-        request.configs = [draft.preset]   // Das letzte Profil wird dem Stapel zugewiesen.
-        request.removedConfigIds = draft.removed
-        request.mode = draft.children ? .applyToChildren : .normal
-        request.cardStateCustomizer = data.cardStateCustomizer
-        request.limits = draft.limits
-        request.newCardsIgnoreReviewLimit = draft.newIgnoresReviews
-        request.applyAllParentLimits = draft.parentLimits
-        request.fsrs = draft.fsrs
-        request.fsrsHealthCheck = data.fsrsHealthCheck
-        _ = try client.updateDeckConfigs(request)
+        try core.savePreset(.init(deck: deck, preset: draft.preset, limits: draft.limits, newIgnoresReviews: draft.newIgnoresReviews,
+                                  parentLimits: draft.parentLimits, fsrs: draft.fsrs, children: draft.children, removed: draft.removed))
         reload()
     }
 
     func value(of setting: Setting, deck: Int64 = 1) -> String {
         switch setting {
         case .appearance: UserDefaults.standard.string(forKey: "appearance") ?? "system"
-        case .dayStart: String((try? client.getPreferences().scheduling.rollover) ?? 4)
-        case .learnAhead: String(((try? client.getPreferences().scheduling.learnAheadSecs) ?? 1200) / 60)
+        case .dayStart: String((try? core.timeRules())?.dayStart ?? 4)
+        case .learnAhead: String((try? core.timeRules())?.learnAheadMinutes ?? 20)
         default: (try? presetDraft(for: deck)).map(setting.read) ?? ""
         }
     }
@@ -248,9 +230,9 @@ extension Library {
         switch setting {
         case .appearance: UserDefaults.standard.set(clean, forKey: "appearance")
         case .dayStart, .learnAhead:
-            var preferences = try client.getPreferences()
-            if setting == .dayStart { preferences.scheduling.rollover = UInt32(clean) ?? 4 } else { preferences.scheduling.learnAheadSecs = (UInt32(clean) ?? 20) * 60 }
-            _ = try client.setPreferences(preferences)
+            var rules = try core.timeRules()
+            if setting == .dayStart { rules.dayStart = Int(clean) ?? 4 } else { rules.learnAheadMinutes = Int(clean) ?? 20 }
+            try core.setTimeRules(rules)
         default:
             var draft = try presetDraft(for: deck)
             setting.write(&draft, clean)

@@ -1,4 +1,3 @@
-import AnkiCore
 import SwiftUI
 
 /// Kartenliste als native Tabelle. SwiftUIs List fasst bei jeder Änderung alle Zeilen an und steht bei Tausenden Karten sekundenlang.
@@ -101,14 +100,14 @@ struct CardTable: NSViewRepresentable {
             lines[id] = line
             return line
         }
-        private func due(_ card: Anki_Cards_Card) -> String {
+        private func due(_ card: Card) -> String {
             if card.queue == -1 { return L("Ausgesetzt") }
             if card.queue < -1 { return L("Morgen") }
-            if card.ctype == 0 { return L("Neu") }
+            if card.kind == 0 { return L("Neu") }
             if card.queue == 1 { return L("Heute") }
-            if today == nil { today = (try? parent.library.client.schedTimingToday()).map { Int($0.daysElapsed) } }
+            if today == nil { today = try? parent.library.core.today().number }
             guard let today else { return "" }
-            let days = Int(card.originalDeckID != 0 ? card.originalDue : card.due) - today
+            let days = (card.homeDeckID != 0 ? card.homeDue : card.due) - today
             if days <= 0 { return L("Heute") }
             if days == 1 { return L("Morgen") }
             let date = Calendar.current.date(byAdding: .day, value: days, to: .now)!

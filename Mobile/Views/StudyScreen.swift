@@ -1,4 +1,3 @@
-import AnkiCore
 import SwiftUI
 
 /// Hält die letzte Runde fest, bis der Bildschirm ausgeblendet ist. Auch eine neue Runde läuft im selben Bildschirm.
@@ -191,7 +190,7 @@ struct StudyScreen: View {
         .frame(maxWidth: 560)
         .animation(still ? nil : .smooth(duration: 0.28), value: session.showsAnswer)
     }
-    private func rating(_ value: Anki_Scheduler_CardAnswer.Rating, _ title: String, _ index: Int) -> some View {
+    private func rating(_ value: Rating, _ title: String, _ index: Int) -> some View {
         let interval = session.intervals[safe: index] ?? ""
         return Button { session.answer(value) } label: {
             VStack(spacing: 1) {
@@ -234,9 +233,9 @@ struct StudyScreen: View {
             VStack(spacing: 12) {
                 MainButton(L("Zur Übersicht")) { session.end() }
                 Button("Mehr lernen") { wantsMore = true }.buttonStyle(.glass).controlSize(.large)
-                if session.congrats?.haveUserBuried == true || session.congrats?.haveSchedBuried == true {
+                if session.congrats?.buried == true {
                     Button("Zurückgestellte zeigen") {
-                        library.perform { var r = Anki_Scheduler_UnburyDeckRequest(); r.deckID = session.deckID; _ = try $0.unburyDeck(r) }
+                        library.change { try $0.unbury(deck: session.deckID) }
                         session.load()
                     }
                     .buttonStyle(.glass).controlSize(.large)

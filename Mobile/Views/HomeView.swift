@@ -1,8 +1,5 @@
-import AnkiCore
 import SwiftUI
 import UniformTypeIdentifiers
-
-typealias BackupRequest = Anki_Collection_CreateBackupRequest
 
 struct HomeView: View {
     @Environment(Library.self) private var library

@@ -130,8 +130,8 @@ struct AgentContext {
         let total = cards.count
         for id in cards {
             guard let card = library.card(id), seen.insert(card.noteID).inserted, let note = library.note(card.noteID) else { continue }
-            var entry: [String: Any] = ["note_id": String(note.id), "type": library.noteTypes.first { $0.id == note.notetypeID }?.name ?? "",
-                                        "deck": library.deck(card.originalDeckID == 0 ? card.deckID : card.originalDeckID)?.path ?? "", "fields": note.fields, "tags": note.tags]
+            var entry: [String: Any] = ["note_id": String(note.id), "type": library.noteTypes.first { $0.id == note.typeID }?.name ?? "",
+                                        "deck": library.deck(card.homeDeckID == 0 ? card.deckID : card.homeDeckID)?.path ?? "", "fields": note.fields, "tags": note.tags]
             if case .stats = focus { entry["fehler"] = card.lapses; entry["wiederholungen"] = card.reps }
             guard let data = try? JSONSerialization.data(withJSONObject: entry) else { continue }
             size += data.count

@@ -1,10 +1,9 @@
-import AnkiCore
 import AVFoundation
 
 /// Spielt Audiodateien und Sprachausgabe einer Karte nacheinander ab.
 @MainActor
 final class AudioPlayer: NSObject, AVSpeechSynthesizerDelegate {
-    private var queue: [Anki_CardRendering_AVTag] = []
+    private var queue: [RenderedCard.Sound] = []
     private var media = URL(filePath: "/")
     private var player: AVPlayer?
     private var observer: NSObjectProtocol?
@@ -14,7 +13,7 @@ final class AudioPlayer: NSObject, AVSpeechSynthesizerDelegate {
 
     override init() { super.init(); speech.delegate = self }
 
-    func play(_ tags: [Anki_CardRendering_AVTag], media: URL) {
+    func play(_ tags: [RenderedCard.Sound], media: URL) {
         stop()
         queue = tags; self.media = media; playing = !tags.isEmpty
         next()
@@ -29,8 +28,8 @@ final class AudioPlayer: NSObject, AVSpeechSynthesizerDelegate {
 
     private func next() {
         guard !queue.isEmpty else { playing = false; return }
-        switch queue.removeFirst().value {
-        case .soundOrVideo(let file):
+        switch queue.removeFirst() {
+        case .file(let file):
             let url = media.appending(path: (file as NSString).lastPathComponent)
             guard FileManager.default.fileExists(atPath: url.path) else { return next() }
             let item = AVPlayerItem(url: url)
@@ -40,12 +39,11 @@ final class AudioPlayer: NSObject, AVSpeechSynthesizerDelegate {
             }
             player = AVPlayer(playerItem: item)
             player?.play()
-        case .tts(let tag):
-            let utterance = AVSpeechUtterance(string: tag.fieldText.plain)
-            utterance.voice = AVSpeechSynthesisVoice(language: tag.lang.replacingOccurrences(of: "_", with: "-"))
-            if tag.speed > 0 { utterance.rate = min(1, AVSpeechUtteranceDefaultSpeechRate * tag.speed) }
+        case .speech(let text, let language, let speed):
+            let utterance = AVSpeechUtterance(string: text.plain)
+            utterance.voice = AVSpeechSynthesisVoice(language: language.replacingOccurrences(of: "_", with: "-"))
+            if speed > 0 { utterance.rate = min(1, AVSpeechUtteranceDefaultSpeechRate * speed) }
             speech.speak(utterance)
-        case nil: next()
         }
     }
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {

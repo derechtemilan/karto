@@ -102,7 +102,7 @@ struct NoteEditor: View {
         .onDisappear { save(note.id) }
     }
     private func load() {
-        guard let fresh = library.note(noteID), let type = library.noteType(fresh.notetypeID) else { return }
+        guard let fresh = library.editableNote(noteID), let type = library.noteType(fresh.notetypeID) else { return }
         note = fresh; saved = fresh; self.type = type
         controller?.load(names: type.fields.map(\.name), values: fresh.fields, key: "\(noteID)-\(UUID())")
     }

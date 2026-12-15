@@ -56,7 +56,7 @@ final class Testsammlung: XCTestCase {
         for (i, id) in ids.enumerated() where i % 6 == 0 {
             var draft = try library.presetDraft(for: id)
             if i == 0 { draft.preset.id = 0; draft.preset.name = "Streng" }
-            else { draft.preset = try XCTUnwrap(library.presets(for: id).allConfig.first { $0.config.name == "Streng" }).config }
+            else { draft.preset = try XCTUnwrap(library.presets(for: id).all.first { $0.config.name == "Streng" }).config }
             draft.config.buryNew = true; draft.config.buryReviews = true; draft.config.buryInterdayLearning = true
             draft.config.newPerDay = 12; draft.config.reviewsPerDay = 60; draft.config.learnSteps = [1, 10, 1440]; draft.config.relearnSteps = [10]
             draft.config.reviewOrder = .intervalsAscending; draft.config.newMix = .afterReviews; draft.config.desiredRetention = 0.92

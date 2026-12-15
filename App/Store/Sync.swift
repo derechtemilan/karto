@@ -1,4 +1,3 @@
-import AnkiCore
 import Foundation
 import Observation
 
@@ -105,7 +104,7 @@ final class Sync {
         }
         do {
             let (store, key) = try await makeStore()
-            let run = SyncRun(client: library.client, store: store, home: library.root, mediaFolder: library.mediaFolder, media: media, provider: key)
+            let run = library.syncRun(store: store, media: media, provider: key)
             let start = Date.now.timeIntervalSince1970
             var state = run.loadState()
             let remote = try await run.look()
@@ -159,7 +158,7 @@ final class Sync {
         do {
             let (store, key) = try await makeStore()
             for item in try await store.list() { try await store.delete(item.name) }
-            let run = SyncRun(client: library.client, store: store, home: library.root, mediaFolder: library.mediaFolder, media: media, provider: key)
+            let run = library.syncRun(store: store, media: media, provider: key)
             try? FileManager.default.removeItem(at: run.stateFile)
             try? FileManager.default.removeItem(at: run.serverRoot)
             last = nil; choosing = false; warning = nil

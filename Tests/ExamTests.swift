@@ -24,7 +24,7 @@ final class ExamTests: XCTestCase {
     }
     private func deck(_ path: String, _ library: Library) throws -> Deck { try XCTUnwrap(library.flatDecks.first { $0.path == path }) }
     private func inDays(_ days: Int, _ library: Library) -> Date { Calendar.current.date(byAdding: .day, value: days, to: library.studyDay)! }
-    private func learn(_ session: ReviewSession, _ rating: Anki_Scheduler_CardAnswer.Rating = .easy, max: Int = 500) {
+    private func learn(_ session: ReviewSession, _ rating: Rating = .easy, max: Int = 500) {
         var n = 0
         while session.queued != nil, n < max { session.revealNow(); session.answer(rating); n += 1 }
     }

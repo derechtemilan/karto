@@ -1,4 +1,3 @@
-import AnkiCore
 import SwiftUI
 
 /// Ziele der Startseite.
@@ -10,7 +9,7 @@ struct LearnView: View {
     @Environment(Flow.self) private var flow
     @AppStorage("openDecks") private var opened = ""
     @State private var path: [Place] = []
-    @State private var graphs: Anki_Stats_GraphsResponse?
+    @State private var graphs: StudyGraphs?
     @State private var searching = false
     /// Die Treffer bleiben, bis sie ganz ausgeblendet sind.
     @State private var results = false
@@ -160,7 +159,7 @@ struct LearnView: View {
                     }
                     .listRowInsets(.init(top: 0, leading: 0, bottom: 12, trailing: 0)).listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
-                if let graphs, !graphs.reviews.count.isEmpty { ActivityGrid(graphs: graphs).listRowInsets(.init(top: 8, leading: 0, bottom: 8, trailing: 0)).listRowBackground(Color.clear) }
+                if let graphs, !graphs.answers.isEmpty { ActivityGrid(graphs: graphs).listRowInsets(.init(top: 8, leading: 0, bottom: 8, trailing: 0)).listRowBackground(Color.clear) }
             } header: {
                 Wallet(decks: front, pull: pull) { path.append(.deck($0)) }.textCase(nil).foregroundStyle(.primary).listRowInsets(.init(top: 0, leading: 0, bottom: 12, trailing: 0))
             }
@@ -319,7 +318,7 @@ struct DeckPage: View {
     let deckID: Int64
     let seconds: Double
     @Binding var path: [Place]
-    @State private var graphs: Anki_Stats_GraphsResponse?
+    @State private var graphs: StudyGraphs?
     @State private var sheet: Sheet?
     @State private var asksDelete = false
     @State private var asksTime = false
@@ -333,7 +332,7 @@ struct DeckPage: View {
                 if let children = deck.children {
                     Section("Kapitel") { DeckRows(decks: children) { path.append(.deck($0)) } }
                 }
-                if let graphs, !graphs.reviews.count.isEmpty { Section { ActivityGrid(graphs: graphs) } }
+                if let graphs, !graphs.answers.isEmpty { Section { ActivityGrid(graphs: graphs) } }
             }
             .navigationTitle(deck.name).navigationBarTitleDisplayMode(.inline)
             // Der Name steht schon groß im Kopf, oben bleibt er nur für „Zurück“.
@@ -414,7 +413,7 @@ struct DeckPage: View {
         if library.isArchived(deck) { return L("Im Archiv, \(deck.total.asCards)") }
         if deck.total == 0 { return L("Noch keine Karten") }
         if deck.ready > 0 { return L("\(deck.ready.asCards), etwa \(StudyStats.minutes(new: deck.new, learn: deck.learn, due: deck.due, seconds: seconds).asMinutes)") }
-        guard let next = graphs?.futureDue.futureDue.filter({ $0.key > 0 && $0.value > 0 }).min(by: { $0.key < $1.key }) else { return L("Für heute geschafft") }
+        guard let next = graphs?.upcoming.filter({ $0.key > 0 && $0.value > 0 }).min(by: { $0.key < $1.key }) else { return L("Für heute geschafft") }
         return L("Für heute geschafft, \(next.key == 1 ? L("morgen") : L("in \(next.key) Tagen")) \(next.value == 1 ? L("kommt") : L("kommen")) \(Int(next.value).asCards)")
     }
 }

@@ -73,7 +73,7 @@ final class LibraryTests: XCTestCase {
         let library = try makeLibrary()
         let all = library.noteIDs(for: try cards("deck:Hauptstädte", library)).sorted()
         let before = try XCTUnwrap(library.note(all[0]))
-        let type = try XCTUnwrap(library.noteTypes.first { $0.id == before.notetypeID }).name
+        let type = try XCTUnwrap(library.noteTypes.first { $0.id == before.typeID }).name
         let id = library.agent.propose(Changeset(create: [.init(deck: "Chemie::Gase", notetype: type, fields: ["Edelgas mit 2 Elektronen", "Helium"], tags: ["neu"])],
                                   update: [.init(note_id: String(all[0]), fields: ["Geändert", "Wert"], tags: ["x"])],
                                   move: [.init(note_id: String(all[1]), deck: "Europa")], delete: [String(all[2])]), allowed: Set(all))
@@ -395,7 +395,7 @@ extension LibraryTests {
         library.move(Array(cards.prefix(2)), to: try deck("Uni::Mathe").id); library.move([cards[2]], to: try deck("Uni::Mathe::Analysis").id); library.move([cards[3]], to: try deck("Uni::Recht").id)
         library.suspend([cards[0]])
         let before = cards.map { library.card($0)! }, tree = library.flatDecks.map(\.path), ready = library.totalReady, math = try deck("Uni::Mathe")
-        func unchanged(_ line: UInt = #line) { for old in before { let now = library.card(old.id)!; XCTAssertEqual([now.queue, now.due, Int32(now.interval), Int32(now.ctype)], [old.queue, old.due, Int32(old.interval), Int32(old.ctype)], line: line) } }
+        func unchanged(_ line: UInt = #line) { for old in before { let now = library.card(old.id)!; XCTAssertEqual([now.queue, now.due, now.interval, now.kind], [old.queue, old.due, old.interval, old.kind], line: line) } }
 
         // Ein Kapitel: verschwindet überall, zählt nicht mehr, der Oberstapel bleibt.
         library.archive(math)

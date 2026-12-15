@@ -237,7 +237,7 @@ private struct ChangesView: View {
         }
         for (i, item) in changes.update.enumerated() {
             let note = Int64(item.note_id).flatMap { library.note($0) }, lines = texts(item.fields)
-            let type = note.flatMap { n in library.noteTypes.first { $0.id == n.notetypeID }?.name } ?? ""
+            let type = note.flatMap { n in library.noteTypes.first { $0.id == n.typeID }?.name } ?? ""
             var row = Row(id: "u\(i)", title: lines.first ?? "", detail: lines.dropFirst().first ?? "", card: .init(type: type, fields: item.fields, tags: item.tags))
             if entry.status == .open, let note { row.old = .init(type: type, fields: note.fields, tags: note.tags) } else if let before = entry.before?.first(where: { String($0.id) == item.note_id }) { row.old = .init(type: type, fields: before.fields, tags: before.tags) }
             if let old = row.old, old.fields == item.fields { row.detail = L("Tags: ") + item.tags.joined(separator: ", ") }

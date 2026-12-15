@@ -1,4 +1,3 @@
-import AnkiCore
 import SwiftUI
 
 struct ReviewView: View {
@@ -102,7 +101,7 @@ struct ReviewView: View {
         }
     }
 
-    private func rating(_ value: Anki_Scheduler_CardAnswer.Rating, _ title: String, _ index: Int) -> some View {
+    private func rating(_ value: Rating, _ title: String, _ index: Int) -> some View {
         RatingButton(title: title, interval: session.intervals[safe: index] ?? "", key: "\(index + 1)") { session.answer(value) }
     }
 
@@ -118,7 +117,7 @@ struct ReviewView: View {
                 }
                 if session.limit > 0, !session.timeUp, session.rendered.expected == nil || session.showsAnswer { Button("") { session.setPaused(!session.paused) }.keyboardShortcut("p", modifiers: []) }
                 if session.showsAnswer {
-                    ForEach(Array([Anki_Scheduler_CardAnswer.Rating.again, .hard, .good, .easy].enumerated()), id: \.offset) { i, rating in
+                    ForEach(Array([Rating.again, .hard, .good, .easy].enumerated()), id: \.offset) { i, rating in
                         Button("") { session.answer(rating) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: [])
                     }
                 }
@@ -156,9 +155,9 @@ struct ReviewView: View {
                 }
             }
             HStack(spacing: 8) {
-                if session.congrats?.haveUserBuried == true || session.congrats?.haveSchedBuried == true {
+                if session.congrats?.buried == true {
                     Button("Zurückgestellte zeigen") {
-                        library.perform { var r = Anki_Scheduler_UnburyDeckRequest(); r.deckID = session.deckID; _ = try $0.unburyDeck(r) }
+                        library.change { try $0.unbury(deck: session.deckID) }
                         session.load()
                     }.buttonStyle(QuietButtonStyle())
                 }

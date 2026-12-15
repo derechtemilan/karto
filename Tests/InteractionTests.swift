@@ -394,7 +394,7 @@ final class InteractionTests: XCTestCase {
         for name in ["IMG_C7AA45023C7B-1.jpeg", "Übung 50% a#b.png", "mit leer zeichen.png"] {
             try png.write(to: library.mediaFolder.appending(path: name))
             let check = "Promise.all([...document.images].map(i => i.decode().then(() => i.naturalWidth, () => 0)))"
-            var note = try XCTUnwrap(library.note(try XCTUnwrap(library.card(try library.search("deck:Mathematik", sort: "noteCrt", reverse: false)[0])).noteID))
+            var note = try XCTUnwrap(library.editableNote(try XCTUnwrap(library.card(try library.search("deck:Mathematik", sort: "noteCrt", reverse: false)[0])).noteID))
             note.fields[1] = "<img src=\"\(name.replacingOccurrences(of: "\"", with: "&quot;"))\">"
             let card = try CardRenderer.render(note: note, ordinal: 0, type: try XCTUnwrap(library.noteType(note.notetypeID)), library: library)
             let controller = CardWebController(media: library.mediaFolder)

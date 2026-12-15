@@ -311,7 +311,7 @@ final class AgentStore {
     func restore(_ id: UUID, library: Library) {
         guard let i = chat.entries.firstIndex(where: { $0.id == id }), let before = chat.entries[i].before else { return }
         var request = Anki_Notes_UpdateNotesRequest()
-        request.notes = before.compactMap { old in library.note(old.id).map { note in var note = note; note.fields = old.fields; note.tags = old.tags; return note } }
+        request.notes = before.compactMap { old in library.editableNote(old.id).map { note in var note = note; note.fields = old.fields; note.tags = old.tags; return note } }
         guard library.perform(L("Alte Fassung wiederhergestellt"), { try $0.updateNotes(request) }) != nil else { return }
         chat.entries[i].before = nil; chat.entries[i].status = .discarded; keep()
     }
@@ -456,7 +456,7 @@ extension Library {
             if !updates.isEmpty {
                 var request = Anki_Notes_UpdateNotesRequest()
                 request.notes = updates.compactMap { id, item in
-                    guard var note = self.note(id), note.fields.count == item.fields.count else { return nil }
+                    guard var note = self.editableNote(id), note.fields.count == item.fields.count else { return nil }
                     note.fields = item.fields; note.tags = item.tags
                     return note
                 }

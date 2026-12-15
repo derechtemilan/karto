@@ -1,4 +1,3 @@
-import AnkiCore
 import SwiftUI
 
 /// Neu, Lernen und Fällig eines Stapels. Nullen fehlen, so bleibt die Liste ruhig.
@@ -99,7 +98,7 @@ struct NumberRow: View {
 
 /// Lernaktivität als Kalender, so viele Wochen wie nebeneinander passen.
 struct ActivityGrid: View {
-    let graphs: Anki_Stats_GraphsResponse
+    let graphs: StudyGraphs
     @State private var width: CGFloat = 320
     @State private var picked: Int?
 
@@ -162,9 +161,8 @@ struct ActivityGrid: View {
 extension Int { var asAnswers: String { self == 1 ? L("1 Antwort") : L("\(formatted()) Antworten") } }
 
 extension Library {
-    func graphs(_ search: String = "", days: UInt32 = 365) async -> Anki_Stats_GraphsResponse? {
-        var request = Anki_Stats_GraphsRequest(); request.days = days; request.search = search
-        return try? await client.runAsync { [request] in try $0.graphs(request) }
+    func graphs(_ search: String = "", days: Int = 365) async -> StudyGraphs? {
+        try? await core.background { try $0.graphs(search, days: days) }
     }
     /// Solange gelernt wird, müssen die Seiten dahinter nicht nachrechnen.
     var quietRevision: Int { session == nil ? revision : -1 }

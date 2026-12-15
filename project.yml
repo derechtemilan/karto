@@ -65,6 +65,7 @@ targets:
       - path: App/Design/Palette.swift
       - path: App/Review
         excludes: ["ReviewView.swift"]
+      - path: App/Core
       - path: App/Store
         excludes: ["AnkiTransfer.swift", "DeckSelection.swift", "Shelf.swift", "ShelfReader.swift", "Updater.swift"]
       - path: App/Resources/Assets.xcassets

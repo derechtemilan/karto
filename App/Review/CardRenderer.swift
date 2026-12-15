@@ -1,81 +1,7 @@
-import AnkiCore
 import Foundation
 
-struct RenderedCard: Equatable {
-    var question = ""
-    var answer = ""
-    var css = ""
-    var ordinal = 0
-    var questionAudio: [Anki_CardRendering_AVTag] = []
-    var answerAudio: [Anki_CardRendering_AVTag] = []
-    /// Erwartete Antwort, falls die Vorlage eine Eingabe verlangt.
-    var expected: String?
-}
-
 enum CardRenderer {
-    static func render(card id: Int64, library: Library) throws -> RenderedCard { try MainActor.assumeIsolated {
-        var request = Anki_CardRendering_RenderExistingCardRequest()
-        request.cardID = id
-        let response = try library.client.renderExistingCard(request)
-        let card = library.card(id)
-        let note = card.flatMap { library.note($0.noteID) }
-        return try build(response, ordinal: Int(card?.templateIdx ?? 0), note: note, library: library)
-    } }
-
-    static func render(note: Anki_Notes_Note, ordinal: Int, type: Anki_Notetypes_Notetype, library: Library) throws -> RenderedCard { try MainActor.assumeIsolated {
-        var request = Anki_CardRendering_RenderUncommittedCardRequest()
-        request.note = note
-        request.cardOrd = UInt32(ordinal)
-        let cloze = type.config.kind == .cloze
-        guard let template = cloze ? type.templates.first : type.templates[safe: ordinal] else { return RenderedCard() }
-        request.template = template
-        request.fillEmpty = false
-        return try build(library.client.renderUncommittedCard(request), ordinal: ordinal, note: note, library: library)
-    } }
-
-    @MainActor
-    private static func build(_ response: Anki_CardRendering_RenderCardResponse, ordinal: Int, note: Anki_Notes_Note?, library: Library) throws -> RenderedCard {
-        func text(_ nodes: [Anki_CardRendering_RenderedTemplateNode]) -> String {
-            nodes.map { node in
-                switch node.value {
-                case .text(let text): text
-                case .replacement(let field): field.currentText
-                case nil: ""
-                }
-            }.joined()
-        }
-        func audio(_ html: String, question: Bool) throws -> (String, [Anki_CardRendering_AVTag]) {
-            var request = Anki_CardRendering_ExtractAvTagsRequest()
-            // Dateinamen mit %, # oder ? müssen kodiert sein, sonst findet der Browser sie nicht.
-            var raw = Anki_Generic_String()
-            raw.val = html.replacing(/(<(?:img|audio|video|source|object)\b[^>]*?\b(?:src|data)\s*=\s*["'])([^"']*%[^"']*)/.ignoresCase()) { match in
-                let name = String(match.2)
-                return match.1 + (name.contains("://") || name.hasPrefix("data:") ? name : name.replacingOccurrences(of: "%", with: "%25"))
-            }
-            request.text = try library.client.encodeIriPaths(raw).val; request.questionSide = question
-            let result = try library.client.extractAvTags(request)
-            return (result.text, result.avTags)
-        }
-        var card = RenderedCard(css: response.css, ordinal: ordinal)
-        (card.question, card.questionAudio) = try audio(text(response.questionNodes), question: true)
-        (card.answer, card.answerAudio) = try audio(text(response.answerNodes), question: false)
-        if let match = card.question.firstMatch(of: /\[\[type:(.+?)\]\]/), let note {
-            card.expected = expected(String(match.1), note: note, ordinal: ordinal, library: library)
-        }
-        return card
-    }
-
-    @MainActor
-    private static func expected(_ spec: String, note: Anki_Notes_Note, ordinal: Int, library: Library) -> String? {
-        var parts = spec.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
-        let name = parts.removeLast()
-        guard let type = library.noteType(note.notetypeID),
-              let index = type.fields.firstIndex(where: { $0.name == name }), let field = note.fields[safe: index] else { return nil }
-        guard parts.contains("cloze") else { return field }
-        var request = Anki_CardRendering_ExtractClozeForTypingRequest()
-        request.text = field; request.ordinal = UInt32(ordinal + 1)
-        return try? library.client.extractClozeForTyping(request).val
-    }
+    @MainActor static func render(card id: Int64, library: Library) throws -> RenderedCard { try library.core.render(card: id) }
 
     // MARK: HTML
 
@@ -85,11 +11,7 @@ enum CardRenderer {
         var html = answer ? card.answer : card.question
         if answer {
             var comparison = ""
-            if let expected = card.expected {
-                var request = Anki_CardRendering_CompareAnswerRequest()
-                request.expected = expected; request.provided = typed ?? ""; request.combining = true
-                comparison = (try? library.client.compareAnswer(request).val) ?? ""
-            }
+            if let expected = card.expected { comparison = (try? library.core.compare(expected: expected, typed: typed ?? "")) ?? "" }
             html = html.replacing(typePattern, with: { _ in comparison })
         } else {
             html = html.replacing(typePattern, with: { _ in

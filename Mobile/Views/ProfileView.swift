@@ -1,4 +1,3 @@
-import AnkiCore
 import SwiftUI
 
 extension Library {
@@ -8,11 +7,10 @@ extension Library {
     var profiles: [Profile] {
         var used: [Int64: (deck: Int64, uses: Int)] = [:]
         for deck in flatDecks where !deck.filtered {
-            var id = DeckID(); id.did = deck.id
-            guard let full = try? client.getDeck(id), case .normal(let normal) = full.kind else { continue }
-            used[normal.configID, default: (deck.id, 0)].uses += 1
+            guard let preset = try? core.details(of: deck.id).preset else { continue }
+            used[preset, default: (deck.id, 0)].uses += 1
         }
-        let names = Dictionary(uniqueKeysWithValues: ((try? presets(for: 1))?.allConfig ?? []).map { ($0.config.id, $0.config.name) })
+        let names = Dictionary(uniqueKeysWithValues: ((try? presets(for: 1))?.all ?? []).map { ($0.config.id, $0.config.name) })
         return used.compactMap { id, use in names[id].map { Profile(id: id, name: $0, deck: use.deck, uses: use.uses) } }.sorted { ($1.uses, $0.name) < ($0.uses, $1.name) }
     }
 }
@@ -124,12 +122,7 @@ struct ProfileView: View {
         save()
         let url = FileManager.default.temporaryDirectory.appending(path: "Karto \(Date.now.formatted(.iso8601.year().month().day())).colpkg")
         try? FileManager.default.removeItem(at: url)
-        let done: Bool? = await library.performSlow(L("Wird exportiert"), reloading: false) { client in
-            var request = Anki_ImportExport_ExportCollectionPackageRequest()
-            request.outPath = url.path; request.includeMedia = true
-            try client.exportCollectionPackage(request)
-            return true
-        }
+        let done: Bool? = await library.changeSlow(L("Wird exportiert"), reloading: false) { try $0.exportCollection(to: url, media: true); return true }
         // Der Kern schließt die Sammlung beim Export.
         library.reopen()
         if done == true { export = (url, library.revision) }
@@ -196,13 +189,13 @@ struct LimitSheet: View {
         .presentationDetents([.medium])
         .onAppear {
             guard let found = try? library.presetDraft(for: deck.id) else { return }
-            draft = found; own = found.limits.hasNew || found.limits.hasReview
-            new = Int(found.limits.hasNew ? found.limits.new : found.config.newPerDay)
-            reviews = Int(found.limits.hasReview ? found.limits.review : found.config.reviewsPerDay)
+            draft = found; own = found.limits.new != nil || found.limits.review != nil
+            new = Int(found.limits.new ?? found.config.newPerDay)
+            reviews = Int(found.limits.review ?? found.config.reviewsPerDay)
         }
     }
     private func save() {
-        if own { draft.limits.new = UInt32(new); draft.limits.review = UInt32(reviews) } else { draft.limits.clearNew(); draft.limits.clearReview() }
+        if own { draft.limits.new = UInt32(new); draft.limits.review = UInt32(reviews) } else { draft.limits.new = nil; draft.limits.review = nil }
         do { try library.save(draft, for: deck.id) } catch { library.errorMessage = error.localizedDescription }
         dismiss()
     }

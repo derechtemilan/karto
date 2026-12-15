@@ -1,17 +1,16 @@
-import AnkiCore
 import Charts
 import SwiftUI
 
 struct StatsPage: View {
     @Environment(Library.self) private var library
-    @State private var graphs: Anki_Stats_GraphsResponse?
+    @State private var graphs: StudyGraphs?
     @State private var days = 30
     @State private var picked: Date?
 
     var body: some View {
         NavigationStack {
             Group {
-                if let graphs, !graphs.reviews.count.isEmpty { content(graphs) }
+                if let graphs, !graphs.answers.isEmpty { content(graphs) }
                 else if graphs != nil { ContentUnavailableView("Noch keine Antworten", image: Glyph.pie.name(filled: false), description: Text("Nach der ersten Lernrunde steht hier dein Fortschritt.")) }
                 else { ProgressView() }
             }
@@ -25,11 +24,11 @@ struct StatsPage: View {
     private func load() async {
         var fresh = await library.graphs()
         // Im Archiv liegende Karten stehen nicht mehr an. Gelernt wurden sie trotzdem, der Rückblick behält sie.
-        if !library.activeScope.isEmpty, let coming = await library.graphs(library.activeScope)?.futureDue { fresh?.futureDue = coming }
+        if !library.activeScope.isEmpty, let coming = await library.graphs(library.activeScope)?.upcoming { fresh?.upcoming = coming }
         graphs = fresh
     }
 
-    private func content(_ graphs: Anki_Stats_GraphsResponse) -> some View {
+    private func content(_ graphs: StudyGraphs) -> some View {
         let stats = StudyStats(graphs, days: days)
         return ScrollView {
             VStack(spacing: 16) {
@@ -104,9 +103,9 @@ struct StatsPage: View {
         .frame(height: 170)
     }
 
-    private func forecast(_ graphs: Anki_Stats_GraphsResponse) -> some View {
+    private func forecast(_ graphs: StudyGraphs) -> some View {
         let today = Calendar.current.startOfDay(for: .now)
-        let bars = (0..<14).map { (date: Calendar.current.date(byAdding: .day, value: $0, to: today)!, count: Int(graphs.futureDue.futureDue[Int32($0)] ?? 0)) }
+        let bars = (0..<14).map { (date: Calendar.current.date(byAdding: .day, value: $0, to: today)!, count: graphs.upcoming[$0] ?? 0) }
         return VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Kommende 2 Wochen").font(.headline)
