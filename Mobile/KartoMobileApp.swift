@@ -35,6 +35,7 @@ struct KartoMobileApp: App {
             }
             .preferredColorScheme(["light": .light, "dark": .dark][appearance])
             .tint(.primary)
+            .scrollIndicators(.hidden)
         }
         .onChange(of: phase) { old, new in
             guard let library else { return }

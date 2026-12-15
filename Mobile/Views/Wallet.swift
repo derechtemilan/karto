@@ -46,7 +46,8 @@ struct Wallet: View {
             HStack(spacing: 12) {
                 Text(deck.name).font(isFront ? .display(22, relativeTo: .title3) : .display(18, relativeTo: .headline)).lineLimit(1)
                 Spacer(minLength: 8)
-                if isFront { Icon(.right, size: 22).opacity(0.4) } else { Text(deck.ready, format: .number).font(.headline.monospacedDigit()) }
+                // Das Symbol hat innen Luft. Ohne Ausgleich stünde der Pfeil links neben der Kante der Zahlen.
+                if isFront { Icon(.right, size: 22).opacity(0.4).padding(.trailing, -7) } else { Text(deck.ready, format: .number).font(.headline.monospacedDigit()) }
             }
             .frame(height: Self.edge)
             VStack(alignment: .leading, spacing: 0) {

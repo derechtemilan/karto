@@ -97,6 +97,7 @@ final class CardWebController: NSObject, WKNavigationDelegate {
         // Die Abstände zu den schwebenden Leisten stehen im Stil der Seite.
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.scrollView.isScrollEnabled = scrolls
+        web.scrollView.showsVerticalScrollIndicator = false; web.scrollView.showsHorizontalScrollIndicator = false
         web.allowsLinkPreview = false
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
         tap.delegate = self
@@ -272,7 +273,6 @@ extension CardWebController: UIGestureRecognizerDelegate {
         scripts.removeAllUserScripts()
         scripts.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web.evaluateJavaScript(script)
-        web.scrollView.verticalScrollIndicatorInsets = .init(top: top, left: 0, bottom: bottom, right: 0)
     }
 
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }

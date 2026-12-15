@@ -90,8 +90,11 @@ struct ActivityGrid: View {
     @State private var width: CGFloat = 320
     @State private var picked: Int?
 
-    private static let pitch: CGFloat = 17, labels: CGFloat = 20
-    private var weeks: Int { min(53, max(1, Int((width + 3) / Self.pitch))) }
+    private static let gap: CGFloat = 3, labels: CGFloat = 20
+    /// So viele ganze Wochen, wie bei etwa 14 Punkt großen Kästchen hineinpassen.
+    private var weeks: Int { min(53, max(1, Int((width + Self.gap) / 17))) }
+    /// Die Kästchen wachsen ein wenig, damit die letzte Woche genau an der Kante endet.
+    private var pitch: CGFloat { (width + Self.gap) / CGFloat(weeks) }
     /// Montag ist 0.
     private var weekday: Int { (Calendar.current.component(.weekday, from: .now) + 5) % 7 }
     private func offset(week: Int, row: Int) -> Int { (week - weeks + 1) * 7 + row - weekday }
@@ -115,19 +118,20 @@ struct ActivityGrid: View {
                     let days = (0..<7).map { offset(week: week, row: $0) }
                     if let start = days.first(where: { $0 <= 0 && Calendar.current.component(.day, from: date($0)) == 1 }), week - last >= 3, week < weeks - 1 {
                         last = week
-                        context.draw(Text(date(start), format: .dateTime.month(.abbreviated)).font(.caption2).foregroundStyle(.secondary), at: .init(x: CGFloat(week) * Self.pitch, y: 6), anchor: .leading)
+                        context.draw(Text(date(start), format: .dateTime.month(.abbreviated)).font(.caption2).foregroundStyle(.secondary), at: .init(x: CGFloat(week) * pitch, y: 6), anchor: .leading)
                     }
                     for (row, day) in days.enumerated() where day <= 0 {
-                        let box = CGRect(x: CGFloat(week) * Self.pitch, y: Self.labels + CGFloat(row) * Self.pitch, width: Self.pitch - 3, height: Self.pitch - 3)
+                        let box = CGRect(x: CGFloat(week) * pitch, y: Self.labels + CGFloat(row) * pitch, width: pitch - Self.gap, height: pitch - Self.gap)
                         context.fill(Path(roundedRect: box, cornerRadius: 3.5), with: .color(Self.color(graphs.answers(on: day), peak: peak)))
-                        if picked == day { context.stroke(Path(roundedRect: box.insetBy(dx: -1, dy: -1), cornerRadius: 4.5), with: .color(.primary), lineWidth: 1.5) }
+                        // Liegt ganz im Kästchen, sonst schneidet die Liste ihn am Rand ab.
+                        if picked == day { context.stroke(Path(roundedRect: box.insetBy(dx: 0.75, dy: 0.75), cornerRadius: 2.75), with: .color(.primary), lineWidth: 1.5) }
                     }
                 }
             }
-            .frame(height: Self.labels + Self.pitch * 7 - 3)
+            .frame(height: Self.labels + pitch * 7 - Self.gap)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .onTapGesture { point in
-                let week = Int(point.x / Self.pitch), row = Int((point.y - Self.labels) / Self.pitch), day = offset(week: week, row: row)
+                let week = Int(point.x / pitch), row = Int((point.y - Self.labels) / pitch), day = offset(week: week, row: row)
                 picked = point.y >= Self.labels && week < weeks && (0..<7).contains(row) && day <= 0 && day != picked ? day : nil
             }
             .accessibilityElement().accessibilityLabel("Aktivität, \(total) Antworten in \(weeks) Wochen")

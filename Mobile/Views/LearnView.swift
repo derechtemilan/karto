@@ -12,6 +12,8 @@ struct LearnView: View {
     @State private var path: [Place] = []
     @State private var graphs: Anki_Stats_GraphsResponse?
     @State private var searching = false
+    /// Die Treffer bleiben, bis sie ganz ausgeblendet sind.
+    @State private var results = false
     @State private var query = ""
     @FocusState private var typing: Bool
     /// Aufziehen zum Neuladen: wie weit, ob schon weit genug und ob der Finger noch zieht.
@@ -40,8 +42,15 @@ struct LearnView: View {
         NavigationStack(path: $path) {
             ZStack {
                 if !hasCards { empty }
-                else if searching { SearchResults(query: query, lift: minutes > 0 ? HeaderTitle.subline : 0) { path.append(.card($0)) }.transition(.opacity) }
-                else { list.transition(.opacity) }
+                else {
+                    // Bleibt beim Suchen stehen, so ist die Liste danach noch an derselben Stelle.
+                    // Solange die Filter noch da sind, zöge iOS den Scrolleffekt der Liste bis unter sie. Er läge als Kasten mit harter Kante über den Karten.
+                    list.scrollEdgeEffectHidden(results, for: .top).modifier(Layer(shown: !searching))
+                    if results {
+                        SearchResults(query: query, lift: minutes > 0 ? HeaderTitle.subline : 0) { path.append(.card($0)) }
+                            .modifier(Layer(shown: searching)).transition(.asymmetric(insertion: .opacity, removal: .identity))
+                    }
+                }
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .safeAreaBar(edge: .top) { bar }
@@ -75,11 +84,11 @@ struct LearnView: View {
                     }
                     .padding(.leading, 16).padding(.trailing, 10).frame(height: 46).frame(maxWidth: .infinity)
                     .glassEffect(.regular.interactive(), in: .capsule).glassEffectID("search", in: glass)
-                    round(.close, "Suche schließen", id: "side") { typing = false; move { searching = false }; query = "" }
+                    round(.close, "Suche schließen", id: "side") { closeSearch() }
                 } else {
                     HeaderTitle(text: !hasCards ? "Karto" : library.totalReady == 0 ? "Geschafft" : library.totalReady.asCards).contentTransition(.numericText())
                     Spacer(minLength: 8)
-                    if hasCards { round(.search, "Suchen", id: "search") { move { searching = true }; typing = true } }
+                    if hasCards { round(.search, "Suchen", id: "search") { move { searching = true; results = true }; typing = true } }
                     round(.importFile, "Importieren", id: "side") { flow.picking = true }
                 }
             }
@@ -93,7 +102,18 @@ struct LearnView: View {
         Button(action: action) { Icon(glyph, size: 22).frame(width: 46, height: 46).contentShape(.circle) }
             .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).glassEffectID(id, in: glass).accessibilityLabel(name)
     }
-    private func move(_ change: @escaping () -> Void) { withAnimation(still ? nil : .spring(duration: 0.4, bounce: 0.15), change) }
+    private var spring: Animation? { still ? nil : .spring(duration: 0.4, bounce: 0.15) }
+    private func move(_ change: @escaping () -> Void) { withAnimation(spring, change) }
+    private func closeSearch() {
+        typing = false
+        withAnimation(spring) { searching = false } completion: {
+            // Wer sofort wieder sucht, behält die Treffer.
+            if !searching { results = false; query = "" }
+        }
+    }
+
+    /// Weit genug gezogen, losgelassen und zurückgefedert.
+    private var settled: Bool { due && !dragging && pull < 0.5 }
 
     private var list: some View {
         List {
@@ -106,16 +126,22 @@ struct LearnView: View {
             if !others.isEmpty { Section(front.isEmpty ? "Stapel" : "Weitere Stapel") { DeckRows(decks: others, open: open, toggle: toggle) { path.append(.deck($0)) } } }
         }
         .listSectionSpacing(20).contentMargins(.top, 0, for: .scrollContent)
-        // Statt des Kreisels fächern sich die Karten auf. Loslassen nach genug Weg lädt neu.
+        // Statt des Kreisels fächern sich die Karten auf. Loslassen nach genug Weg lädt neu und gleicht ab.
         .onScrollGeometryChange(for: CGFloat.self) { max(0, -($0.contentOffset.y + $0.contentInsets.top)) } action: { _, new in
             pull = new
             if dragging { armed = new > Self.reach }
         }
-        .onScrollPhaseChange { _, phase in
-            dragging = phase == .interacting
-            if !dragging, armed { armed = false; due = true }
-            // Erst neu laden, wenn die Karten zurückgefedert sind. Mitten im Federn würde die Liste springen.
-            if phase == .idle, due { due = false; library.reload() }
+        // `onScrollPhaseChange` meldet bei Listen keine Berührung, darum schaut eine eigene Geste mit.
+        .gesture(Touch { down in
+            dragging = down
+            if !down, armed { armed = false; due = true }
+        })
+        // Erst neu laden, wenn die Karten zurückgefedert sind und kurz liegen. Mitten im Federn würde die Liste springen.
+        .task(id: settled) {
+            guard settled, (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
+            due = false; library.reload()
+            // Eigene Aufgabe, weil diese hier mit `due` endet.
+            Task { await Sync.shared.now(quiet: true) }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: armed) { _, now in now }
     }
@@ -135,6 +161,35 @@ struct LearnView: View {
         var set = open
         if set.remove(id) == nil { set.insert(id) }
         withAnimation { opened = set.map(String.init).joined(separator: ",") }
+    }
+}
+
+/// Meldet, ob gerade ein Finger zieht. Scrollen und Tippen laufen ungestört weiter.
+private struct Touch: UIGestureRecognizerRepresentable {
+    let changed: (Bool) -> Void
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator; pan.cancelsTouchesInView = false
+        return pan
+    }
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        switch pan.state {
+        case .began: changed(true)
+        case .ended, .cancelled, .failed: changed(false)
+        default: break
+        }
+    }
+}
+
+/// Überblendet Startseite und Suche.
+private struct Layer: ViewModifier {
+    let shown: Bool
+    func body(content: Content) -> some View {
+        content.opacity(shown ? 1 : 0).allowsHitTesting(shown).accessibilityHidden(!shown)
     }
 }
 
