@@ -16,6 +16,7 @@ targets:
       - path: App/Resources/Web
         type: folder
         buildPhase: resources
+      - path: Mobile/Resources/Fonts/Lora-Bold.ttf
     dependencies:
       - package: AnkiCore
     info:
@@ -179,6 +180,7 @@ targets:
       - path: App/Resources/Web
         type: folder
         buildPhase: resources
+      - path: Mobile/Resources/Fonts/Lora-Bold.ttf
     dependencies:
       - package: AnkiCore
     settings:

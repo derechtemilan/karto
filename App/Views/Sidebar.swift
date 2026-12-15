@@ -94,11 +94,11 @@ struct Sidebar: View {
             Task { scroll.scrollTo(id) }
         } }
 
+        UpdateBanner().padding(.horizontal, 8).padding(.bottom, 8)
         Hairline(onSide: true)
         HStack(spacing: 4) {
             ProfileRow()
-            if Updater.shared.release != nil { Button("Update") { Updater.shared.open() }.buttonStyle(QuietButtonStyle()).fixedSize() }
-            else if Account.shared.session == nil { Button("Anmelden") { library.sheet = .login }.buttonStyle(QuietButtonStyle()).fixedSize() }
+            if Account.shared.session == nil { Button("Anmelden") { library.sheet = .login }.buttonStyle(QuietButtonStyle()).fixedSize() }
         }
         .padding(8)
         .task { await Account.shared.check() }

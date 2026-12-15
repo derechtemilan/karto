@@ -420,6 +420,10 @@
         }
       }
     },
+    "%@, Karto %@" : {
+      "extractionState" : "manual",
+      "shouldTranslate" : false
+    },
     "%@, etwa %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6295,6 +6299,17 @@
         }
       }
     },
+    "Neu starten, um zu aktualisieren" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restart to update"
+          }
+        }
+      }
+    },
     "Neue Geschwister bis morgen" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8474,17 +8489,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unchanged"
-          }
-        }
-      }
-    },
-    "Update" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Update"
           }
         }
       }
