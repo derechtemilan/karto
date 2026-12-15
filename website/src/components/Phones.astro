@@ -15,7 +15,7 @@ const sizes = '300px';
 // Der echte Rahmen mit durchsichtigem Display. Er liegt über dem Screenshot und schneidet die Ecken.
 const bezel = await getImage({ src: frame, format: 'webp', quality: 90, widths: [660, 1000] });
 const shots = await Promise.all(['start', 'lernen', 'statistik'].map(async (name, i) => {
-  const [light, dark] = await Promise.all(['hell', 'dunkel'].map((mode) => getImage({ src: files[`../assets/iphone-${name}-${mode}.png`], format: 'webp', quality: 86, widths: [600, 1000] })));
+  const [light, dark] = await Promise.all(['hell', 'dunkel'].map((mode) => getImage({ src: files[`../assets/iphone-${lang === 'en' ? 'en-' : ''}${name}-${mode}.png`], format: 'webp', quality: 86, widths: [600, 1000] })));
   return { light, dark, alt: t.alt[i] };
 }));
 ---
