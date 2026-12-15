@@ -1,3 +1,5 @@
 // Eigenes Team für das Installieren auf einem iPhone: Mobile/Team.xcconfig anlegen mit
 // DEVELOPMENT_TEAM = ABCDE12345
 #include? "Team.xcconfig"
+// Kennung der App. Testfassungen setzen eine andere und liegen damit neben der normalen App.
+KARTO_ID = app.karto.ios

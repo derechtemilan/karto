@@ -117,7 +117,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Karto
-        PRODUCT_BUNDLE_IDENTIFIER: app.karto.ios
+        PRODUCT_BUNDLE_IDENTIFIER: $(KARTO_ID)
         SWIFT_VERSION: "5.10"
         TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_STYLE: Automatic
@@ -151,7 +151,7 @@ targets:
         NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.karto.ios.widget
+        PRODUCT_BUNDLE_IDENTIFIER: $(KARTO_ID).widget
         SWIFT_VERSION: "5.10"
         TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_STYLE: Automatic
@@ -161,6 +161,12 @@ targets:
     platform: iOS
     sources:
       - path: MobileTests
+      - path: Vergleich
+        excludes: ["Sammlungen/**"]
+      - path: Vergleich/Sammlungen
+        type: folder
+        optional: true
+        buildPhase: resources
     dependencies:
       - target: KartoMobile
     settings:
@@ -174,6 +180,8 @@ targets:
     platform: macOS
     sources:
       - path: Tests
+      - path: Vergleich
+        excludes: ["Sammlungen/**"]
       - path: App
         excludes: ["KartoApp.swift", "Info.plist", "Resources/Web/**"]
       - path: App/Resources/Web
