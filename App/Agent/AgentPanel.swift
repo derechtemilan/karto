@@ -309,43 +309,61 @@ private struct Composer: View {
     let focus: AgentFocus
     @FocusState private var focused: Bool
     @State private var dropping = false
+    @State private var width: CGFloat = 0
+    @State private var dictation = Dictation()
     private var store: AgentStore { library.agent }
+
+    /// Platz für die Knöpfe rechts.
+    private var tail: CGFloat { dictation.listening ? 130 : 68 }
+    /// Passt der Text neben die Knöpfe, bleibt das Feld eine Zeile hoch. Sonst rückt er darüber.
+    private var tall: Bool {
+        !store.files.isEmpty || store.draft.contains("\n") || (store.draft as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 14)]).width > width - 36 - tail - 8
+    }
 
     var body: some View {
         @Bindable var store = store
         let ready = !store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !store.available.isEmpty
-        VStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 10) {
+        VStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 if !store.files.isEmpty {
                     Flow(spacing: 6) {
                         ForEach(store.files) { file in
                             Button { store.files.removeAll { $0.id == file.id } } label: {
-                                HStack(spacing: 6) { Icon(file.image == nil ? .file : .picture, size: 15); Text(file.name).lineLimit(1).frame(maxWidth: 180); Icon(.close, size: 12) }.font(.system(size: 12.5)).padding(.horizontal, 9).frame(height: 28)
+                                if let image = file.image.flatMap(NSImage.init(data:)) {
+                                    Image(nsImage: image).resizable().scaledToFill().frame(width: 84, height: 56).clipShape(.rect(cornerRadius: 9))
+                                        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.primary.opacity(0.1)))
+                                        .overlay(alignment: .topTrailing) { Icon(.close, size: 11).foregroundStyle(.white).frame(width: 18, height: 18).background(.black.opacity(0.55), in: .circle).padding(4) }
+                                } else {
+                                    HStack(spacing: 6) { Icon(.file, size: 15); Text(file.name).lineLimit(1).frame(maxWidth: 180); Icon(.close, size: 12) }.font(.system(size: 12.5)).padding(.horizontal, 9).frame(height: 28)
+                                }
                             }
-                            .buttonStyle(WashButtonStyle(selected: true, radius: 9)).accessibilityLabel("\(file.name) entfernen")
+                            .buttonStyle(WashButtonStyle(selected: file.image == nil, radius: 9)).tip(file.name).accessibilityLabel("\(file.name) entfernen")
                         }
                     }
                 }
-                TextField("Frag oder gib einen Auftrag", text: $store.draft, axis: .vertical)
-                    .textFieldStyle(.plain).font(.system(size: 14.5)).lineLimit(1...10).focused($focused).padding(.horizontal, 6).padding(.top, 5)
-                    .onSubmit(send)
-                    .onKeyPress(.return, phases: .down) { press in guard press.modifiers.contains(.shift) else { return .ignored }; store.draft += "\n"; return .handled }
-                    .onExitCommand { focused = false }
-                HStack(spacing: 2) {
-                    IconButton(.add, "Datei anhängen") { pick() }.padding(.leading, -3)
-                    scope
-                    Spacer(minLength: 4)
-                    Button { store.running ? store.stop() : send() } label: {
-                        Icon(store.running ? .stop : .send, size: store.running ? 13 : 17, filled: store.running).foregroundStyle(Theme.surface).frame(width: 30, height: 30).background(.primary.opacity(store.running || ready ? 0.92 : 0.2), in: .circle)
+                ZStack(alignment: .bottom) {
+                    TextField("Frag oder gib einen Auftrag", text: $store.draft, axis: .vertical)
+                        .textFieldStyle(.plain).font(.system(size: 14)).foregroundStyle(Theme.ink).lineLimit(1...10).focused($focused)
+                        .onSubmit(send)
+                        .onKeyPress(.return, phases: .down) { press in guard press.modifiers.contains(.shift) else { return .ignored }; store.draft += "\n"; return .handled }
+                        .onExitCommand { if dictation.listening { dictation.finish() } else { focused = false } }
+                        .padding(.leading, tall ? 7 : 36).padding(.trailing, tall ? 7 : tail).padding(.top, tall ? 5 : 0).padding(.bottom, tall ? 38 : 0).frame(minHeight: 30)
+                    HStack(spacing: 2) {
+                        IconButton(.add, "Datei anhängen") { pick() }
+                        Spacer(minLength: 4)
+                        if dictation.listening { Waveform(levels: dictation.levels).padding(.trailing, 4) }
+                        if !store.running {
+                            IconButton(.mic, dictation.listening ? "Fertig" : "Diktieren", keys: "⇧⌘D", filled: dictation.listening, selected: dictation.listening, action: dictate)
+                                .keyboardShortcut("d", modifiers: [.command, .shift]).disabled(store.available.isEmpty)
+                        }
+                        if store.running || ready { submit }
                     }
-                    .buttonStyle(.plain).disabled(!store.running && !ready)
-                    .accessibilityLabel(store.running ? "Stoppen" : "Senden").tip(store.running ? "Stoppen" : "Senden", store.running ? "⌘." : "⏎")
-                    .keyboardShortcut(store.running ? KeyboardShortcut(".") : nil)
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             }
-            .padding(11)
-            .background(Theme.surface, in: .rect(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(dropping ? 0.5 : focused ? 0.18 : 0.08)))
+            .padding(8)
+            .background { RoundedRectangle(cornerRadius: 16).fill(Theme.field).shadow(color: Theme.fieldShadow, radius: 8, y: 2) }
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(dropping ? 0.4 : 0.09)))
             .onTapGesture { focused = true }
             .dropDestination(for: URL.self) { urls, _ in urls.forEach(attach); return true } isTargeted: { dropping = $0 }
             modelRow
@@ -354,7 +372,17 @@ private struct Composer: View {
         .onChange(of: focused) { library.typing = focused }
         .onChange(of: library.composing) { focused = true }
         .onAppear { if library.session == nil { focused = true } }
-        .onDisappear { library.typing = false }
+        .onChange(of: store.draft) { _, draft in dictation.edited(draft) }
+        .onDisappear { library.typing = false; dictation.cancel() }
+    }
+
+    private var submit: some View {
+        Button { store.running ? store.stop() : send() } label: {
+            Icon(store.running ? .stop : .send, size: store.running ? 13 : 17, filled: store.running).foregroundStyle(store.running ? Theme.field : .white).frame(width: 30, height: 30).background(store.running ? Theme.ink : Theme.send, in: .rect(cornerRadius: 9))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(store.running ? "Stoppen" : "Senden").tip(store.running ? "Stoppen" : "Senden", store.running ? "⌘." : "⏎")
+        .keyboardShortcut(store.running ? KeyboardShortcut(".") : nil)
     }
 
     private var scope: some View {
@@ -367,31 +395,32 @@ private struct Composer: View {
             MenuEntry.item("Anderer Stapel", checked: chosen > 0) { Menus.shared.chooseDeck(selected: chosen) { store.chosen = .deck($0) } }
             if automatic != .settings { MenuEntry.item("Einstellungen", checked: store.chosen == .settings) { store.chosen = .settings } }
         } label: {
-            HStack(spacing: 4) {
-                Text(focus.title(library)).font(.system(size: 13)).lineLimit(1); Icon(.down, size: 14).foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Text(focus.title(library)).font(.system(size: 13)).lineLimit(1); Icon(.unfolded, size: 10)
             }
-            .foregroundStyle(.secondary).padding(.horizontal, 8).frame(height: 30)
+            .foregroundStyle(.secondary).padding(.horizontal, 8).frame(height: 28)
         }
         .tip("Darauf bezieht sich der Agent")
     }
 
     private var modelRow: some View {
         let provider = store.provider, model = store.model(for: provider), windows = store.usage[provider.id]?.windows(for: model) ?? []
-        return HStack(spacing: 4) {
-            Spacer()
+        return HStack(spacing: 2) {
+            scope
+            Spacer(minLength: 4)
             Button { store.popup = store.popup == .model ? nil : .model } label: {
-                HStack(spacing: 7) {
-                    ProviderLogo(provider: provider, size: 15)
-                    Text(model.name).font(.system(size: 13.5, weight: .medium)).lineLimit(1)
-                    Text(store.effort.name).font(.system(size: 13.5)).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    ProviderLogo(provider: provider, size: 14)
+                    Text(model.name).font(.system(size: 13)).foregroundStyle(Theme.ink)
+                    Text(store.effort.name).font(.system(size: 13)).foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 9).frame(height: 30)
+                .lineLimit(1).fixedSize().padding(.horizontal, 8).frame(height: 28)
             }
             .buttonStyle(WashButtonStyle(selected: store.popup == .model, radius: 9)).disabled(store.running)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { store.popupAnchors[.model] = $0 }
             .tip("Modell und Denkaufwand")
             if let most = windows.map(\.used).max() {
-                Button { store.popup = store.popup == .usage ? nil : .usage } label: { UsageRing(used: most).frame(width: 30, height: 30) }.buttonStyle(WashButtonStyle(selected: store.popup == .usage, radius: 9)).accessibilityLabel("Verbrauch \(Int(most * 100)) Prozent")
+                Button { store.popup = store.popup == .usage ? nil : .usage } label: { UsageRing(used: most).frame(width: 28, height: 28) }.buttonStyle(WashButtonStyle(selected: store.popup == .usage, radius: 9)).accessibilityLabel("Verbrauch \(Int(most * 100)) Prozent")
                     .tip(windows.map { "\($0.name) \(Int(($0.used * 100).rounded())) %" }.joined(separator: ", "))
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { store.popupAnchors[.usage] = $0 }
             }
@@ -401,8 +430,15 @@ private struct Composer: View {
     private func send() {
         let text = store.draft
         guard !store.running, !store.available.isEmpty else { return }
+        dictation.cancel()
         if !store.available.contains(store.provider), let first = store.available.first { store.provider = first }
         Task { await store.send(text, library: library) }
+    }
+    private func dictate() {
+        if dictation.listening { return dictation.finish() }
+        focused = true
+        // Stapelnamen helfen beim Erkennen von Fachwörtern.
+        dictation.start(store.draft, words: library.flatDecks.prefix(80).map(\.name)) { store.draft = $0 } failed: { library.errorMessage = $0 }
     }
     private func pick() {
         let panel = NSOpenPanel()

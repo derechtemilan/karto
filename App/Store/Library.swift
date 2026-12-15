@@ -22,7 +22,6 @@ enum Sheet: Identifiable {
     case noteTypes
     case occlusion(deck: Int64?)
     case newDeck(parent: Int64?)
-    case renameDeck(Int64, String)
     case deckText(Int64)
     case editNote(Int64)
     case profile, login
@@ -75,7 +74,7 @@ final class Library {
     var draft = NoteDraft()
     var hasModal: Bool { sheet != nil || confirmation != nil || question != nil || errorMessage != nil }
     /// true, solange Tasten der Seite darunter ruhen müssen.
-    var keysBusy: Bool { typing || showPalette || hasModal || Menus.shared.owner != nil || agent.popup != nil }
+    var keysBusy: Bool { typing || renaming != nil || showPalette || hasModal || Menus.shared.owner != nil || agent.popup != nil }
     var showAgent = false
     var showPalette = false
     var selection = Set<Int64>()
@@ -83,6 +82,8 @@ final class Library {
     var picked = false
     /// true, solange im Eingabefeld des Agenten getippt wird. Dann ruhen die Tasten der Lernansicht.
     var typing = false
+    /// Stapel, dessen Name gerade in der Seitenleiste bearbeitet wird.
+    var renaming: Int64?
     /// Steigt, wenn das Eingabefeld des Agenten den Fokus bekommen soll.
     var composing = 0
     private struct Stop { let route: Route; let session: ReviewSession? }
@@ -241,6 +242,12 @@ final class Library {
             return try client.addDeck(deck).id
         }
         if let id { go(.deck(id)) }
+    }
+    /// Ändert nur den eigenen Namen, der Stapel bleibt, wo er ist.
+    func renameDeck(_ id: Int64, title: String) {
+        let title = title.trimmingCharacters(in: .whitespaces)
+        guard let deck = deck(id), !title.isEmpty, title != deck.name else { return }
+        renameDeck(id, to: (deck.path.components(separatedBy: "::").dropLast() + [title]).joined(separator: "::"))
     }
     func renameDeck(_ id: Int64, to name: String) {
         perform { var r = Anki_Decks_RenameDeckRequest(); r.deckID = id; r.newName = name; _ = try $0.renameDeck(r) }

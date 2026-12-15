@@ -108,7 +108,7 @@ private struct LoginButtonStyle: ButtonStyle {
             configuration.label.font(.system(size: 14, weight: .medium))
                 .foregroundStyle(filled ? AnyShapeStyle(Theme.canvas) : AnyShapeStyle(.primary))
                 .frame(maxWidth: .infinity).frame(height: 40)
-                .background(.primary.opacity(filled ? (configuration.isPressed ? 0.72 : hover ? 0.84 : 0.94) : (configuration.isPressed ? 0.09 : hover ? 0.05 : 0)), in: .rect(cornerRadius: 10))
+                .background(filled ? Theme.solid.opacity(configuration.isPressed ? 0.78 : hover ? 0.88 : 1) : .primary.opacity(configuration.isPressed ? 0.09 : hover ? 0.05 : 0), in: .rect(cornerRadius: 10))
                 .overlay { if !filled { RoundedRectangle(cornerRadius: 10).strokeBorder(.primary.opacity(0.14)) } }
                 .opacity(enabled ? 1 : 0.4).contentShape(.rect).onHover { hover = $0 }
         }

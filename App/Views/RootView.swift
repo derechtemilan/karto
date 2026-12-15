@@ -94,7 +94,6 @@ struct SheetContent: View {
         case .noteTypes: NoteTypesSheet()
         case .occlusion(let deck): OcclusionSheet(initialDeck: deck)
         case .newDeck(let parent): DeckNameSheet(parent: parent)
-        case .renameDeck(let id, let name): DeckNameSheet(renaming: id, name: name)
         case .deckText(let id): DeckTextSheet(deckID: id)
         case .editNote(let id): EditNoteSheet(noteID: id)
         case .profile: ProfileSheet()
@@ -107,11 +106,10 @@ struct DeckNameSheet: View {
     @Environment(Library.self) private var library
     @Environment(\.closeSheet) private var dismiss
     var parent: Int64?
-    var renaming: Int64?
-    @State var name = ""
+    @State private var name = ""
     @FocusState private var focused: Bool
     var body: some View {
-        SheetFrame(title: renaming == nil ? "Neuer Stapel" : "Umbenennen", width: 380) {
+        SheetFrame(title: "Neuer Stapel", width: 380) {
             TextField("Name", text: $name).focused($focused).field().padding(.horizontal, 22).onSubmit(save).onAppear { focused = true }
         } footer: {
             Button("Abbrechen") { dismiss() }.buttonStyle(QuietButtonStyle())
@@ -123,11 +121,6 @@ struct DeckNameSheet: View {
         let clean = name.trimmingCharacters(in: .whitespaces)
         guard !clean.isEmpty else { return }
         dismiss()
-        if let renaming, let deck = library.deck(renaming) {
-            let prefix = deck.path.components(separatedBy: "::").dropLast()
-            library.renameDeck(renaming, to: (prefix + [clean]).joined(separator: "::"))
-        } else {
-            library.createDeck(parent.flatMap { library.deck($0)?.path }.map { $0 + "::" + clean } ?? clean)
-        }
+        library.createDeck(parent.flatMap { library.deck($0)?.path }.map { $0 + "::" + clean } ?? clean)
     }
 }

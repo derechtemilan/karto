@@ -57,6 +57,24 @@ final class SnapshotTests: XCTestCase {
             ("profil", 1240, { library.go(.today); try? await Task.sleep(for: .milliseconds(400)); Menus.shared.show([.item("Profil", glyph: .user) {}, .item("Einstellungen", keys: ",", opensPage: true, glyph: .settings) {}, .menu("Darstellung", glyph: .palette) { MenuEntry.item("Hell") {} }, .divider, .item("Anki übernehmen", glyph: .importFile) {}, .item("Jetzt sichern", glyph: .storage) {}], at: .init(x: 8, y: 750, width: 240, height: 42), owner: UUID()) }),
             ("unterstapel", 1240, { library.go(.deck(big.children?.first?.id ?? big.id)) }),
             ("karten-schmal", 980, { library.go(.cards); library.showAgent = true }),
+            ("umbenennen", 1240, { library.go(.today); library.renaming = math.id }),
+            ("feld-text", 1240, { library.go(.today); library.showAgent = true; await library.agent.check(); library.agent.draft = "Erstelle drei Karten" }),
+            ("feld-lang", 1240, { library.go(.today); library.showAgent = true; await library.agent.check(); library.agent.draft = "Erstelle drei Karten zu Ableitungen und erkläre mir danach, worauf es bei der Kettenregel ankommt" }),
+            ("feld-bild", 1240, {
+                library.go(.today); library.showAgent = true; await library.agent.check()
+                let picture = root.appending(path: "Tafelbild.png"), image = NSImage(size: .init(width: 300, height: 200), flipped: false) { NSGradient(starting: .systemTeal, ending: .systemIndigo)!.draw(in: $0, angle: 60); return true }
+                try? NSBitmapImageRep(data: image.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: picture)
+                library.agent.files = [try? Attachment(picture)].compactMap { $0 }
+            }),
+            ("feld-diktat", 1240, {
+                let speaker = Speaker(); Dictation.makeSource = { speaker }
+                library.go(.today); library.showAgent = true; await library.agent.check(); try? await Task.sleep(for: .seconds(0.6))
+                let point = NSPoint(x: 1203, y: 800 - 731)
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] { NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1).map(window.sendEvent) }
+                try? await Task.sleep(for: .seconds(0.3))
+                for level: Float in [0.1, 0.3, 0.7, 0.9, 0.5, 0.2, 0.4, 0.8, 1, 0.6, 0.3, 0.5, 0.2, 0.1] { speaker.emit?(.level(level)) }
+                speaker.emit?(.text("Erstelle drei Karten", ended: false))
+            }),
             ("frage", 1240, { library.study(big.id) }),
             ("antwort", 1240, { library.study(big.id); try? await Task.sleep(for: .seconds(1)); library.session?.reveal() }),
             ("antwort-agent", 1100, { library.study(big.id); library.showAgent = true; try? await Task.sleep(for: .seconds(1)); library.session?.reveal() }),
@@ -124,7 +142,7 @@ final class SnapshotTests: XCTestCase {
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             for (name, width, prepare) in scenes where only.map({ $0.contains { name.hasPrefix($0) } }) ?? true {
                 await Account.shared.signOut()
-                Menus.shared.close(); library.session = nil; library.agent.newChat(); library.showAgent = false; library.showPalette = false; library.sheet = nil; library.confirmation = nil; library.agent.popup = nil
+                Menus.shared.close(); library.session = nil; library.agent.newChat(); library.showAgent = false; library.agent.draft = ""; library.agent.files = []; library.showPalette = false; library.sheet = nil; library.confirmation = nil; library.agent.popup = nil
                 window.setContentSize(.init(width: width, height: 800))
                 await prepare()
                 for _ in 0..<3 { keepDrawing(window); try await Task.sleep(for: .seconds(0.25)) }

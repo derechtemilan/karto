@@ -22,6 +22,12 @@ enum Theme {
     static let ink = tone(0.91, 0.93)
     /// Im Hellen liegt Apples Fläche sehr nah am Weiß des Inhalts.
     static let sideShade = tone(0.04, 0)
+    /// Fläche der Hauptknöpfe: im Dunkeln fast weiß.
+    static let solid = tone(0.8, 0.96)
+    /// Eingabefeld des Agenten: im Hellen weiß mit leichtem Schatten, im Dunkeln heller als der Grund.
+    static let field = Color("Field", bundle: .karto), fieldShadow = tone(0.06, 0)
+    /// Senden, der eine farbige Knopf des Agenten. Weiße Schrift bleibt darauf lesbar.
+    static let send = Color("Send", bundle: .karto)
     static let danger = Color("Danger", bundle: .karto)
     /// Feste Reihenfolge für Stapel in Diagrammen. Auf Unterscheidbarkeit geprüft, auch bei Farbfehlsichtigkeit.
     static let series = [new, learn, due, Color("Data4", bundle: .karto), Color("Data5", bundle: .karto), Color("Data6", bundle: .karto)]
@@ -57,14 +63,14 @@ enum Glyph: String {
     case today = "home_7", cards = "copy_2", manage = "list_check_3", stats = "chart_vertical", settings = "settings_1"
     case sidebar = "panel_left", panel = "panel_right"
     case right = "right_small", down = "down_small", folded = "right", unfolded = "down", back = "arrow_left", more = "more_1", close, check
-    case send = "arrow_up", stop, retry = "refresh_anticlockwise_1", copy = "documents", attach = "attachment_2", file, chat = "chat_1"
+    case send = "corner_down_left", mic, stop, retry = "refresh_anticlockwise_1", copy = "documents", attach = "attachment_2", file, chat = "chat_1"
     case agent = "sparkles"
     case edit = "pencil", delete = "delete_3", undo = "corner_up_left", move = "transfer", split = "scissors", bulb = "bulb_2", broom
     case deck = "book_6", newDeck = "new_folder", tag, flag = "flag_3", pause, volume, play
     case filter = "filter_2", sort = "sort_descending", eye = "eye_2", link = "external_link"
     case noteTypes = "classify", picture = "pic_2", box, history = "history_anticlockwise", time, streak = "lightning", flash, brain, target
     case palette, calendar, storage, user = "user_3", sun, moon, warning = "alert", done = "check_circle", empty = "round", inbox, archive = "box_2"
-    case jump = "arrow_down", login = "exit", minus = "minus_thin"
+    case jump = "arrow_down", up = "arrow_up", login = "exit", minus = "minus_thin"
     case bold, italic, underline, list = "list_check", formula, cloze = "braces"
 
     func name(filled: Bool) -> String { "Icons/\(rawValue)_\(filled ? "fill" : "line")" }
@@ -108,7 +114,7 @@ struct PrimaryButtonStyle: ButtonStyle {
                 .foregroundStyle(Theme.canvas)
                 .padding(.horizontal, large ? 26 : 15)
                 .frame(height: large ? 44 : 30)
-                .background((tint ?? .primary).opacity(configuration.isPressed ? 0.72 : hover ? 0.84 : 0.94), in: .capsule)
+                .background((tint ?? Theme.solid).opacity(configuration.isPressed ? 0.78 : hover ? 0.88 : 1), in: .capsule)
                 .opacity(enabled ? 1 : 0.4)
                 .contentShape(.capsule)
                 .onHover { hover = $0 }

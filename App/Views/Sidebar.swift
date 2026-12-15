@@ -36,7 +36,10 @@ struct Sidebar: View {
 
     /// Klappt die Oberstapel auf, wenn ein Unterstapel von anderswo geöffnet wird.
     private func reveal() {
-        guard let id = library.currentDeckID, let deck = library.deck(id) else { return }
+        if let id = library.currentDeckID { reveal(id) }
+    }
+    private func reveal(_ id: Int64) {
+        guard let deck = library.deck(id) else { return }
         for parent in library.flatDecks where deck.path.hasPrefix(parent.path + "::") && !open.contains(parent.id) { set(parent.id, open: true) }
     }
 
@@ -53,15 +56,19 @@ struct Sidebar: View {
         }
         .padding(.horizontal, 8)
 
-        ScrollView {
+        ScrollViewReader { scroll in ScrollView {
             LazyVStack(spacing: 2) {
                 SectionHead(title: "Stapel", open: $decksOpen) {
                     IconButton(.add, "Neuer Stapel", keys: "⇧⌘N", size: 15) { library.sheet = .newDeck(parent: nil) }
                 }
                 if decksOpen {
                     ForEach(visible) { deck in
-                        DeckRow(deck: deck, isOpen: open.contains(deck.id), selected: library.currentDeckID == deck.id,
-                                toggle: { set(deck.id, open: !open.contains(deck.id)) })
+                        if library.renaming == deck.id {
+                            DeckNameField(deck: deck)
+                        } else {
+                            DeckRow(deck: deck, isOpen: open.contains(deck.id), selected: library.currentDeckID == deck.id,
+                                    toggle: { set(deck.id, open: !open.contains(deck.id)) })
+                        }
                     }
                 }
                 if !library.tags.isEmpty {
@@ -80,6 +87,11 @@ struct Sidebar: View {
             .padding(.horizontal, 8).padding(.bottom, 12)
         }
         .scrollIndicators(.never)
+        .onChange(of: library.renaming, initial: true) { _, id in
+            guard let id else { return }
+            decksOpen = true; reveal(id)
+            Task { scroll.scrollTo(id) }
+        } }
 
         Hairline(onSide: true)
         HStack(spacing: 4) {
@@ -265,6 +277,38 @@ private struct SectionHead<Action: View>: View {
     }
 }
 
+/// Die Zeile eines Stapels, während sein Name bearbeitet wird. Return oder ein Klick daneben sichert, Esc verwirft.
+private struct DeckNameField: View {
+    @Environment(Library.self) private var library
+    let deck: Deck
+    @State private var name: String
+    @State private var frame = CGRect.zero
+    @State private var monitor: Any?
+    @FocusState private var focused: Bool
+
+    init(deck: Deck) { self.deck = deck; _name = State(initialValue: deck.name) }
+
+    var body: some View {
+        TextField("Name", text: $name).textFieldStyle(.plain).font(.system(size: 14)).foregroundStyle(Theme.ink).focused($focused)
+            .padding(.leading, 10 + CGFloat(deck.level - 1) * 14).padding(.trailing, 10).frame(height: 32)
+            .background(Theme.sideWash(selected: true), in: .rect(cornerRadius: 8))
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+            .onSubmit(save).onExitCommand(perform: stop)
+            .onAppear {
+                // Erst wenn das Menü zu ist, nimmt das Feld den Fokus an und markiert den Namen.
+                Task { focused = true }
+                monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
+                    if let height = event.window?.contentView?.bounds.height, !frame.contains(CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y)) { save() }
+                    return event
+                }
+            }
+            .onDisappear { if let monitor { NSEvent.removeMonitor(monitor) }; stop() }
+            .accessibilityLabel("Name von \(deck.name)")
+    }
+    private func save() { guard library.renaming == deck.id else { return }; stop(); library.renameDeck(deck.id, title: name) }
+    private func stop() { if library.renaming == deck.id { library.renaming = nil } }
+}
+
 private struct DeckRow: View {
     @Environment(Library.self) private var library
     let deck: Deck
@@ -375,9 +419,9 @@ extension Library {
             MenuEntry.item("Stapeloptionen", keys: "O", glyph: .settings) { self.go(.options(deck.id)) }
         }
         MenuEntry.divider
-        MenuEntry.item("Umbenennen", keys: "R", glyph: .edit) { self.sheet = .renameDeck(deck.id, deck.name) }
+        MenuEntry.item("Umbenennen", keys: "R", glyph: .edit) { self.sidebarOpen = true; self.renaming = deck.id }
         if !deck.filtered { MenuEntry.item("Beschreibung", keys: "B", glyph: .list) { self.sheet = .deckText(deck.id) } }
-        if deck.level > 1 { MenuEntry.item("Auf oberste Ebene", glyph: .send) { self.moveDeck(deck.id, under: 0) } }
+        if deck.level > 1 { MenuEntry.item("Auf oberste Ebene", glyph: .up) { self.moveDeck(deck.id, under: 0) } }
         MenuEntry.item("Exportieren", keys: "E", glyph: .exportFile) { self.sheet = .export(deck: deck.id) }
         MenuEntry.divider
         if !deck.filtered { MenuEntry.item("Archivieren", keys: "A", glyph: .archive) { self.archive(deck) } }

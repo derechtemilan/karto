@@ -226,7 +226,7 @@ final class InteractionTests: XCTestCase {
     /// Im Agenten: Menü, „Anderer Stapel“, aufklappen, wählen.
     func testOtherDeckForTheAgent() async throws {
         library.createDeck("Mathematik::Analysis"); library.go(.today); library.showAgent = true; await pause(0.6)
-        await click(950, 727); XCTAssertEqual(Menus.shared.entries.first?.title, "Alle Stapel"); await pause(0.2)
+        await click(944, 776); XCTAssertEqual(Menus.shared.entries.first?.title, "Alle Stapel"); await pause(0.2)
         let frame = try XCTUnwrap(Menus.shared.frames.first), row = try XCTUnwrap(Menus.shared.entries.firstIndex { $0.title == "Anderer Stapel" })
         let above = Menus.shared.entries.prefix(row).reduce(CGFloat(0)) { $0 + ($1.kind == .divider ? 13 : 32) }
         await click(frame.minX + 60, frame.minY + 5 + above + 16); await pause(0.4)
@@ -238,6 +238,37 @@ final class InteractionTests: XCTestCase {
         let open = try XCTUnwrap(Menus.shared.frames.first); XCTAssertEqual(open, tree, "Nichts verrutscht")
         await click(open.minX + 80, open.minY + 43 + 5 + 64 + 16)
         XCTAssertNil(Menus.shared.owner); XCTAssertEqual(library.agent.chosen, .deck(try deck("Mathematik::Analysis")))
+    }
+
+    /// Umbenennen in der Zeile: Der Name ist markiert, Return und ein Klick daneben sichern, Esc verwirft.
+    func testRenameInTheSidebar() async throws {
+        library.go(.today); library.createDeck("Mathematik::Analysis"); let chapter = try deck("Mathematik::Analysis"), math = try deck("Mathematik"); library.go(.today); await pause(0.5)
+        func entry(_ id: Int64) throws -> MenuEntry { try XCTUnwrap(library.menu(for: try XCTUnwrap(library.deck(id))).first { $0.title == "Umbenennen" }) }
+        library.sidebarOpen = false; try entry(chapter).action(); await pause(0.7)
+        XCTAssertTrue(library.sidebarOpen); XCTAssertNil(library.sheet); XCTAssertTrue(library.keysBusy)
+        for letter in "Integrale" { await press(String(letter), code: 0) }
+        await press("\r", code: 36); await pause(0.4)
+        XCTAssertEqual(library.deck(chapter)?.path, "Mathematik::Integrale"); XCTAssertNil(library.renaming); XCTAssertEqual(library.route, .today)
+        try entry(math).action(); await pause(0.5); for letter in "Mathe" { await press(String(letter), code: 0) }
+        await press("\u{1b}", code: 53); await pause(0.3); XCTAssertEqual(library.deck(math)?.name, "Mathematik", "Esc verwirft"); XCTAssertNil(library.renaming)
+        try entry(math).action(); await pause(0.5); for letter in "Mathe" { await press(String(letter), code: 0) }
+        func real(_ x: CGFloat, _ y: CGFloat) { NSApp.sendEvent(NSEvent.mouseEvent(with: .leftMouseDown, location: .init(x: x, y: window.frame.height - y), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!) }
+        real(120, 366); await pause(0.3); XCTAssertEqual(library.renaming, math, "Ein Klick in den Namen setzt nur den Cursor")
+        real(700, 620); await pause(0.4); XCTAssertEqual(library.deck(chapter)?.path, "Mathe::Integrale", "Ein Klick daneben sichert")
+    }
+
+    /// Mikrofon im Eingabefeld: klicken, sprechen, Esc, senden ist danach möglich.
+    func testDictationInTheField() async throws {
+        let speaker = Speaker(); Dictation.makeSource = { speaker }
+        // Mit Text stünde hier der Senden-Knopf.
+        library.agent.draft = ""; library.agent.files = []
+        library.go(.today); library.showAgent = true; await library.agent.check(); await pause(0.6)
+        try XCTSkipIf(library.agent.available.isEmpty, "Kein Anbieter eingerichtet")
+        await click(1203, 731); let emit = try XCTUnwrap(speaker.emit, "Mikrofon startet")
+        emit(.text("Drei Karten", ended: false)); await pause(0.2); XCTAssertEqual(library.agent.draft, "Drei Karten")
+        await press("\u{1b}", code: 53); XCTAssertTrue(speaker.stopped, "Esc beendet nur das Diktat"); XCTAssertTrue(library.typing)
+        emit(.text("Drei Karten.", ended: true)); emit(.finished(nil)); await pause(0.2); XCTAssertEqual(library.agent.draft, "Drei Karten.")
+        library.agent.draft = ""
     }
 
     /// Die native Kartenliste: Klick, Pfeile, Entf, Return, Doppelklick, Rechtsklick und Archivieren.
