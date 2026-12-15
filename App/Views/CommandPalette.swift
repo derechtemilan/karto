@@ -15,7 +15,7 @@ struct CommandPalette: View {
             .init(id: "occlusion", title: "Bild abdecken", glyph: .picture) { library.sheet = .occlusion(deck: library.currentDeckID) },
             .init(id: "import", title: "Importieren", glyph: .importFile) { library.pickImport() },
             .init(id: "export", title: "Exportieren", glyph: .exportFile) { library.sheet = .export(deck: library.currentDeckID) },
-            .init(id: "agent", title: "Agent", glyph: .agent) { library.showAgent = true },
+            .init(id: "agent", title: "Agent", glyph: .chat) { library.showAgent = true },
             .init(id: "types", title: "Notiztypen", glyph: .noteTypes) { library.sheet = .noteTypes },
             .init(id: "today", title: "Heute", glyph: .today) { library.go(.today) },
             .init(id: "cards", title: "Alle Karten", glyph: .cards) { library.go(.cards) },

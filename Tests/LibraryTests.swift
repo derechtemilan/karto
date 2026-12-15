@@ -13,6 +13,48 @@ final class LibraryTests: XCTestCase {
     private func deck(_ name: String, _ library: Library) throws -> Deck { try XCTUnwrap(library.flatDecks.first { $0.path == name }) }
     private func cards(_ query: String, _ library: Library) throws -> [Int64] { try library.search(query, sort: "noteCrt", reverse: false) }
 
+    func testActionsForSeveralDecksAreOneUndoStep() throws {
+        let library = try makeLibrary()
+        for name in ["A", "A::Kapitel", "B", "Ziel"] { library.createDeck(name) }
+        func decks(_ names: String...) throws -> [Deck] { try names.map { try deck($0, library) } }
+        func paths() -> [String] { library.flatDecks.map(\.path) }
+        let before = paths()
+
+        library.moveDecks(try decks("A", "A::Kapitel", "B"), under: try deck("Ziel", library).id)
+        XCTAssertTrue(paths().contains("Ziel::A::Kapitel"), "Kapitel bleiben bei ihrem Stapel"); XCTAssertTrue(paths().contains("Ziel::B"))
+        library.undo(); XCTAssertEqual(paths(), before)
+        library.moveDecks(try decks("A", "Ziel"), under: try deck("A::Kapitel", library).id)
+        XCTAssertEqual(paths(), before, "Nicht in sich selbst"); XCTAssertNil(library.errorMessage)
+
+        library.archiveDecks(try decks("Hauptstädte", "Mathematik"))
+        XCTAssertNil(library.errorMessage); XCTAssertEqual(Set(library.archive.map(\.name)), ["Hauptstädte", "Mathematik"])
+        library.undo(); XCTAssertEqual(paths(), before); XCTAssertTrue(library.archive.isEmpty)
+        library.archiveDecks(try decks("Hauptstädte", "Mathematik")); library.unarchiveDecks(library.archive)
+        XCTAssertNil(library.errorMessage); XCTAssertEqual(paths(), before)
+
+        library.deleteDecks(try decks("A", "A::Kapitel", "Hauptstädte"))
+        XCTAssertEqual(paths(), ["B", "Mathematik", "Ziel"])
+        library.undo(); XCTAssertEqual(paths(), before); XCTAssertEqual(try cards("deck:Hauptstädte", library).count, 8)
+        XCTAssertTrue(library.marked.isEmpty); XCTAssertNil(library.errorMessage)
+    }
+
+    func testPresetForManyDecks() throws {
+        let library = try makeLibrary()
+        for i in 0..<40 { library.createDeck("S\(i)") }
+        let first = try deck("S0", library).id
+        var draft = try library.presetDraft(for: first)
+        draft.preset.id = 0; draft.preset.name = "Intensiv"
+        try library.save(draft, for: first)
+        let preset = try XCTUnwrap(library.preset(for: first)).config
+        XCTAssertEqual(preset.name, "Intensiv")
+        let all = library.flatDecks.filter { $0.name.hasPrefix("S") }
+        library.setPreset(preset.id, name: preset.name, for: all)
+        XCTAssertNil(library.errorMessage)
+        XCTAssertTrue(all.allSatisfy { library.preset(for: $0.id)?.config.id == preset.id })
+        library.undo()
+        XCTAssertEqual(library.flatDecks.filter { library.preset(for: $0.id)?.config.id == preset.id }.map(\.name), ["S0"])
+    }
+
     func testReviewSession() throws {
         let library = try makeLibrary(), id = try deck("Hauptstädte", library).id
         let session = ReviewSession(library: library, deckID: id)

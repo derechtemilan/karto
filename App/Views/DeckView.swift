@@ -19,12 +19,14 @@ struct DeckView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 34) {
                         head(deck, seconds)
+                        if let exam = library.examCovering(deck) { ExamCard(exam: exam, seconds: seconds, named: exam.deck != deck.id) }
                         if let children = deck.children {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text("Kapitel").font(.system(size: 14, weight: .medium))
                                 DeckTable(decks: children, seconds: seconds, title: "Name")
                             }
                         }
+                        if !deck.filtered, !library.isArchived(deck) { ShelfSection(deck: deck) }
                         if let graphs, deck.total > 0 { Activity(graphs: graphs) }
                     }
                     .frame(maxWidth: 860).padding(.horizontal, Theme.gutter).padding(.vertical, 36).frame(maxWidth: .infinity)
@@ -65,6 +67,10 @@ struct DeckView: View {
             }
             if !library.isArchived(deck), deck.ready > 0 || deck.total == 0 {
                 HStack(spacing: 8) {
+                    if deck.total > 0 {
+                        StudyTimeButton().padding(.leading, -10)
+                        if !deck.filtered, library.examCovering(deck) == nil { Button("Prüfung festlegen") { library.sheet = .exam(deck.id) }.buttonStyle(QuietButtonStyle()) }
+                    }
                     if deck.total > 0 { Button("Mehr lernen") { library.sheet = .customStudy(deck.id) }.buttonStyle(QuietButtonStyle()) }
                     Button("Mit Agent erstellen") { library.agent.draft = "Erstelle 10 Karten zu "; library.showAgent = true; library.composing += 1 }.buttonStyle(QuietButtonStyle())
                 }

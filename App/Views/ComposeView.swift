@@ -64,7 +64,7 @@ struct ComposeView: View {
         .onAppear(perform: start)
         // Typ und damit auch die Vorschau richten sich nach dem gewählten Stapel.
         .onChange(of: library.draft.deck) { if controller != nil, let id = library.usualType(in: library.draft.deck) { choose(id) } }
-        .background { if !library.keysBusy { Button("") { library.back() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) } }
+        .background { if !library.keysBusy, library.marked.isEmpty { Button("") { library.back() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) } }
     }
 
     private func start() {

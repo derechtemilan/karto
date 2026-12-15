@@ -32,6 +32,7 @@ struct Sidebar: View {
         // Reicht unter die Trennlinie am Rand.
         .background { SideBackground().overlay(Theme.sideShade).padding(.trailing, -1) }
         .onChange(of: library.route, initial: true) { reveal() }
+        .background { if !library.marked.isEmpty, !library.keysBusy { Button("") { library.clearMarks() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) } }
     }
 
     /// Klappt die Oberstapel auf, wenn ein Unterstapel von anderswo geöffnet wird.
@@ -66,7 +67,7 @@ struct Sidebar: View {
                         if library.renaming == deck.id {
                             DeckNameField(deck: deck)
                         } else {
-                            DeckRow(deck: deck, isOpen: open.contains(deck.id), selected: library.currentDeckID == deck.id,
+                            DeckRow(deck: deck, isOpen: open.contains(deck.id), selected: shown(deck), rows: { visible.map(\.id) },
                                     toggle: { set(deck.id, open: !open.contains(deck.id)) })
                         }
                     }
@@ -81,7 +82,7 @@ struct Sidebar: View {
                 }
                 if !library.archive.isEmpty {
                     SectionHead(title: "Archiv", open: $archiveOpen) { EmptyView() }
-                    if archiveOpen { ForEach(library.archive) { ArchiveRow(deck: $0, selected: library.currentDeckID == $0.id) } }
+                    if archiveOpen { ForEach(library.archive) { ArchiveRow(deck: $0, selected: shown($0), rows: { library.archive.map(\.id) }) } }
                 }
             }
             .padding(.horizontal, 8).padding(.bottom, 12)
@@ -102,6 +103,8 @@ struct Sidebar: View {
         .task { await Account.shared.check() }
     }
 
+    /// Solange mehrere markiert sind, zeigt die Liste nur die Auswahl.
+    private func shown(_ deck: Deck) -> Bool { library.marked.isEmpty ? library.currentDeckID == deck.id : library.marked.contains(deck.id) }
     private func shows(_ route: Route) -> Bool { library.session == nil && library.route == route }
 
     private var visible: [Deck] {
@@ -314,6 +317,8 @@ private struct DeckRow: View {
     let deck: Deck
     let isOpen: Bool
     let selected: Bool
+    /// Alle sichtbaren Zeilen, für die Auswahl mit der Umschalttaste.
+    let rows: () -> [Int64]
     let toggle: () -> Void
     @State private var hover = false
     @State private var dropping = false
@@ -338,7 +343,7 @@ private struct DeckRow: View {
                     Text(deck.ready, format: .number).font(.system(size: 12).monospacedDigit()).foregroundStyle(.tertiary)
                         .opacity(hover ? 0 : 1).accessibilityLabel("\(deck.ready) bereit")
                 }
-                MenuButton { library.menu(for: deck) } label: { Icon(.more, size: 16).frame(width: 26, height: 24) }
+                MenuButton { library.rowMenu(for: deck) } label: { Icon(.more, size: 16).frame(width: 26, height: 24) }
                     .opacity(hover ? 1 : 0).accessibilityLabel("Aktionen für \(deck.name)")
                     .padding(.trailing, -4)
             }
@@ -348,11 +353,14 @@ private struct DeckRow: View {
         .contentShape(.rect)
         .onHover { hover = $0 }
         .onTapGesture(perform: open)
-        .cardMenu { library.menu(for: deck) }
-        .draggable(String(deck.id))
+        .marking(deck.id, rows)
+        .cardMenu { library.rowMenu(for: deck) }
+        // Eine markierte Zeile nimmt beim Ziehen die anderen mit.
+        .draggable((library.marked.contains(deck.id) ? library.markedDecks.map(\.id) : [deck.id]).map(String.init).joined(separator: ","))
         .dropDestination(for: String.self) { items, _ in
-            guard let id = items.first.flatMap(Int64.init) else { return false }
-            library.moveDeck(id, under: deck.id); return true
+            let decks = (items.first ?? "").split(separator: ",").compactMap { Int64($0) }.compactMap { library.deck($0) }
+            guard !decks.isEmpty, decks.map(\.id) != [deck.id] else { return false }
+            library.moveDecks(decks, under: deck.id); return true
         } isTargeted: { dropping = $0 }
         .tipIf(limited ? "Das Tageslimit lässt heute \(deck.ready) von \(below) zu" : "")
         .focusable(interactions: .activate)
@@ -363,8 +371,9 @@ private struct DeckRow: View {
 
     /// Öffnet die Übersicht und klappt die Kapitel auf. Ein weiterer Klick klappt sie wieder zu.
     private func open() {
-        if selected, library.session == nil, library.route == .deck(deck.id) { if hasChildren { toggle() }; return }
-        library.open(deck)
+        library.markAnchor = deck.id
+        if !library.marked.isEmpty { library.clearMarks(); library.markAnchor = deck.id } else if selected, library.session == nil, library.route == .deck(deck.id) { if hasChildren { toggle() }; return }
+        library.open(deck); library.markAnchor = deck.id
         if hasChildren, !isOpen { toggle() }
     }
 }
@@ -373,6 +382,7 @@ private struct ArchiveRow: View {
     @Environment(Library.self) private var library
     let deck: Deck
     let selected: Bool
+    let rows: () -> [Int64]
     @State private var hover = false
     var body: some View {
         HStack(spacing: 2) {
@@ -383,13 +393,35 @@ private struct ArchiveRow: View {
         .padding(.horizontal, 10).frame(height: 32)
         .background(Theme.sideWash(hover: hover, selected: selected), in: .rect(cornerRadius: 8)).contentShape(.rect)
         .onHover { hover = $0 }
-        .onTapGesture { library.open(deck) }
-        .cardMenu { library.menu(for: deck) }
+        .onTapGesture { library.open(deck); library.markAnchor = deck.id }
+        .marking(deck.id, rows)
+        .cardMenu { library.rowMenu(for: deck) }
         .accessibilityElement(children: .contain).accessibilityLabel(deck.name).accessibilityAddTraits(.isButton).accessibilityAction { library.open(deck) }
     }
 }
 
+private struct Marking: ViewModifier {
+    @Environment(Library.self) private var library
+    let id: Int64
+    let rows: () -> [Int64]
+    func body(content: Content) -> some View {
+        content
+            .highPriorityGesture(TapGesture().modifiers(.shift).onEnded { library.mark(to: id, in: rows()) })
+            .highPriorityGesture(TapGesture().modifiers(.command).onEnded { library.toggleMark(id, in: rows()) })
+    }
+}
+private extension View {
+    /// Umschalttaste markiert bis hier, Befehlstaste einzeln.
+    func marking(_ id: Int64, _ rows: @escaping () -> [Int64]) -> some View { modifier(Marking(id: id, rows: rows)) }
+}
+
 extension Library {
+    /// Auf einer markierten Zeile gilt das Menü für alle markierten, sonst nur für diese eine.
+    func rowMenu(for deck: Deck) -> [MenuEntry] {
+        if marked.count > 1, marked.contains(deck.id) { return menuForMarked() }
+        clearMarks()
+        return menu(for: deck)
+    }
     func menu(for deck: Deck) -> [MenuEntry] { isArchived(deck) ? archiveMenu(for: deck) : activeMenu(for: deck) }
 
     @MenuBuilder private func archiveMenu(for deck: Deck) -> [MenuEntry] {
@@ -416,6 +448,7 @@ extension Library {
         } else {
             MenuEntry.item("Neue Karte", keys: "N", glyph: .add) { self.compose(in: deck.id) }
             MenuEntry.item("Neuer Unterstapel", keys: "U", glyph: .newDeck) { self.sheet = .newDeck(parent: deck.id) }
+            MenuEntry.item("Prüfung", keys: "P", enabled: deck.total > 0, glyph: .calendar) { self.sheet = .exam(self.examCovering(deck)?.deck ?? deck.id) }
             MenuEntry.item("Stapeloptionen", keys: "O", glyph: .settings) { self.go(.options(deck.id)) }
         }
         MenuEntry.divider

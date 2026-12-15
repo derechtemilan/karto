@@ -19,6 +19,8 @@ enum Sheet: Identifiable {
     case importFile(URL)
     case export(deck: Int64?)
     case customStudy(Int64)
+    case exam(Int64)
+    case shelf(file: Int, page: Int)
     case noteTypes
     case occlusion(deck: Int64?)
     case newDeck(parent: Int64?)
@@ -61,6 +63,10 @@ final class Library {
     private(set) var redoLabel = ""
     /// Steigt nach jeder Änderung, damit Listen neu suchen.
     private(set) var revision = 0
+    /// Prüfungstermine, siehe Exams.swift.
+    var examBook = ExamBook()
+    /// Siehe StudyTime.swift.
+    var studyTime = StudyTime()
 
     private(set) var route = Route.today
     var settingsPage = SettingsPage.appearance
@@ -84,15 +90,22 @@ final class Library {
     var typing = false
     /// Stapel, dessen Name gerade in der Seitenleiste bearbeitet wird.
     var renaming: Int64?
+    /// In der Seitenleiste markierte Stapel, siehe DeckSelection.swift.
+    var marked = Set<Int64>()
+    /// Zeile, von der aus die Umschalttaste markiert.
+    @ObservationIgnored var markAnchor: Int64?
     /// Steigt, wenn das Eingabefeld des Agenten den Fokus bekommen soll.
     var composing = 0
     private struct Stop { let route: Route; let session: ReviewSession? }
     /// Seiten, zu denen „Zurück“ führt, samt angefangener Lernrunde.
     private var trail: [Stop] = []
+    /// true, solange eine Lernrunde offen oder nur unterbrochen ist.
+    var studying: Bool { session != nil || trail.contains { $0.session != nil } }
     var sidebarOpen = UserDefaults.standard.object(forKey: "sidebarOpen") as? Bool ?? true {
         didSet { UserDefaults.standard.set(sidebarOpen, forKey: "sidebarOpen") }
     }
     let agent: AgentStore
+    let shelf: Shelf
     var errorMessage: String?
     var toast: String?
     var busy: String?
@@ -102,8 +115,11 @@ final class Library {
         root = custom ?? env.map { URL(filePath: $0) } ?? URL.applicationSupportDirectory.appending(path: "Karto")
         client = try AnkiCoreBackendClient(preferredLangs: ["de", "en"])
         agent = AgentStore(folder: root)
+        shelf = Shelf(folder: root.appending(path: "Ablage"))
         try open()
         reload()
+        refreshExams()
+        loadStudyTime()
     }
 
     private func open() throws {
@@ -124,7 +140,7 @@ final class Library {
 
     func close() { try? client.closeCollection(.init()) }
     func reopen() {
-        do { try? client.closeCollection(.init()); try open(); reload() } catch { errorMessage = error.localizedDescription }
+        do { try? client.closeCollection(.init()); try open(); reload(); refreshExams() } catch { errorMessage = error.localizedDescription }
     }
 
     // MARK: Ansicht
@@ -134,6 +150,7 @@ final class Library {
         go(.deck(deck.id))
     }
     func go(_ target: Route) {
+        clearMarks()
         if target.isDetail, let session {
             // Optionen, Kartenliste und Co. unterbrechen das Lernen nur. „Zurück“ führt wieder genau zu dieser Karte.
             session.pause(); self.session = nil
@@ -176,6 +193,8 @@ final class Library {
             archive = Self.archived(in: archiveRoot, active: flatDecks)
             tags = try client.allTags().vals
             noteTypes = try client.getNotetypeNamesAndCounts().entries.map { .init(id: $0.id, name: $0.name, count: Int($0.useCount)) }
+            examBook = loadExams()
+            if !marked.isEmpty { marked = marked.filter { deck($0) != nil } }
             let undo = try client.getUndoStatus()
             undoLabel = undo.undo; redoLabel = undo.redo
             revision += 1
@@ -222,7 +241,7 @@ final class Library {
         guard !undoLabel.isEmpty else { return }
         let label = undoLabel
         perform("Rückgängig: \(label)") { _ = try $0.undo() }
-        session?.load()
+        session?.undone()
     }
     func redo() {
         guard !redoLabel.isEmpty else { return }
@@ -233,7 +252,7 @@ final class Library {
     // MARK: Stapel
 
     /// Nach dem Lernen steht man wieder auf der Übersicht.
-    func study(_ id: Int64) { go(.deck(id)); session = ReviewSession(library: self, deckID: id) }
+    func study(_ id: Int64) { go(.deck(id)); refreshExams(); session = ReviewSession(library: self, deckID: id) }
 
     func createDeck(_ name: String) {
         let id = perform { client -> Int64 in
@@ -353,6 +372,7 @@ final class Library {
         var request = Anki_Collection_CreateBackupRequest()
         request.backupFolder = backupFolder.path; request.force = force; request.waitForCompletion = true
         _ = try client.createBackup(request)
+        try shelf.backup(to: backupFolder)
     }
 
     func importCollection(_ url: URL) async {

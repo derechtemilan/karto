@@ -25,7 +25,7 @@ struct AnkiView: View {
         .disabled(library.busy != nil)
         .task(id: profile) { await read() }
         .onAppear { profile = profile ?? profiles.first }
-        .background { if !library.keysBusy, library.busy == nil { Button("") { library.back() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) } }
+        .background { if !library.keysBusy, library.marked.isEmpty, library.busy == nil { Button("") { library.back() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) } }
     }
 
     private var none: some View {

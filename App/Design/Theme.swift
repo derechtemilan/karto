@@ -64,7 +64,7 @@ enum Glyph: String {
     case sidebar = "panel_left", panel = "panel_right"
     case right = "right_small", down = "down_small", folded = "right", unfolded = "down", back = "arrow_left", more = "more_1", close, check
     case send = "corner_down_left", mic, stop, retry = "refresh_anticlockwise_1", copy = "documents", attach = "attachment_2", file, chat = "chat_1"
-    case agent = "sparkles"
+    case makeCards = "card_add"
     case edit = "pencil", delete = "delete_3", undo = "corner_up_left", move = "transfer", split = "scissors", bulb = "bulb_2", broom
     case deck = "book_6", newDeck = "new_folder", tag, flag = "flag_3", pause, volume, play
     case filter = "filter_2", sort = "sort_descending", eye = "eye_2", link = "external_link"

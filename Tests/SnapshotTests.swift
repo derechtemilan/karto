@@ -37,6 +37,56 @@ final class SnapshotTests: XCTestCase {
             ("heute-agent", 1240, { library.go(.today); library.showAgent = true }),
             ("stapel", 1240, { library.go(.deck(big.id)) }),
             ("stapel-agent", 1240, { library.go(.deck(big.id)); library.showAgent = true }),
+            ("auswahl", 1240, {
+                _ = await self.uni(in: library); for name in ["Statistik", "Recht", "Makroökonomie"] where !library.flatDecks.contains(where: { $0.path == name }) { library.createDeck(name) }
+                library.go(.today); library.marked = Set(library.decks.filter { ["Statistik", "Recht", "Mikroökonomie"].contains($0.name) }.map(\.id)); try? await Task.sleep(for: .milliseconds(400))
+                Menus.shared.show(library.menuForMarked(), at: .init(x: 220, y: 420, width: 26, height: 24), owner: UUID()); Menus.shared.row = 0
+            }),
+            ("pruefung", 1240, { _ = await self.uni(in: library) }),
+            ("pruefung-dialog", 1240, { let id = await self.uni(in: library); library.sheet = .exam(id) }),
+            ("pruefung-heute", 1240, { _ = await self.uni(in: library); library.go(.today) }),
+            ("pruefung-schluss", 1240, { let id = await self.uni(in: library, days: 2); library.go(.deck(id)) }),
+            ("lernzeit", 1240, { let id = await self.uni(in: library); library.study(id); library.session?.setLimit(25); library.session?.tick(312) }),
+            ("lernzeit-pause", 1240, { let id = await self.uni(in: library); library.study(id); library.session?.setLimit(25); library.session?.tick(312); library.session?.setPaused(true) }),
+            ("lernzeit-rest", 1240, { let id = await self.uni(in: library); library.study(id); library.session?.setLimit(25); library.session?.tick(312); library.session?.end() }),
+            ("lernzeit-um", 1240, { let id = await self.uni(in: library); library.study(id); library.session?.setLimit(25); library.session?.tick(1600); library.session?.revealNow(); library.session?.answer(.good) }),
+            ("ablage-agent", 1240, {
+                _ = await self.uni(in: library); library.showAgent = true; await library.agent.check()
+                library.agent.chat.title = "Elastizität"
+                library.agent.chat.entries = [.init(role: .user, text: "Was heißt unelastisch?"), .init(role: .agent, text: "Die Menge reagiert **kaum** auf den Preis, zum Beispiel bei Salz [Q1:2]. Der Wert liegt zwischen 0 und −1 [Q1:1, Q1:2].", tokens: 900, model: "Sonnet 5.5", provider: "claude")]
+            }),
+            ("ablage-lang", 1240, {
+                let id = await self.uni(in: library)
+                for i in 1...12 where !library.shelf.files.contains(where: { $0.title == "Übung \(i)" }) {
+                    let url = library.root.appending(path: "Übung \(i).md"); try? "Aufgabe \(i)".write(to: url, atomically: true, encoding: .utf8); _ = try? await library.shelf.add(url, to: id)
+                }
+                try? await Task.sleep(for: .seconds(0.8))
+                func visit(_ view: NSView) { if let scroll = view as? NSScrollView, scroll.frame.width > 500 { scroll.contentView.scroll(to: .init(x: 0, y: 620)); scroll.reflectScrolledClipView(scroll.contentView) }; view.subviews.forEach(visit) }
+                visit(window.contentView!)
+            }),
+            ("ablage-arten", 1240, {
+                let id = await self.uni(in: library)
+                for name in ["Hausarbeit.docx", "Tafelbild.png", "Formelsammlung.tex", "Glossar.html", "Notizen.txt"] where !library.shelf.files.contains(where: { $0.name == name }) {
+                    let url = library.root.appending(path: name), text = NSAttributedString(string: "Angebot und Nachfrage")
+                    switch url.pathExtension {
+                    case "docx": try? text.data(from: .init(location: 0, length: text.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.officeOpenXML]).write(to: url)
+                    case "png": try? ImageRenderer(content: Text("Angebot").font(.largeTitle).padding(40).background(.white).foregroundStyle(.black)).nsImage?.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }?.write(to: url)
+                    default: try? text.string.write(to: url, atomically: true, encoding: .utf8)
+                    }
+                    _ = try? await library.shelf.add(url, to: id)
+                }
+                let gallery = ImageRenderer(content: VStack(spacing: 20) { ForEach([22.0, 80], id: \.self) { size in HStack(spacing: 14) { ForEach(["pdf", "pptx", "docx", "png", "txt", "md", "tex", "html"], id: \.self) { FileIcon(ext: $0, size: size) } } } }.padding(30).background(Color(white: 0.14)))
+                gallery.scale = 2
+                try? gallery.nsImage?.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }?.write(to: URL(filePath: folder).appending(path: "symbole.png"))
+                library.go(.deck(library.flatDecks.first { $0.path == "Mikroökonomie::Monopol" }?.id ?? id))
+            }),
+            ("ablage-kapitel", 1240, {
+                let id = await self.uni(in: library), chapter = library.flatDecks.first { $0.path == "Mikroökonomie::Haushalte" }?.id ?? id
+                let url = library.root.appending(path: "Übung Budget.txt"); try? "Budgetrestriktion".write(to: url, atomically: true, encoding: .utf8)
+                if !library.shelf.files.contains(where: { $0.deck == chapter }) { _ = try? await library.shelf.add(url, to: chapter) }
+                if let file = library.shelf.files.last { try? await Task.sleep(for: .milliseconds(400)); Menus.shared.show([.item("Karten daraus erstellen", keys: "K", glyph: .makeCards) {}, .item("Ansehen", keys: "A", glyph: .eye) {}, .item(file.title, glyph: .chat) {}], at: .init(x: 900, y: 640, width: 0, height: 0), owner: UUID()) }
+            }),
+            ("ablage-seite", 1240, { _ = await self.uni(in: library); library.sheet = .shelf(file: 1, page: 2) }),
             ("karten", 1240, { library.go(.cards); library.flag(Array(library.selection.prefix(1)), 1) }),
             ("archiv", 1240, {
                 UserDefaults.standard.set(true, forKey: "archiveOpen")
@@ -141,7 +191,7 @@ final class SnapshotTests: XCTestCase {
             }),
             ("menue-markierung", 1240, {
                 library.study(big.id); try? await Task.sleep(for: .seconds(0.5))
-                Menus.shared.show([.item("Bearbeiten", keys: "E", glyph: .edit) {}, .item("Mit Agent überarbeiten", keys: "A", glyph: .agent) {}, .menu("Markierung", glyph: .flag) { library.flagMenu(current: 2) { _ in } }, .divider, .item("Aussetzen", keys: "S", glyph: .pause) {}, .item("Löschen", keys: "⌫", destructive: true, glyph: .delete) {}], at: .init(x: 1160, y: 11, width: 30, height: 30), owner: UUID())
+                Menus.shared.show([.item("Bearbeiten", keys: "E", glyph: .edit) {}, .item("Mit Agent überarbeiten", keys: "A", glyph: .chat) {}, .menu("Markierung", glyph: .flag) { library.flagMenu(current: 2) { _ in } }, .divider, .item("Aussetzen", keys: "S", glyph: .pause) {}, .item("Löschen", keys: "⌫", destructive: true, glyph: .delete) {}], at: .init(x: 1160, y: 11, width: 30, height: 30), owner: UUID())
                 Menus.shared.row = 2; Menus.shared.open = 2; Menus.shared.subrow = 2
             }),
             ("palette", 1240, { library.go(.today); library.showPalette = true }),
@@ -161,6 +211,34 @@ final class SnapshotTests: XCTestCase {
             }
         }
         XCTAssertNil(library.errorMessage)
+    }
+
+    /// Ein Stapel mit Kapiteln, Prüfung und Unterlagen.
+    private func uni(in library: Library, days: Int = 12) async -> Int64 {
+        if !library.flatDecks.contains(where: { $0.path == "Mikroökonomie" }) {
+            let type = library.noteTypes.first { ["Einfach", "Basic"].contains($0.name) }?.name ?? ""
+            let cards = [("Haushalte", 34), ("Unternehmen", 41), ("Marktgleichgewicht", 28), ("Monopol", 22)].flatMap { name, n in
+                (1...n).map { Changeset.Create(deck: "Mikroökonomie::\(name)", notetype: type, fields: ["Was misst die Preiselastizität der Nachfrage? (\($0))", "Die prozentuale Änderung der Menge bei einer Preisänderung um ein Prozent"], tags: []) }
+            }
+            try? library.apply(Changeset(create: cards), allowed: [])
+            let id = library.flatDecks.first { $0.path == "Mikroökonomie" }?.id ?? 0, url = library.root.appending(path: "Vorlesung 3 Elastizität.pdf")
+            var box = CGRect(x: 0, y: 0, width: 960, height: 540)
+            if let context = CGContext(url as CFURL, mediaBox: &box, nil) {
+                for text in ["Preiselastizität der Nachfrage", "Unelastische Güter: Salz, Medikamente"] {
+                    context.beginPDFPage(nil); context.setFillColor(.white); context.fill(box)
+                    NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+                    NSAttributedString(string: text, attributes: [.font: NSFont.boldSystemFont(ofSize: 44), .foregroundColor: NSColor.black]).draw(at: .init(x: 60, y: 380)); context.endPDFPage()
+                }
+                context.closePDF(); NSGraphicsContext.current = nil
+            }
+            _ = try? await library.shelf.add(url, to: id)
+            let notes = library.root.appending(path: "Skript Kapitel 1 bis 4.md"); try? String(repeating: "Angebot und Nachfrage.\n", count: 900).write(to: notes, atomically: true, encoding: .utf8)
+            _ = try? await library.shelf.add(notes, to: id)
+        }
+        let id = library.flatDecks.first { $0.path == "Mikroökonomie" }?.id ?? 0
+        library.setExam(Exam(deck: id, date: Calendar.current.date(byAdding: .day, value: days, to: library.studyDay) ?? .now))
+        library.go(.deck(id))
+        return id
     }
 
     /// Verdeckte Webansichten zeichnen sonst nicht.

@@ -16,7 +16,7 @@ struct ReviewView: View {
     var body: some View {
         VStack(spacing: 0) {
             bar
-            if session.queued != nil { card } else { finished }
+            if session.queued != nil { card } else if session.resting { rest } else { finished }
         }
         .onChange(of: library.revision) { session.refresh() }
         .background { shortcuts }
@@ -39,6 +39,17 @@ struct ReviewView: View {
                     }
                     .padding(.trailing, 10).tip("Zeit für diese Karte")
                 }
+                if session.limit > 0 {
+                    Button { session.setPaused(!session.paused) } label: {
+                        HStack(spacing: 5) {
+                            Icon(session.paused ? .play : .pause, size: 13)
+                            Text(session.timeUp ? "Zeit um" : library.studyTime.clock).font(.system(size: 12.5).monospacedDigit())
+                        }
+                        .foregroundStyle(session.timeUp ? Theme.warning : session.paused ? Theme.ink : .secondary).padding(.horizontal, 8).frame(height: 28)
+                    }
+                    .buttonStyle(WashButtonStyle(selected: session.paused, radius: 8)).padding(.trailing, 6).disabled(session.timeUp)
+                    .accessibilityLabel(session.paused ? "Lernzeit fortsetzen" : "Lernzeit anhalten").tip(session.timeUp ? "Nach dieser Karte ist Schluss" : session.paused ? "Weiter" : "Pause", session.timeUp ? "" : "P")
+                }
                 StudyMeter(session: session).padding(.trailing, 8)
             }
             IconButton(.undo, "Letzte Antwort widerrufen", keys: "⌘Z", size: 16) { session.undo() }.disabled(library.undoLabel.isEmpty)
@@ -50,9 +61,10 @@ struct ReviewView: View {
     @MenuBuilder private func menu() -> [MenuEntry] {
         if let note = session.queued?.card.noteID {
             MenuEntry.item("Bearbeiten", keys: "E", glyph: .edit) { library.sheet = .editNote(note) }
-            MenuEntry.item("Mit Agent überarbeiten", keys: "A", glyph: .agent) { library.showAgent = true; library.composing += 1 }
+            MenuEntry.item("Mit Agent überarbeiten", keys: "A", glyph: .chat) { library.showAgent = true; library.composing += 1 }
             MenuEntry.item("Ton erneut abspielen", keys: "R", glyph: .volume) { session.replay() }
             MenuEntry.menu("Markierung", glyph: .flag) { library.flagMenu(current: flag) { session.flag($0) } }
+            MenuEntry.menu("Lernzeit", glyph: .time) { library.timeMenu { session.setLimit($0) } }
             MenuEntry.divider
             MenuEntry.item("Bis morgen zurückstellen", keys: "M", glyph: .moon) { session.bury() }
             MenuEntry.item("Aussetzen", keys: "S", glyph: .pause) { session.suspend() }
@@ -98,11 +110,13 @@ struct ReviewView: View {
     @ViewBuilder private var shortcuts: some View {
         ZStack {
             if !library.keysBusy {
-                Button("") { session.end() }.keyboardShortcut(.cancelAction)
+                // Esc hebt zuerst eine Auswahl in der Seitenleiste auf.
+                if library.marked.isEmpty { Button("") { session.end() }.keyboardShortcut(.cancelAction) }
                 if session.queued != nil {
                     if session.rendered.expected == nil || session.showsAnswer { Button("") { advance() }.keyboardShortcut(.space, modifiers: []) }
                     Button("") { advance() }.keyboardShortcut(.return, modifiers: [])
                 }
+                if session.limit > 0, !session.timeUp, session.rendered.expected == nil || session.showsAnswer { Button("") { session.setPaused(!session.paused) }.keyboardShortcut("p", modifiers: []) }
                 if session.showsAnswer {
                     ForEach(Array([Anki_Scheduler_CardAnswer.Rating.again, .hard, .good, .easy].enumerated()), id: \.offset) { i, rating in
                         Button("") { session.answer(rating) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: [])
@@ -115,6 +129,22 @@ struct ReviewView: View {
         .opacity(0).accessibilityHidden(true)
     }
     private func advance() { session.showsAnswer ? session.answer(.good) : session.reveal() }
+
+    /// Die gewählte Zeit ist um, es warten aber noch Karten.
+    private var rest: some View {
+        VStack(spacing: 22) {
+            Icon(.time, size: 34).foregroundStyle(Theme.accent)
+            VStack(spacing: 6) {
+                Text("\(session.limit.asMinutes) geschafft").font(.system(size: 22, weight: .semibold))
+                Text("\(session.answered) \(session.answered == 1 ? "Antwort" : "Antworten"), \(session.left) übrig").font(.system(size: 14)).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 8) {
+                Button("Zur Übersicht") { session.end() }.buttonStyle(QuietButtonStyle())
+                Button("Weiterlernen") { session.setLimit(session.limit) }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(library.keysBusy ? nil : .defaultAction)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
 
     private var finished: some View {
         VStack(spacing: 22) {

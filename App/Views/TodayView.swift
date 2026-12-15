@@ -8,8 +8,8 @@ struct TodayView: View {
     @State private var graphs: Anki_Stats_GraphsResponse?
 
     private var hasCards: Bool { library.flatDecks.contains { $0.total > 0 } }
-    /// Wiederholungen zuerst, weil sie sonst liegen bleiben. Danach der Stapel mit den meisten neuen Karten.
-    private var next: Deck? { library.decks.filter { $0.ready > 0 }.max { ($0.learn + $0.due, $0.new) < ($1.learn + $1.due, $1.new) } }
+    /// Der Stapel der nächsten Prüfung geht vor. Sonst Wiederholungen zuerst, weil sie sonst liegen bleiben. Danach der Stapel mit den meisten neuen Karten.
+    private var next: Deck? { library.exams.lazy.compactMap { library.deck($0.deck) }.first { $0.ready > 0 } ?? library.decks.filter { $0.ready > 0 }.max { ($0.learn + $0.due, $0.new) < ($1.learn + $1.due, $1.new) } }
 
     var body: some View {
         let stats = graphs.map { StudyStats($0, days: 30) }
@@ -20,7 +20,10 @@ struct TodayView: View {
             if hasCards {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 36) {
-                        headline(seconds)
+                        VStack(alignment: .leading, spacing: 20) {
+                            headline(seconds)
+                            ForEach(library.exams.prefix(3)) { ExamCard(exam: $0, seconds: seconds, named: true) }
+                        }
                         DeckTable(decks: library.decks, seconds: seconds)
                         if let graphs { Activity(graphs: graphs) }
                     }
@@ -51,6 +54,7 @@ struct TodayView: View {
                     Text("\(next.ready.asCards), etwa \(StudyStats.minutes(new: next.new, learn: next.learn, due: next.due, seconds: seconds).asMinutes)").font(.system(size: 14)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 12)
+                StudyTimeButton()
                 Button("Jetzt lernen") { library.study(next.id) }.buttonStyle(PrimaryButtonStyle(large: true))
                     .keyboardShortcut(library.keysBusy ? nil : .defaultAction).tip("Jetzt lernen", "⏎")
             }

@@ -45,8 +45,8 @@ final class InteractionTests: XCTestCase {
         }
         await pause(0.12)
     }
-    private func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) {
-        window.sendEvent(NSEvent.mouseEvent(with: type, location: .init(x: x, y: window.frame.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!)
+    private func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, _ flags: NSEvent.ModifierFlags = []) {
+        window.sendEvent(NSEvent.mouseEvent(with: type, location: .init(x: x, y: window.frame.height - y), modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!)
     }
     private func drag(from: CGFloat, to: CGFloat, y: CGFloat = 400) async {
         mouse(.leftMouseDown, from, y); await pause(0.05)
@@ -112,6 +112,35 @@ final class InteractionTests: XCTestCase {
         XCTAssertEqual(library.agent.live, "Hal", "Antwort läuft live mit")
         await pause(1)
         XCTAssertEqual(library.agent.chat.entries.last?.text, "Hallo"); XCTAssertFalse(library.agent.running)
+    }
+
+    /// Umschalttaste wählt einen Bereich, Befehlstaste einzelne Stapel. Das Menü gilt dann für alle.
+    func testMarkingDecks() async throws {
+        for name in ["A", "B", "C", "D"] { library.createDeck(name) }
+        library.createDeck("A::Kapitel"); library.go(.today); await pause(0.5)
+        func marked() -> [String] { library.markedDecks.map(\.path) }
+        func with(_ flags: NSEvent.ModifierFlags, _ y: CGFloat) async { mouse(.leftMouseDown, 60, y, flags); mouse(.leftMouseUp, 60, y, flags); await pause(0.35) }
+        // Zeilen: A, B, C, D, Hauptstädte, Mathematik
+        await click(60, 356); XCTAssertEqual(library.route, .deck(try deck("B")))
+        await with(.shift, 424); XCTAssertEqual(marked(), ["B", "C", "D"]); XCTAssertEqual(library.route, .deck(try deck("B")), "Markieren öffnet nichts")
+        await with(.shift, 390); XCTAssertEqual(marked(), ["B", "C"], "Der Anfang bleibt stehen")
+        await with(.command, 458); XCTAssertEqual(marked(), ["B", "C", "Hauptstädte"])
+        await with(.command, 390); XCTAssertEqual(marked(), ["B", "Hauptstädte"])
+        XCTAssertEqual(library.rowMenu(for: try XCTUnwrap(library.deck(try deck("B")))).filter { $0.kind == .item }.map(\.title), ["2 verschieben", "Profil für 2 festlegen", "2 archivieren", "2 löschen"])
+        await press("\u{1b}", code: 53); XCTAssertTrue(library.marked.isEmpty, "Esc hebt die Auswahl auf")
+        await with(.shift, 424); await click(60, 322)
+        XCTAssertTrue(library.marked.isEmpty); XCTAssertEqual(library.route, .deck(try deck("A")), "Ein einfacher Klick öffnet wieder")
+        XCTAssertNil(library.errorMessage)
+    }
+
+    /// Ein Klick auf die Prüfung führt von der Startseite zum Stapel und dort zum Ändern.
+    func testExamCardOpensTheDeck() async throws {
+        let math = try deck("Mathematik")
+        library.setExam(Exam(deck: math, date: library.studyDay.addingTimeInterval(86_400 * 9))); library.go(.cards); library.go(.today); await pause(0.8)
+        await click(700, 186); XCTAssertEqual(library.route, .deck(math))
+        await pause(0.5); await click(700, 350)
+        guard case .exam(math) = library.sheet else { return XCTFail("Termin ändern") }
+        library.sheet = nil; XCTAssertNil(library.errorMessage)
     }
 
     func testSidebarClicks() async throws {

@@ -34,7 +34,20 @@ enum AgentFocus: Hashable {
         }
     }
 
+    /// Mit Unterlagen in der Ablage kommen Aufträge dazu, die sich auf sie beziehen.
     @MainActor func suggestions(_ library: Library) -> [Suggestion] {
+        guard library.hasShelf(self) else { return standard(library) }
+        let extra: [Suggestion] = switch self {
+        case .card: [.init(glyph: .file, title: "Mit Unterlagen abgleichen", prompt: "Stimmt diese Karte mit meinen Unterlagen überein? Nenne die Stelle. Ändere nichts.")]
+        case .deck: [
+            .init(glyph: .file, title: "Karten aus der Ablage", prompt: "Erstelle 10 Karten zu den wichtigsten Punkten aus meinen Unterlagen, die es in diesem Stapel noch nicht gibt."),
+            .init(glyph: .target, title: "Was fehlt in meinen Karten?", prompt: "Vergleiche meine Unterlagen mit den Karten dieses Stapels. Welche wichtigen Themen fehlen? Ändere nichts."),
+        ]
+        default: []
+        }
+        return extra + standard(library)
+    }
+    @MainActor private func standard(_ library: Library) -> [Suggestion] {
         switch self {
         case .card: [
             .init(glyph: .edit, title: "Überarbeiten", prompt: "Überarbeite diese Karte. Sie soll kürzer, klarer und eindeutiger werden."),

@@ -20,6 +20,10 @@ Links stehen die Stapel wie ein Chatverlauf, ein Klick zeigt die Übersicht des 
 - Agent über lokal installierte Programme mit eigenem Login: Claude, Gemini über Antigravity, Grok Build und Codex. Antworten laufen live mit, Text, PDF und Bilder lassen sich anhängen. Änderungen an der offenen Karte gelten sofort und lassen sich zurücknehmen, alles andere wartet auf die Freigabe.
 - Ganzes Anki übernehmen, mit Lernstand, Statistik und Einstellungen
 - Alle Stapeloptionen von Anki
+- Prüfungstermin je Stapel: verteilt neue Karten auf die Tage und plant eine Schlussrunde
+- Lernzeit mit Pause. Angefangene Zeit bleibt beim Verlassen stehen
+- Mehrere Stapel markieren (⇧ oder ⌘) und zusammen verschieben, archivieren, löschen oder einem Profil zuweisen
+- Ablage je Stapel für PDF, PowerPoint, Word, Text und Bilder. Der Agent liest passende Seiten mit und nennt die Quelle. Die Dateien bleiben auf dem Mac und gehen nicht in den Sync.
 - Heller und dunkler Modus
 
 Konto: Anmeldung mit E-Mail und Passwort über Supabase, freiwillig.

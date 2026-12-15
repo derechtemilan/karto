@@ -30,7 +30,7 @@ struct Markdown: View {
     }
     private func styled(_ line: String) -> some View {
         Text((try? AttributedString(markdown: line, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(line))
-            .font(.system(size: 14.5)).lineSpacing(4).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            .tint(.secondary).font(.system(size: 14.5)).lineSpacing(4).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
     }
 
     private static func parse(_ text: String) -> [Block] {

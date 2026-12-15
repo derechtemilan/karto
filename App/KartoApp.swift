@@ -23,6 +23,8 @@ struct KartoApp: App {
                 if let library {
                     RootView().environment(library)
                         .onAppear { delegate.library = library; Sync.shared.attach(library) }
+                        // Am nächsten Tag gilt eine neue Menge für die Prüfung.
+                        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in if !Sync.shared.running { library.refreshExams() } }
                         // Nach einer Lernrunde gleich abgleichen.
                         .onChange(of: library.session == nil) { _, ended in if ended { Task { await Sync.shared.now(quiet: true) } } }
                 } else {

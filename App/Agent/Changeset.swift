@@ -12,6 +12,13 @@ struct Changeset: Codable, Equatable {
     var move: [Move] = []
     var delete: [String] = []
     var settings: [Change] = []
+    /// Kürzel wie [Q3:12] gehören in die Antwort, nicht auf Karten.
+    var withoutSources: Changeset {
+        var copy = self
+        for i in copy.create.indices { copy.create[i].fields = copy.create[i].fields.map(ShelfSource.stripped) }
+        for i in copy.update.indices { copy.update[i].fields = copy.update[i].fields.map(ShelfSource.stripped) }
+        return copy
+    }
     var count: Int { create.count + update.count + move.count + delete.count + settings.count }
 
     /// "message" steht vorn, damit die Antwort beim Mitlesen zuerst kommt.

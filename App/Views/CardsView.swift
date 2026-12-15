@@ -96,7 +96,7 @@ struct CardsView: View {
             search()
         }
         .background {
-            if deck != nil, !library.keysBusy { Button("") { library.back() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
+            if deck != nil, !library.keysBusy, library.marked.isEmpty { Button("") { library.back() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
         }
     }
 
@@ -129,7 +129,7 @@ struct CardsView: View {
 
     @MenuBuilder private func actions(_ ids: [Int64]) -> [MenuEntry] {
         MenuEntry.item("Bearbeiten", keys: "E", enabled: ids.count == 1, glyph: .edit) { openDetail(); detail = .edit }
-        MenuEntry.item("Mit Agent bearbeiten", keys: "A", glyph: .agent) { library.picked = true; library.showAgent = true; library.composing += 1 }
+        MenuEntry.item("Mit Agent bearbeiten", keys: "A", glyph: .chat) { library.picked = true; library.showAgent = true; library.composing += 1 }
         MenuEntry.divider
         MenuEntry.item("Verschieben", keys: "V", glyph: .move) { Menus.shared.chooseDeck(selected: ids.first.flatMap { library.card($0)?.deckID } ?? -1) { library.move(ids, to: $0) } }
         MenuEntry.menu("Markierung", glyph: .flag) { library.flagMenu(current: nil) { library.flag(ids, $0) } }

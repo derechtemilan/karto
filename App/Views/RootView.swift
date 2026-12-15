@@ -42,6 +42,9 @@ struct RootView: View {
         .ignoresSafeArea(.container, edges: .top)
         .background { WindowSetup() }
         .dropDestination(for: URL.self) { urls, _ in
+            // Folien und andere Unterlagen landen in der Ablage des offenen Stapels. Textdateien bleiben hier ein Import.
+            let papers = urls.filter { ShelfReader.reads($0) && $0.pathExtension.lowercased() != "txt" }
+            if !papers.isEmpty, library.session == nil, case .deck(let id) = library.route, let deck = library.deck(id), !deck.filtered { library.addToShelf(papers, deck: id); return true }
             guard let url = urls.first(where: { ["apkg", "colpkg", "csv", "txt", "tsv"].contains($0.pathExtension.lowercased()) }) else { return false }
             library.openFile(url); return true
         } isTargeted: { dropping = $0 }
@@ -91,6 +94,8 @@ struct SheetContent: View {
         case .importFile(let url): ImportSheet(url: url)
         case .export(let deck): ExportSheet(initialDeck: deck)
         case .customStudy(let id): CustomStudySheet(deckID: id)
+        case .exam(let id): ExamSheet(deckID: id)
+        case .shelf(let file, let page): ShelfPageSheet(nr: file, start: page)
         case .noteTypes: NoteTypesSheet()
         case .occlusion(let deck): OcclusionSheet(initialDeck: deck)
         case .newDeck(let parent): DeckNameSheet(parent: parent)

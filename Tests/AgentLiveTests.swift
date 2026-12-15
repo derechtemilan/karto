@@ -42,6 +42,25 @@ final class AgentLiveTests: XCTestCase {
         XCTAssertNil(explained.changes); XCTAssertGreaterThan(explained.text.count, 40)
     }
 
+    /// Die Folie widerspricht der Karte bewusst nicht, nennt aber etwas, das nur dort steht.
+    func testShelf() async throws {
+        let id = try deck("Hauptstädte").id, file = FileManager.default.temporaryDirectory.appending(path: "Vorlesung Geografie.md")
+        let filler = String(repeating: "Allgemeines zur Vorlesung und zur Organisation.\n", count: 45)
+        try (filler + "Merksatz der Vorlesung zu Portugal: Lissabon liegt auf sieben Hügeln am Tejo, Kennwort Azulejo.\n" + filler).write(to: file, atomically: true, encoding: .utf8)
+        _ = try await library.shelf.add(file, to: id)
+        library.go(.deck(id))
+        let answer = try await ask("Welches Kennwort nennt die Vorlesung zu Portugal? Ändere nichts.")
+        XCTAssertTrue(answer.text.contains("Azulejo"))
+        XCTAssertNotNil(answer.text.firstMatch(of: /\[Q1:\d+\]/), answer.text)
+        XCTAssertTrue(ShelfSource.linked(answer.text, library.shelf).contains("karto-ablage://1/"))
+        store.newChat()
+        let cards = try await ask("Erstelle 1 Karte aus „Vorlesung Geografie“ zum Kennwort.")
+        XCTAssertEqual(cards.changes?.create.count, 1); XCTAssertFalse(cards.changes?.create[0].fields.joined().contains("[Q") ?? true)
+        store.newChat()
+        let missing = try await ask("Was sagt die Vorlesung zur Einwohnerzahl von Oslo? Ändere nichts.")
+        print("LIVE fehlt:", missing.text)
+    }
+
     func testSelectedCards() async throws {
         library.go(.deck(try deck("Hauptstädte").id))
         library.selection = Set(try library.search("deck:Hauptstädte", sort: "noteCrt", reverse: false).prefix(3)); library.picked = true

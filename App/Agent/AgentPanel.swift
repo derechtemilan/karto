@@ -16,6 +16,11 @@ struct AgentPanel: View {
             Composer(focus: focus)
         }
         .background(Theme.side)
+        .environment(\.openURL, OpenURLAction { url in
+            guard url.scheme == "karto-ablage" else { return .systemAction }
+            if let spot = ShelfSource.spot(url, library.shelf) { library.sheet = .shelf(file: spot.file.nr, page: spot.page) }
+            return .handled
+        })
         .onChange(of: library.agentFocus) { store.chosen = nil }
         .task { if store.status.isEmpty { await store.check() } }
     }
@@ -99,7 +104,7 @@ struct AgentPanel: View {
     }
     private var live: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if !store.live.isEmpty { Markdown(text: store.live) }
+            if !store.live.isEmpty { Markdown(text: ShelfSource.linked(store.live, library.shelf)) }
             HStack(spacing: 9) {
                 ProviderLogo(provider: store.provider, size: 16).symbolPulse()
                 Text(store.liveChanges > 0 ? "\(store.liveChanges) \(store.liveChanges == 1 ? "Änderung" : "Änderungen")" : store.live.isEmpty ? "Denkt nach" : "Schreibt").font(.system(size: 13.5)).foregroundStyle(.secondary).contentTransition(.numericText())
@@ -157,13 +162,13 @@ private struct EntryView: View {
             }
         case .agent:
             VStack(alignment: .leading, spacing: 14) {
-                if !entry.text.isEmpty { Markdown(text: entry.text) }
+                if !entry.text.isEmpty { Markdown(text: ShelfSource.linked(entry.text, library.shelf)) }
                 if let changes = entry.changes { ChangesView(entry: entry, changes: changes) }
                 // Nur das Logo bleibt stehen, alles andere kommt beim Hover.
                 HStack(spacing: 0) {
                     if let provider = Provider.all.first(where: { $0.id == entry.provider }) { ProviderLogo(provider: provider, size: 15).frame(width: 24, height: 28).tip("\(entry.model), \(entry.tokens.formatted()) Tokens") }
                     Group {
-                        IconButton(.copy, "Kopieren", size: 15) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(entry.text, forType: .string); library.toast = "Kopiert" }
+                        IconButton(.copy, "Kopieren", size: 15) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(ShelfSource.readable(entry.text, library.shelf), forType: .string); library.toast = "Kopiert" }
                         if last { IconButton(.retry, "Noch einmal", size: 15) { Task { await library.agent.retry(library: library) } } }
                     }
                     .opacity(hover ? 1 : 0)
@@ -334,7 +339,7 @@ private struct Composer: View {
                                         .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.primary.opacity(0.1)))
                                         .overlay(alignment: .topTrailing) { Icon(.close, size: 11).foregroundStyle(.white).frame(width: 18, height: 18).background(.black.opacity(0.55), in: .circle).padding(4) }
                                 } else {
-                                    HStack(spacing: 6) { Icon(.file, size: 15); Text(file.name).lineLimit(1).frame(maxWidth: 180); Icon(.close, size: 12) }.font(.system(size: 12.5)).padding(.horizontal, 9).frame(height: 28)
+                                    HStack(spacing: 6) { FileIcon(ext: (file.name as NSString).pathExtension, size: 17); Text(file.name).lineLimit(1).frame(maxWidth: 180); Icon(.close, size: 12) }.font(.system(size: 12.5)).padding(.horizontal, 9).frame(height: 28)
                                 }
                             }
                             .buttonStyle(WashButtonStyle(selected: file.image == nil, radius: 9)).tip(file.name).accessibilityLabel("\(file.name) entfernen")
