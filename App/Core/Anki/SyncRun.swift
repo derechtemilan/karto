@@ -163,6 +163,9 @@ struct SyncRun: Sendable {
                 try client.fullUploadOrDownload(full)
             }
             if upload == nil {
+                // Anki vergleicht nur die Änderungszeit in Millisekunden. Fiele die Korrektur in dieselbe wie das Ende des Abgleichs,
+                // hielte Anki beide Seiten für gleich, und sie bliebe auf diesem Gerät liegen.
+                try await Task.sleep(for: .milliseconds(2))
                 let archive = try keepArchive([mine.archive, theirs.archive].compactMap { $0 }), exams = try keepExams(mine, theirs, state)
                 if archive || exams { _ = try client.syncCollection(request) }
             }
