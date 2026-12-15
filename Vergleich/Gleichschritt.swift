@@ -115,8 +115,10 @@ final class Gleichschritt: XCTestCase {
             // Mal den ganzen Stapel, mal nur ein Kapitel.
             let target = roll(4) == 0 ? deck.children.first { $0.new + $0.due > 0 }?.id ?? deck.id : deck.id
             try a.select(deck: target); try b.select(deck: target)
-            var step = 0, trail: [String] = []
+            var step = 0, trail: [String] = [], late = false
             while left > 0, step < 260 {
+                // Ab und zu eine Denkpause, vor allem wenn nur noch Lernkarten übrig sind. Dann zählt, wie beide mit verstrichener Zeit umgehen.
+                if roll(late ? 25 : 250) == 0 { Thread.sleep(forTimeInterval: Double(1 + roll(3))) }
                 // Nicht über einen Sekundenwechsel hinweg, sonst bekommen beide Kerne verschiedene Uhrzeiten.
                 let fraction = Date.now.timeIntervalSince1970.truncatingRemainder(dividingBy: 1)
                 if fraction > 0.97 { Thread.sleep(forTimeInterval: 1.002 - fraction) }
@@ -129,10 +131,15 @@ final class Gleichschritt: XCTestCase {
                     report["Nächste Karte", default: []].append("  Vorher: \(trail.suffix(6).joined(separator: ", "))\n      \(ids.map { "\((try? a.card($0)).map { "\($0)" } ?? "")" }.joined(separator: "\n      "))"); checks["Nächste Karte", default: 0] += 1
                     return false
                 }
+                late = p.new == 0 && p.due == 0
                 guard let x = p.card, let y = q.card else {
                     _ = check("Abschluss", "\(try a.finished().buried)", "\(try b.finished().buried)", place); break
                 }
-                _ = check("Kartendaten", "\(x.card)", "\(y.card)", place)
+                // Uhrzeiten dürfen eine Sekunde auseinanderliegen, wenn ein Sekundenwechsel zwischen beide Kerne fiel.
+                var theirs = y.card
+                if abs(theirs.modified - x.card.modified) <= 1 { theirs.modified = x.card.modified }
+                if x.card.queue == 1, theirs.queue == 1, abs(theirs.due - x.card.due) <= 1 { theirs.due = x.card.due }
+                _ = check("Kartendaten", "\(x.card)", "\(theirs)", place)
                 guard check("Knöpfe", x.intervals.joined(separator: " "), y.intervals.joined(separator: " "), "\(place) Karte \(x.card)") else { return false }
                 if step % 5 == 0 {
                     let f = try a.render(card: x.card.id), g = try b.render(card: y.card.id)

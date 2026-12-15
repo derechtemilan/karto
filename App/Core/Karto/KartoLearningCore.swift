@@ -1,3 +1,4 @@
+import AnkiCore
 import Foundation
 import KartoCore
 
@@ -30,6 +31,9 @@ final class KartoLearningCore: LearningCore, @unchecked Sendable {
             return try result.get()
         }
     }
+
+    /// Ankis Kern unmittelbar, für das, was die Schnittstelle nicht kennt.
+    func withAnki<T>(_ work: (AnkiCoreBackendClient) throws -> T) throws -> T { try detour { try work($0.client) } }
 
     // MARK: Sammlung
 

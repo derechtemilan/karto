@@ -12,9 +12,22 @@ extension Library {
 
     /// Führt eine Änderung aus, meldet Fehler und lädt danach neu.
     @discardableResult
-    func perform<T>(_ message: String? = nil, _ work: (AnkiCoreBackendClient) throws -> T) -> T? { change(message) { _ in try work(client) } }
+    func perform<T>(_ message: String? = nil, _ work: (AnkiCoreBackendClient) throws -> T) -> T? {
+        change(message) { core in
+            #if KARTO_KERN
+            // Die Sammlung gehört KartoCore. Ankis Kern darf nur dazwischen daran.
+            if let core = core as? KartoLearningCore { return try core.withAnki(work) }
+            #endif
+            return try work((core as! AnkiLearningCore).client)
+        }
+    }
     func performSlow<T: Sendable>(_ title: String, reloading: Bool = true, _ work: @escaping @Sendable (AnkiCoreBackendClient) throws -> T) async -> T? {
-        await changeSlow(title, reloading: reloading) { [client] _ in try work(client) }
+        await changeSlow(title, reloading: reloading) { core in
+            #if KARTO_KERN
+            if let core = core as? KartoLearningCore { return try core.withAnki(work) }
+            #endif
+            return try work((core as! AnkiLearningCore).client)
+        }
     }
 
     /// Sync läuft heute ganz über Ankis Kern.

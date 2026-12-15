@@ -35,16 +35,13 @@ final class StudyTests: XCTestCase {
         let package = mac.root.appending(path: "a.apkg")
         var export = Anki_ImportExport_ExportAnkiPackageRequest()
         export.outPath = package.path; export.limit.wholeCollection = .init(); export.options.withScheduling = true; export.options.withMedia = true
-        _ = try mac.client.exportAnkiPackage(export)
-        var request = Anki_ImportExport_ImportAnkiPackageRequest()
-        request.packagePath = package.path; request.options.withScheduling = true
-        _ = try phone.client.importAnkiPackage(request); phone.reload()
+        XCTAssertNotNil(mac.perform { try $0.exportAnkiPackage(export) }); XCTAssertNil(mac.errorMessage)
+        _ = try phone.core.importPackage(package, progress: true, options: false); phone.reload()
         XCTAssertEqual(try deck("Mathematik", phone).total, 4)
         XCTAssertEqual(try phone.search("deck:Mathematik -is:new", sort: "noteFld", reverse: false).count, 1)
 
         let whole = mac.root.appending(path: "b.colpkg")
-        var full = Anki_ImportExport_ExportCollectionPackageRequest(); full.outPath = whole.path; full.includeMedia = true
-        try mac.client.exportCollectionPackage(full)
+        try mac.core.exportCollection(to: whole, media: true)
         await phone.importCollection(whole)
         XCTAssertNil(phone.errorMessage)
         XCTAssertEqual(phone.decks.reduce(0) { $0 + $1.total }, 12)
