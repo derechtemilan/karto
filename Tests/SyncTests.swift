@@ -33,9 +33,7 @@ class SyncTests: XCTestCase {
         var state = run.loadState()
         let remote = try await run.look()
         if run.verify(remote, &state) {
-            library.close()
-            try SyncRun.remark(run.collection, since: state.confirmedTime)
-            library.reopen()
+            try run.remark(state)
         }
         let start = Date.now.timeIntervalSince1970
         let outcome = try await run.merge(remote, &state, choice: choice, start: start)

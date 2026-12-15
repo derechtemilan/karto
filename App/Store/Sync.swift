@@ -115,11 +115,9 @@ final class Sync {
             let remote = try await run.look()
             if run.verify(remote, &state) {
                 // Der letzte Stand von hier ist in der Cloud untergegangen. Alles seit dem letzten sicheren Sync geht noch einmal mit.
-                library.close()
-                do { try SyncRun.remark(run.collection, since: state.confirmedTime) } catch { library.reopen(); throw error }
-                library.reopen()
+                try run.remark(state)
             }
-            if choice != nil { try library.backup() }
+            if choice != nil || state.core ?? "anki" != library.core.name { try library.backup() }
             let seen = library.revision
             let (outcome, next) = try await Task.detached { [state] in
                 var state = state

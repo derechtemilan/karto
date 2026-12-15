@@ -3,6 +3,7 @@ import Foundation
 
 /// Ankis Kern hinter Kartos Schnittstelle. Nur dieser Ordner kennt Ankis Typen.
 final class AnkiLearningCore: LearningCore {
+    let name = "anki"
     let client: AnkiCoreBackendClient
     init(languages: [String]) throws { client = try AnkiCoreBackendClient(preferredLangs: languages) }
 

@@ -3,6 +3,7 @@ import KartoCore
 
 /// Kartos eigener Kern hinter der Schnittstelle, siehe PLAN-KERN.md. Kommt ganz ohne Ankis Kern aus.
 final class KartoLearningCore: LearningCore, @unchecked Sendable {
+    let name = "karto"
     private let engine = KartoEngine()
     private let lock = NSRecursiveLock()
     private var place: CollectionPlace?

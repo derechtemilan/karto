@@ -34,7 +34,6 @@ struct SyncRun: Sendable {
     var folder: URL { place.root.appending(path: "Sync") }
     var copy: SyncCopy { SyncCopy(root: folder.appending(path: "server-\(provider)")) }
     var stateFile: URL { folder.appending(path: "zustand-\(provider).json") }
-    var collection: URL { place.file }
 
     enum Outcome: Sendable { case done(changed: Bool, warning: String?), needsChoice }
 
@@ -83,27 +82,8 @@ struct SyncRun: Sendable {
         return state.pending == true && (state.cached != remote.head?.name || !FileManager.default.fileExists(atPath: copy.collection.path))
     }
 
-    /// Markiert alles, was seit dem letzten sicheren Sync geändert wurde, wieder als nicht übertragen,
-    /// und lässt sich beim nächsten Abgleich alles vom Server schicken. Neuere Änderungen gewinnen dabei wie sonst auch.
-    /// Die Sammlung muss dafür geschlossen sein.
-    static func remark(_ collection: URL, since: Double) throws {
-        let db = try SQLiteFile(collection, readOnly: false)
-        let seconds = Int64(since) - 120
-        try db.run("""
-            begin;
-            update cards set usn = -1 where mod > \(seconds);
-            update notes set usn = -1 where mod > \(seconds);
-            update revlog set usn = -1 where id > \(seconds * 1000);
-            update decks set usn = -1 where mtime_secs > \(seconds);
-            update deck_config set usn = -1 where mtime_secs > \(seconds);
-            update notetypes set usn = -1 where mtime_secs > \(seconds);
-            update config set usn = -1 where mtime_secs > \(seconds);
-            update tags set usn = -1;
-            update graves set usn = -1;
-            update col set mod = \(Int64(Date.now.timeIntervalSince1970 * 1000)), usn = 0;
-            commit;
-            """)
-    }
+    /// Merkt alles, was seit dem letzten sicheren Sync geändert wurde, wieder als nicht übertragen vor.
+    func remark(_ state: SyncState) throws { try core.link(with: copy, place: place).remark(since: state.confirmedTime) }
 
     // MARK: Abgleich
 
@@ -161,6 +141,7 @@ struct SyncRun: Sendable {
         noteExams(&state)
         state.pending = nil
         state.usn = stamp()?.usn
+        state.core = core.name
         state.last = Date.now.timeIntervalSince1970
         try save(state)
         await tidy(remote, newest: Snapshot(name: state.basis ?? "") ?? head)

@@ -17,6 +17,9 @@ struct SyncCopy: Sendable {
 protocol SyncLink: Sendable {
     /// Trennt verschiedene Notizen oder Karten, die auf beiden Seiten dieselbe ID tragen. `usn`: ab hier ist die Kopie für das Gerät neu.
     func separate(since usn: Int64) throws
+    /// Merkt alles, was nach `since` geändert wurde, wieder als nicht übertragen vor, und holt beim nächsten Abgleich alles aus der Kopie.
+    /// Neuere Änderungen gewinnen dabei wie sonst auch. Der Abgleich soll gleich danach kommen.
+    func remark(since: Double) throws
     func start() throws
     /// Darf mehrmals gerufen werden, auch nach weiteren Änderungen an der Sammlung.
     func merge(choice: SyncChoice?) throws -> SyncResult

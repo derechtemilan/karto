@@ -5,6 +5,7 @@ import XCTest
 /// Zwei Geräte, der Mac mit Ankis Kern und das iPhone mit Kartos eigenem, arbeiten zufällig und gleichen über einen Ordner ab.
 /// Uploads brechen ab, und manchmal zeigt die Cloud einen Stand erst später. Danach darf keine Antwort fehlen, und beide müssen dasselbe haben.
 /// Läuft nur mit TEST_RUNNER_KARTO_SYNC_RUNDEN=<Zahl>. TEST_RUNNER_KARTO_SYNC_START=<Zahl> wiederholt ab einem bestimmten Ablauf.
+/// Zwischen zwei Schritten vergeht gut eine Sekunde, beim Wechsel des Geräts zwei: Feiner unterscheidet Ankis Kern Änderungen nicht. TEST_RUNNER_KARTO_SYNC_SCHNELL=1 lässt das weg.
 /// TEST_RUNNER_KARTO_SYNC_KERNE=aa, ak, ka oder kk wählt die Kerne, a heißt Anki.
 final class SyncZufall: XCTestCase {
     private struct Offline: Error {}
@@ -20,7 +21,6 @@ final class SyncZufall: XCTestCase {
     private struct Device {
         let name: String, core: any LearningCore, place: CollectionPlace
         func run(_ cloud: Cloud) -> SyncRun { SyncRun(core: core, store: cloud, place: place, media: false, provider: "ordner") }
-        func reopen() throws { try core.close(); try core.open(place) }
     }
 
     func testZufall() async throws {
@@ -55,13 +55,23 @@ final class SyncZufall: XCTestCase {
         defer { for device in devices { try? device.core.close() } }
         /// Jede Antwort hat eine eigene Dauer. Daran ist sie im Verlauf wiederzuerkennen, auch wenn sich Kennungen ändern.
         var given = Set<Int>(), taken = 1_000
+        /// Wie jede Karte nach der letzten Änderung aussah, egal auf welchem Gerät. So muss sie am Ende überall aussehen.
+        var latest: [Int64: (at: Int64, text: String)] = [:]
+        func progress(_ card: Card) -> String { "Art \(card.kind), \(card.reps) Antworten, \(card.lapses) Fehler, Abstand \(card.interval)" }
+        func note(_ card: Card) { if card.modified >= latest[card.id]?.at ?? 0 { latest[card.id] = (card.modified, progress(card)) } }
+        let fast = ProcessInfo.processInfo.environment["KARTO_SYNC_SCHNELL"] != nil
+        /// Stände, die ein Gerät schon gesehen hat. Nur neue können sich verspäten.
+        var seen: [String: Set<String>] = [:]
 
         func sync(_ device: Device, broken: Bool = false) async throws -> Bool {
             let run = device.run(cloud); var state = run.loadState()
-            let remote = try await run.look(), start = Date.now.timeIntervalSince1970
+            let remote = try await run.look()
+            seen[device.name, default: []].formUnion(remote.snapshots.map(\.name))
+            defer { if let basis = run.loadState().basis { seen[device.name]?.insert(basis) } }
+            let start = Date.now.timeIntervalSince1970
             if run.verify(remote, &state) {
                 result.lost += 1
-                try device.core.close(); try SyncRun.remark(run.collection, since: state.confirmedTime); try device.core.open(device.place)
+                try run.remark(state)
             }
             cloud.broken = broken; defer { cloud.broken = false }
             result.syncs += 1
@@ -79,8 +89,7 @@ final class SyncZufall: XCTestCase {
             var previous = ""
             for step in 0..<(12 + roll(14)) {
                 let device = devices[roll(2)], core = device.core
-                // Ändern beide Geräte dasselbe in derselben Sekunde, lässt Ankis Kern sie verschieden. Das ist selten und hier nicht gemeint, der eigene Kern muss auch damit zurechtkommen.
-                if kinds.contains("a"), device.name != previous { try await Task.sleep(for: .milliseconds(1_010)) }
+                if !fast { try await Task.sleep(for: .milliseconds(device.name == previous ? 1_010 : 2_050)) }
                 previous = device.name
                 let paths = try core.deckPaths().sorted(), cards = try core.search("deck:*", sort: "noteCrt", reverse: false).sorted()
                 let some = Array(Set((0..<(1 + roll(3))).compactMap { _ in pick(cards) })).sorted(), path = pick(paths)!, deck = try core.deckID(path: path)
@@ -94,7 +103,9 @@ final class SyncZufall: XCTestCase {
                         taken += 1; what += " \(card.card.id)#\(taken)"
                         try core.answer(card, Rating(rawValue: 1 + roll(4))!, at: .now, milliseconds: taken)
                         given.insert(taken); result.answers += 1
-                        if roll(8) == 0 { try core.undo(); given.remove(taken); result.answers -= 1; what += " widerrufen" }
+                        let before = latest[card.card.id]
+                        note(try core.card(card.card.id))
+                        if roll(8) == 0 { try core.undo(); latest[card.card.id] = before; given.remove(taken); result.answers -= 1; what += " widerrufen" }
                     }
                 case 6: what = "Notizen in \(path)"; try core.addPlainNotes((0...roll(3)).map { ["\(device.name) \(step) \($0)", "Antwort"] }, deck: deck)
                 case 7: what = "löscht \(some)"; try core.deleteNotes(of: some)
@@ -102,8 +113,7 @@ final class SyncZufall: XCTestCase {
                 case 9 where deck != 1: what = "benennt \(path) um"; try core.renameDeck(deck, to: "Fach \(roll(4))")
                 case 10: what = "neuer Stapel"; _ = try core.addDeck(path: "Neu \(roll(3))")
                 case 11: what = "verschiebt \(some) nach \(path)"; try core.move(cards: some, to: deck)
-                // Markieren ändert bei Anki die Änderungszeit nicht. Markieren beide dieselbe Karte, bleibt sie dort immer verschieden.
-                case 12 where !kinds.contains("a") || device.name == "mac": what = "markiert"; try core.flag(some, roll(5))
+                case 12: what = "markiert"; try core.flag(some, roll(5))
                 case 13: what = "setzt aus"; try core.suspend(some, roll(2) == 0 ? .suspend : .bury)
                 case 14: what = "holt zurück"; try core.restore(some)
                 case 15: what = "setzt zurück \(some)"; try core.reset(some)
@@ -118,13 +128,14 @@ final class SyncZufall: XCTestCase {
                     }
                 default: what = "Einstellung"; try core.setValue("kartoProbe\(roll(3))", Data("\(step)".utf8), undoable: false)
                 }
+                if what.hasSuffix("]") || ["setzt aus", "holt zurück"].contains(what) || what.hasPrefix("verschiebt") { for id in some { if let card = try? core.card(id) { note(card) } } }
                 log.append("\(device.name) \(what)")
                 switch roll(10) {
                 case 0...3: log.append("\(device.name) gleicht ab"); _ = try await sync(device)
                 case 4: log.append("\(device.name) gleicht ab, bricht ab"); _ = try await sync(device, broken: true)
                 case 5:
                     // Der neueste Stand ist noch nicht zu sehen, wie bei verzögertem iCloud.
-                    if let head = try await device.run(cloud).look().head { cloud.hidden = [head.name] }
+                    cloud.hidden = Set(try await device.run(cloud).look().snapshots.map(\.name)).subtracting(seen[device.name] ?? [])
                     log.append("\(device.name) gleicht ab und sieht \(cloud.hidden) nicht"); _ = try await sync(device); cloud.hidden = []
                 default: break
                 }
@@ -134,8 +145,13 @@ final class SyncZufall: XCTestCase {
             for _ in 0..<3 { last = try await sync(devices[0]); last = try await sync(devices[1]) || last }
             // Mit Ankis Kern entsteht bei jedem Abholen ein neuer Stand. Der eigene meldet nur, was er wirklich beiträgt.
             if !kinds.contains("a"), last { throw Problem("kommt nicht zur Ruhe") }
+            if !fast {
+                for (id, (_, want)) in latest { for device in devices { if let card = try? device.core.card(id), progress(card) != want { throw Problem("\(device.name): Lernstand von \(id) ist \(progress(card)) statt \(want)") } } }
+            }
             for device in devices { try device.core.close() }
-            let sides = try devices.map { try Self.content($0.place.file) }
+            // Legen beide ohne Netz einen gleichnamigen Stapel an, kann der Mac das „+“ am anderen der beiden zeigen. Auch das ist schon heute so.
+            // Markieren ändert die Änderungszeit nicht. Mit Ankis Kern kann die Farbe deshalb verschieden bleiben, das ist schon heute so.
+            let sides = try devices.map { try Self.content($0.place.file, exact: !kinds.contains("a")) }
             for (what, rows) in sides[0] where rows != sides[1][what] {
                 let a = Set(rows), b = Set(sides[1][what] ?? [])
                 throw Problem("\(what) verschieden\n   Mac:    \(a.subtracting(b).sorted().prefix(4))\n   iPhone: \(b.subtracting(a).sorted().prefix(4))")
@@ -147,19 +163,32 @@ final class SyncZufall: XCTestCase {
                 guard try db.rows("select count() from cards where nid not in (select id from notes) or did not in (select id from decks)").first?.first == 0 else { throw Problem("\(device.name): Karte ohne Notiz oder Stapel") }
                 guard try db.text("pragma integrity_check").first?.first == "ok" else { throw Problem("\(device.name): Datei beschädigt") }
             }
-        } catch { result.problem = "\(error)\n   " + log.joined(separator: "\n   ") }
+        } catch {
+            // Welche Zeilen hat nur eine Seite? Das erklärt, warum Ankis Kern einen Abgleich verweigert.
+            var hints: [String] = []
+            for device in devices {
+                try? device.core.close()
+                let copy = device.run(cloud).copy.collection
+                guard let here = try? SQLiteFile(device.place.file, readOnly: true), let there = try? SQLiteFile(copy, readOnly: true) else { continue }
+                for table in ["cards", "notes", "revlog", "decks", "deck_config", "notetypes"] {
+                    guard let a = try? Set(here.rows("select id from \(table)").compactMap { $0[0] }), let b = try? Set(there.rows("select id from \(table)").compactMap { $0[0] }), a != b else { continue }
+                    hints.append("\(device.name) \(table): nur hier \(a.subtracting(b).sorted().prefix(6)), nur in der Kopie \(b.subtracting(a).sorted().prefix(6))")
+                }
+            }
+            result.problem = "\(error)\n   " + (log + hints).joined(separator: "\n   ")
+        }
         return result
     }
     private struct Problem: Error, CustomStringConvertible { let description: String; init(_ text: String) { description = text } }
 
     /// Alles, was auf beiden Geräten gleich sein muss. `usn` und was nur ein Gerät angeht, fehlt.
-    private static func content(_ file: URL) throws -> [String: [String]] {
+    private static func content(_ file: URL, exact: Bool) throws -> [String: [String]] {
         let db = try SQLiteFile(file, readOnly: true)
         func rows(_ sql: String) throws -> [String] { try db.text(sql).map { $0.map { $0 ?? "-" }.joined(separator: "|") }.sorted() }
-        return ["Karten": try rows("select id,nid,did,ord,mod,type,queue,due,ivl,factor,reps,lapses,left,odue,odid,flags,data from cards"),
+        return ["Karten": try rows("select id,nid,did,ord,mod,type,queue,due,ivl,factor,reps,lapses,left,odue,odid,\(exact ? "flags" : "0"),data from cards"),
                 "Notizen": try rows("select id,guid,mid,mod,tags,flds,sfld,csum from notes"),
                 "Verlauf": try rows("select id,cid,ease,ivl,lastIvl,factor,time,type from revlog"),
-                "Stapel": try rows("select id,name,mtime_secs,hex(common),hex(kind) from decks"),
+                "Stapel": try rows("select id,\(exact ? "name,mtime_secs" : "rtrim(name,'+')"),hex(common),hex(kind) from decks"),
                 "Profile": try rows("select id,name,mtime_secs,hex(config) from deck_config"),
                 "Notiztypen": try rows("select id,name,mtime_secs,hex(config) from notetypes"),
                 "Einstellungen": try rows("select key,cast(val as text) from config")]

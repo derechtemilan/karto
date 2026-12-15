@@ -50,6 +50,36 @@ final class AnkiSyncLink: SyncLink, @unchecked Sendable {
         }
     }
 
+    func remark(since: Double) throws { try whileClosed { try Self.remark(place.file, since: since) } }
+    private static func remark(_ collection: URL, since: Double) throws {
+        let db = try SQLiteFile(collection, readOnly: false)
+        let seconds = Int64(since) - 120
+        try db.run("""
+            begin;
+            update cards set usn = -1 where mod > \(seconds);
+            update notes set usn = -1 where mod > \(seconds);
+            update revlog set usn = -1 where id > \(seconds * 1000);
+            update decks set usn = -1 where mtime_secs > \(seconds);
+            update deck_config set usn = -1 where mtime_secs > \(seconds);
+            update notetypes set usn = -1 where mtime_secs > \(seconds);
+            update config set usn = -1 where mtime_secs > \(seconds);
+            update tags set usn = -1;
+            update graves set usn = -1;
+            update col set mod = \(Int64(Date.now.timeIntervalSince1970 * 1000)), usn = 0;
+            commit;
+            """)
+    }
+
+    /// Anki hält die Sammlung exklusiv offen, für Arbeit an der Datei muss sie kurz zu.
+    private func whileClosed(_ work: () throws -> Void) throws {
+        try client.closeCollection(.init())
+        let result = Result { try work() }
+        var request = Anki_Collection_OpenCollectionRequest()
+        request.collectionPath = place.file.path; request.mediaFolderPath = place.media.path; request.mediaDbPath = place.mediaIndex.path
+        try client.openCollection(request)
+        try result.get()
+    }
+
     private func isEmpty() throws -> Bool {
         var request = Anki_Search_SearchRequest(); request.search = "deck:*"
         return try client.searchCards(request).ids.isEmpty
@@ -61,11 +91,8 @@ final class AnkiSyncLink: SyncLink, @unchecked Sendable {
     /// Notizen oder Karten dieselbe ID, und der Abgleich hielte sie für eine einzige. Dann bekommt die von hier vorher eine neue.
     func separate(since usn: Int64) throws {
         guard try hasTwins(since: usn) else { return }
-        // Anki hält die Sammlung exklusiv offen, deshalb kurz schließen. Das passiert nur, wenn es wirklich eine doppelte ID gibt.
-        try client.closeCollection(.init())
-        let result = Result { try Self.renumber(place.file, against: copy.collection) }
-        try reopen()
-        try result.get()
+        // Das passiert nur, wenn es wirklich eine doppelte ID gibt.
+        try whileClosed { try Self.renumber(place.file, against: copy.collection) }
     }
 
     /// Steht in der Cloud seit `usn` etwas unter einer ID, die auf dem Gerät eine andere Notiz oder Karte bezeichnet?
@@ -118,11 +145,5 @@ final class AnkiSyncLink: SyncLink, @unchecked Sendable {
             try db.run("update main.cards set id = \(last) where id = \(id); update main.revlog set cid = \(last), usn = -1 where cid = \(id)")
         }
         try db.run("commit")
-    }
-
-    private func reopen() throws {
-        var request = Anki_Collection_OpenCollectionRequest()
-        request.collectionPath = place.file.path; request.mediaFolderPath = place.media.path; request.mediaDbPath = place.mediaIndex.path
-        try client.openCollection(request)
     }
 }

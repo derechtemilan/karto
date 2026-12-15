@@ -30,9 +30,7 @@ class SyncSettingsTests: XCTestCase {
         let run = SyncRun(core: library.core, store: store, place: library.place, media: false, provider: "test")
         var state = run.loadState()
         let remote = try await run.look(), start = Date.now.timeIntervalSince1970
-        if run.verify(remote, &state) {
-            library.close(); try SyncRun.remark(run.collection, since: state.confirmedTime); library.reopen()
-        }
+        if run.verify(remote, &state) { try run.remark(state) }
         guard case .done = try await run.merge(remote, &state, choice: nil, start: start) else { return XCTFail("Auswahl nicht erwartet") }
         library.reload()
     }

@@ -8,6 +8,8 @@ struct KartoSyncLink: SyncLink {
 
     // Doppelte IDs trennt der Kern beim Zusammenführen selbst, und Änderungen erkennt er nicht nur an der Uhrzeit.
     func separate(since usn: Int64) {}
+    /// Der Kern merkt sich dabei, was hier wirklich neu ist. Das gilt nur, solange die Sammlung offen bleibt.
+    func remark(since: Double) throws { try engine.run("syncRemark", ["since": Int64(since)]) }
     func start() {}
     func settle() {}
     func stop() {}

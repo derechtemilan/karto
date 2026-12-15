@@ -82,6 +82,8 @@ protocol LearningCore: AnyObject, Sendable {
     func mergeStep(_ step: UInt32) throws
 
     // Sync
+    /// Kennung des Kerns. Vor dem ersten Abgleich mit einem anderen Kern entsteht eine Sicherung.
+    var name: String { get }
     /// Die Sammlung an `place` muss offen sein.
     func link(with copy: SyncCopy, place: CollectionPlace) throws -> any SyncLink
 }
