@@ -8,6 +8,7 @@ final class Gleichschritt: XCTestCase {
     private struct Side { let root: URL; let core: any LearningCore; var place: CollectionPlace { CollectionPlace(root: root) } }
     private var report: [String: [String]] = [:]
     private var checks: [String: Int] = [:]
+    private var ties = 0
 
     private func check(_ what: String, _ a: String, _ b: String, _ context: @autoclosure () -> String) -> Bool {
         checks[what, default: 0] += 1
@@ -39,21 +40,55 @@ final class Gleichschritt: XCTestCase {
             let ok = try study(anki.core, karto.core, "\(name) Tag \(day)", perDay, roll, &answers)
             try anki.core.close(); try karto.core.close()
             let same = try compareFiles(anki.root, karto.root, "\(name) Tag \(day)")
-            if !ok || !same {
-                // Mit dem Stand von Anki weiter, damit ein Fehler nicht alle folgenden Tage überdeckt.
-                resyncs += 1
+            // Jeden dritten Tag neue Einstellungen, für beide gleich.
+            let varied = day % 3 == 2
+            if varied { try vary(anki, day / 3, roll) }
+            if !ok || !same || varied {
+                // Mit dem Stand von Anki weiter, damit ein Fehler nicht alle folgenden Tage überdeckt. Sonst arbeitet KartoCore auf seiner eigenen Datei weiter.
+                if !ok || !same { resyncs += 1 }
                 for file in ["collection.anki2", "collection.anki2-wal", "collection.anki2-shm"] { try? FileManager.default.removeItem(at: karto.root.appending(path: file)) }
                 try FileManager.default.copyItem(at: anki.place.file, to: karto.place.file)
             }
             for side in [anki, karto] { try nextDay(side.place.file) }
         }
-        // Ankis Kern prüft die Datei, die KartoCore geschrieben hat.
-        let judge = try AnkiLearningCore(languages: ["en"]); try judge.open(karto.place)
-        let problems = try judge.client.checkDatabase().problems; try judge.close()
-        print("GLEICH \(name): \(days) Tage, \(answers) Antworten, \(resyncs) Tage mit Abweichung, Datenbankprüfung: \(problems.isEmpty ? "ohne Fehler" : problems.joined(separator: "; "))")
+        // Ankis Kern prüft beide Dateien. Meldet er bei KartoCore etwas, das er bei sich selbst nicht meldet, ist die Datei nicht in Ordnung.
+        func problems(_ side: Side) throws -> String {
+            let judge = try AnkiLearningCore(languages: ["en"]); try judge.open(side.place); defer { try? judge.close() }
+            let found = try judge.client.checkDatabase().problems
+            return found.isEmpty ? "ohne Befund" : found.joined(separator: "; ")
+        }
+        _ = check("Datenbankprüfung", try problems(anki), try problems(karto), name)
+        print("GLEICH \(name): \(days) Tage, \(answers) Antworten, \(resyncs - ties) Tage mit Abweichung, \(ties) Tage wegen Gleichstand neu angesetzt")
         for (what, count) in checks.sorted(by: { $0.key < $1.key }) { print("GLEICH   \(what): \(count - (report[what]?.count ?? 0))/\(count) gleich") }
         for (what, list) in report.sorted(by: { $0.key < $1.key }) { for line in list.prefix(6) { print("ABWEICHUNG \(what): \(line)") } }
         XCTAssertEqual(report.values.reduce(0) { $0 + $1.count }, 0)
+    }
+
+    /// Andere Reihenfolgen, Schritte und Limits, mal mit und mal ohne FSRS, dazu ein Auswahlstapel.
+    private func vary(_ side: Side, _ round: Int, _ roll: (Int) -> Int) throws {
+        let core = side.core
+        try core.open(side.place); defer { try? core.close() }
+        let decks = try core.tree(at: .now)
+        for (i, deck) in [(0, Int64(1))] + decks.filter { !$0.filtered }.prefix(1).enumerated().map({ ($0 + 1, $1.id) }) {
+            let list = try core.presets(for: deck)
+            guard var preset = list.all.first(where: { $0.config.id == list.current })?.config else { continue }
+            let n = round * 2 + i
+            preset.config.reviewOrder = .init(rawValue: n % 13)!
+            preset.config.newCardGatherPriority = .init(rawValue: n % 6)!
+            preset.config.newCardSortOrder = .init(rawValue: (n / 2) % 5)!
+            preset.config.newMix = .init(rawValue: n % 3)!; preset.config.interdayLearningMix = .init(rawValue: (n / 3) % 3)!
+            preset.config.buryNew = n % 2 == 0; preset.config.buryReviews = n % 3 != 0; preset.config.buryInterdayLearning = n % 4 == 0
+            preset.config.learnSteps = [[1, 10], [], [15], [1, 10, 1_440, 2_880], [0.5, 5, 30]][n % 5]; preset.config.relearnSteps = [[10], [], [5, 20], [1_440]][n % 4]
+            preset.config.easyDaysPercentages = n % 3 == 1 ? [1, 0.5, 1, 0, 1, 0.5, 1] : []
+            preset.config.leechThreshold = n % 2 == 0 ? 3 : 8; preset.config.leechAction = n % 4 < 2 ? .suspend : .tagOnly
+            preset.config.hardMultiplier = n % 3 == 0 ? 1 : 1.2; preset.config.maximumReviewInterval = n % 5 == 4 ? 90 : 36_500; preset.config.lapseMultiplier = n % 2 == 0 ? 0 : 0.3
+            preset.config.desiredRetention = [0.9, 0.85, 0.94][n % 3]
+            try core.savePreset(.init(deck: deck, preset: preset, limits: DeckLimits(new: n % 4 == 1 ? 7 : nil, review: nil, newToday: nil, reviewToday: n % 5 == 2 ? 15 : nil),
+                                      newIgnoresReviews: n % 3 == 2, parentLimits: n % 4 == 3, fsrs: round % 3 != 2, children: false, removed: []))
+        }
+        // Auswahlstapel: fällige und vergessene Karten eines Stapels, Antworten zählen.
+        for old in decks where old.filtered { try core.removeDecks([old.id]) }
+        if let deck = decks.first(where: { !$0.filtered && $0.total > 20 }) { _ = try? core.addSearchDeck(name: "Auswahl \(round)", search: "deck:\"\(deck.name)\" -is:suspended", limit: 25, weakestFirst: round % 2 == 0) }
     }
 
     private func describe(_ nodes: [DeckNode], _ path: String = "") -> [String] {
@@ -80,11 +115,20 @@ final class Gleichschritt: XCTestCase {
             // Mal den ganzen Stapel, mal nur ein Kapitel.
             let target = roll(4) == 0 ? deck.children.first { $0.new + $0.due > 0 }?.id ?? deck.id : deck.id
             try a.select(deck: target); try b.select(deck: target)
-            var step = 0
+            var step = 0, trail: [String] = []
             while left > 0, step < 260 {
+                // Nicht über einen Sekundenwechsel hinweg, sonst bekommen beide Kerne verschiedene Uhrzeiten.
+                let fraction = Date.now.timeIntervalSince1970.truncatingRemainder(dividingBy: 1)
+                if fraction > 0.97 { Thread.sleep(forTimeInterval: 1.002 - fraction) }
                 let p = try a.next(), q = try b.next(), place = "\(when) Stapel \(deck.name) Schritt \(step)"
+                // Zwei Lernkarten, die in derselben Sekunde fällig sind: Welche zuerst kommt, hängt bei Anki davon ab, wie SQLite die Tabelle durchläuft.
+                if let x = p.card?.card, let y = q.card?.card, x.id != y.id, x.queue == 1, y.queue == 1, x.due == y.due, (p.new, p.learn, p.due) == (q.new, q.learn, q.due) { ties += 1; return false }
                 let same = check("Nächste Karte", "\(p.new) \(p.learn) \(p.due) \(p.card?.card.id ?? 0)", "\(q.new) \(q.learn) \(q.due) \(q.card?.card.id ?? 0)", place)
-                guard same else { return false }
+                guard same else {
+                    let ids = [p.card?.card.id, q.card?.card.id].compactMap { $0 }
+                    report["Nächste Karte", default: []].append("  Vorher: \(trail.suffix(6).joined(separator: ", "))\n      \(ids.map { "\((try? a.card($0)).map { "\($0)" } ?? "")" }.joined(separator: "\n      "))"); checks["Nächste Karte", default: 0] += 1
+                    return false
+                }
                 guard let x = p.card, let y = q.card else {
                     _ = check("Abschluss", "\(try a.finished().buried)", "\(try b.finished().buried)", place); break
                 }
@@ -95,14 +139,14 @@ final class Gleichschritt: XCTestCase {
                     _ = check("Kartenbild", "\(f)", "\(g)", place)
                 }
                 switch roll(60) {
-                case 0: try a.flag([x.card.id], step % 8); try b.flag([x.card.id], step % 8)
-                case 1: try a.suspend([x.card.id], .bury); try b.suspend([x.card.id], .bury)
-                case 2: try a.suspend([x.card.id], .suspend); try b.suspend([x.card.id], .suspend)
+                case 0: trail.append("Markieren \(x.card.id)"); try a.flag([x.card.id], step % 8); try b.flag([x.card.id], step % 8)
+                case 1: trail.append("Zurückstellen \(x.card.id)"); try a.suspend([x.card.id], .bury); try b.suspend([x.card.id], .bury)
+                case 2: trail.append("Aussetzen \(x.card.id)"); try a.suspend([x.card.id], .suspend); try b.suspend([x.card.id], .suspend)
                 default:
                     let rating = [Rating.good, .good, .again, .good, .easy, .hard, .good, .good, .again, .good][roll(10)], at = Date.now, spent = 1_000 + roll(90_000)
                     try a.answer(x, rating, at: at, milliseconds: spent); try b.answer(y, rating, at: at, milliseconds: spent)
-                    answers += 1; left -= 1
-                    if roll(25) == 0 { try a.undo(); try b.undo(); if roll(3) == 0 { try a.redo(); try b.redo() } }
+                    answers += 1; left -= 1; trail.append("\(rating) \(x.card.id) Art \(x.card.queue)")
+                    if roll(25) == 0 { trail.append("zurück"); try a.undo(); try b.undo(); if roll(3) == 0 { trail.append("wieder"); try a.redo(); try b.redo() } }
                 }
                 step += 1
             }

@@ -128,12 +128,19 @@ final class KartoLearningCore: LearningCore, @unchecked Sendable {
     func answer(_ card: NextCard, _ rating: Rating, at: Date, milliseconds: Int) throws {
         guard let token = card.ticket as? UInt64 else { throw KartoCoreError.closed }
         struct Input: Encodable { let card: Int64, token: UInt64, rating: Int, at: Int64, taken: Int }
-        try locked { try engine.run("answer", Input(card: card.card.id, token: token, rating: rating.rawValue, at: Int64(at.timeIntervalSince1970 * 1000), taken: milliseconds)) }
+        func send(_ token: UInt64) throws { try engine.run("answer", Input(card: card.card.id, token: token, rating: rating.rawValue, at: Int64(at.timeIntervalSince1970 * 1000), taken: milliseconds)) }
+        try locked {
+            do { try send(token) } catch let error as KartoCoreError where error.code == "modified" {
+                // Dazwischen war Ankis Kern an der Sammlung, etwa für die Widgets. Liegt dieselbe Karte unverändert obenauf, gilt die Antwort trotzdem.
+                guard let top = try next().card, top.card == card.card, let fresh = top.ticket as? UInt64 else { throw error }
+                try send(fresh)
+            }
+        }
     }
     func finished() throws -> FinishedInfo {
-        struct Info: Decodable { let userBuried, programBuried: Bool }
+        struct Info: Decodable { let userBuried, programBuried: Int }
         let info = try locked { try engine.call("finished", as: Info.self) }
-        return FinishedInfo(buried: info.userBuried || info.programBuried)
+        return FinishedInfo(buried: info.userBuried + info.programBuried > 0)
     }
     func unbury(deck: Int64) throws { try locked { try engine.run("unbury", ["deck": deck]) } }
     func render(card: Int64) throws -> RenderedCard {
