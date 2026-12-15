@@ -82,7 +82,12 @@ struct Sidebar: View {
         .scrollIndicators(.never)
 
         Hairline(onSide: true)
-        ProfileRow().padding(8)
+        HStack(spacing: 4) {
+            ProfileRow()
+            if Account.shared.session == nil { Button("Anmelden") { library.sheet = .login }.buttonStyle(QuietButtonStyle()).fixedSize() }
+        }
+        .padding(8)
+        .task { await Account.shared.check() }
     }
 
     private func shows(_ route: Route) -> Bool { library.session == nil && library.route == route }
@@ -125,6 +130,7 @@ extension Sidebar {
 /// Profil unten links. Öffnet ein Menü mit allem, was die App betrifft.
 private struct ProfileRow: View {
     @Environment(Library.self) private var library
+    private let account = Account.shared
     @AppStorage("profileName") private var name = ""
     @AppStorage("appearance") private var appearance = "system"
     var body: some View {
@@ -137,10 +143,19 @@ private struct ProfileRow: View {
             MenuEntry.divider
             MenuEntry.item("Anki übernehmen", glyph: .importFile) { library.go(.anki) }
             MenuEntry.item("Jetzt sichern", glyph: .storage) { do { try library.backup(); library.toast = "Gesichert" } catch { library.errorMessage = error.localizedDescription } }
+            MenuEntry.divider
+            if account.session == nil {
+                MenuEntry.item("Anmelden", glyph: .login) { library.sheet = .login }
+            } else {
+                MenuEntry.item("Abmelden", glyph: .login) { Task { await account.signOut(); library.toast = "Abgemeldet" } }
+            }
         } label: {
             HStack(spacing: 10) {
                 Avatar(size: 26)
-                Text(Profile.name(name)).font(.system(size: 13.5)).lineLimit(1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(Profile.name(name)).font(.system(size: 13.5)).lineLimit(1)
+                    if let email = account.session?.user.email { Text(email).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
+                }
                 Spacer(minLength: 4)
                 Icon(.down, size: 16).foregroundStyle(.secondary)
             }

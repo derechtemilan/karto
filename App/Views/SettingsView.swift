@@ -99,12 +99,8 @@ private struct LearningPage: View {
 }
 
 private struct AccountPage: View {
+    @Environment(Library.self) private var library
     private let account = Account.shared
-    @State private var email = ""
-    @State private var code = ""
-    @FocusState private var field: Field?
-    private enum Field { case email, code }
-
     var body: some View {
         Block {
             if let session = account.session {
@@ -112,37 +108,11 @@ private struct AccountPage: View {
                     Text(session.user.email ?? "").font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1).textSelection(.enabled)
                     Button("Abmelden") { Task { await account.signOut() } }.buttonStyle(QuietButtonStyle()).disabled(account.busy)
                 }
-            } else if case .code(let address) = account.step {
-                FormRow(title: "Code aus der E-Mail") {
-                    TextField("Code", text: $code, prompt: Text(verbatim: "123456")).textFieldStyle(.plain).font(.system(size: 13).monospacedDigit()).multilineTextAlignment(.trailing).frame(maxWidth: 160)
-                        .textContentType(.oneTimeCode).focused($field, equals: .code).onSubmit(confirm).onAppear { field = .code }
-                    Button("Bestätigen", action: confirm).buttonStyle(PrimaryButtonStyle()).disabled(!codeReady || account.busy)
-                }
-                FormRow(title: address) {
-                    Button("Neuer Code") { code = ""; Task { await account.requestCode(for: address) } }.buttonStyle(QuietButtonStyle()).disabled(account.busy)
-                    Button("Andere Adresse") { code = ""; account.startOver() }.buttonStyle(QuietButtonStyle()).disabled(account.busy)
-                }
             } else {
-                FormRow(title: "E-Mail") {
-                    TextField("E-Mail", text: $email, prompt: Text(verbatim: "name@beispiel.de")).textFieldStyle(.plain).font(.system(size: 13)).multilineTextAlignment(.trailing).frame(maxWidth: 260)
-                        .textContentType(.emailAddress).focused($field, equals: .email).onSubmit(request)
-                    Button("Code senden", action: request).buttonStyle(PrimaryButtonStyle()).disabled(!emailReady || account.busy)
-                }
-                if account.google {
-                    FormRow(title: "Google") { Button("Mit Google anmelden") { Task { await account.signInWithGoogle() } }.buttonStyle(QuietButtonStyle()).disabled(account.busy) }
-                }
+                FormRow(title: "Nicht angemeldet") { Button("Anmelden") { library.sheet = .login }.buttonStyle(PrimaryButtonStyle()) }
             }
         }
-        .task { await account.check() }
-        if let problem = account.problem {
-            HStack(spacing: 8) { Icon(.warning).foregroundStyle(Theme.warning); Text(problem).font(.system(size: 13)) }.padding(.leading, 2)
-        }
     }
-
-    private var emailReady: Bool { email.trimmingCharacters(in: .whitespaces).wholeMatch(of: /[^@\s]+@[^@\s]+\.[^@\s]+/) != nil }
-    private var codeReady: Bool { code.filter(\.isNumber).count >= 6 }
-    private func request() { if emailReady { Task { await account.requestCode(for: email) } } }
-    private func confirm() { if codeReady { Task { await account.confirm(code); code = "" } } }
 }
 
 private struct DataPage: View {

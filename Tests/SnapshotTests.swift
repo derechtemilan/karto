@@ -15,6 +15,11 @@ final class SnapshotTests: XCTestCase {
         try FileManager.default.copyItem(atPath: demo, toPath: root.path)
         for key in ["openDecks", "detailOpen", "sidebarOpen", "agentWidth", "sidebarWidth", "detailShare", "agent.gemini.path", "agentProvider", "agent.claude.model", "agentEffort"] { UserDefaults.standard.removeObject(forKey: key) }
         let library = try Library(root: root)
+        // Eigener Server nur für die Bilder.
+        Account.shared = Account(file: root.appending(path: "konto.json")) {
+            let ok = String(decoding: $0.httpBody ?? Data(), as: UTF8.self).contains("richtig")
+            return (Data((ok ? #"{"access_token":"a","refresh_token":"r","expires_in":3600,"user":{"id":"1","email":"name@beispiel.de"}}"# : #"{"error_code":"invalid_credentials"}"#).utf8), HTTPURLResponse(url: $0.url!, statusCode: ok ? 200 : 400, httpVersion: nil, headerFields: nil)!)
+        }
         NSApplication.shared.setActivationPolicy(.accessory)
         let host = NSHostingView(rootView: RootView().environment(library).frame(minWidth: 980, minHeight: 640))
         let window = NSWindow(contentRect: .init(x: 60, y: 60, width: 1240, height: 800), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -59,14 +64,11 @@ final class SnapshotTests: XCTestCase {
             ("analyse", 1240, { library.go(.stats) }),
             ("analyse-hoch", 1240, { library.go(.stats); window.setContentSize(.init(width: 1240, height: 1300)) }),
             ("einstellungen", 1240, { library.settingsPage = .learning; library.go(.settings) }),
+            ("konto-aus", 1240, { library.settingsPage = .account; library.go(.settings) }),
             ("sync", 1240, { library.settingsPage = .sync; library.go(.settings) }),
-            ("konto", 1240, { Account.shared = Account(file: root.appending(path: "konto.json")); library.settingsPage = .account; library.go(.settings) }),
-            ("konto-code", 1240, {
-                // Eigener Server nur für das Bild, es geht keine Mail raus.
-                Account.shared = Account(file: root.appending(path: "konto.json")) { (Data("{}".utf8), HTTPURLResponse(url: $0.url!, statusCode: $0.url!.path.hasSuffix("verify") ? 403 : 200, httpVersion: nil, headerFields: nil)!) }
-                await Account.shared.requestCode(for: "name@beispiel.de"); await Account.shared.confirm("123456")
-                library.go(.today); library.settingsPage = .account; library.go(.settings)
-            }),
+            ("konto-login", 1240, { library.go(.today); library.sheet = .login }),
+            ("konto-fehler", 1240, { library.go(.today); library.sheet = .login; try? await Task.sleep(for: .seconds(0.3)); await Account.shared.signIn("name@beispiel.de", "falsch") }),
+            ("konto-an", 1240, { library.go(.today); await Account.shared.signIn("name@beispiel.de", "richtig") }),
             ("einstellungen-agent", 1240, { library.settingsPage = .agent; library.go(.settings); library.showAgent = true; await library.agent.check() }),
             ("chat-vorschlag", 1240, {
                 library.go(.manage(math.id)); library.showAgent = true
@@ -121,6 +123,7 @@ final class SnapshotTests: XCTestCase {
         for dark in [true, false] {
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             for (name, width, prepare) in scenes where only.map({ $0.contains { name.hasPrefix($0) } }) ?? true {
+                await Account.shared.signOut()
                 Menus.shared.close(); library.session = nil; library.agent.newChat(); library.showAgent = false; library.showPalette = false; library.sheet = nil; library.confirmation = nil; library.agent.popup = nil
                 window.setContentSize(.init(width: width, height: 800))
                 await prepare()

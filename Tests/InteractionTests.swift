@@ -19,6 +19,7 @@ final class InteractionTests: XCTestCase {
     override func setUp() async throws {
         library = try Library(root: FileManager.default.temporaryDirectory.appending(path: "karto-klick-\(UUID().uuidString)"))
         Samples.install(in: library)
+        Account.shared = Account(file: library.root.appending(path: "konto.json")) { _ in throw URLError(.notConnectedToInternet) }
         for key in ["openDecks", "sidebarOpen", "detailOpen", "agentWidth", "sidebarWidth", "agent.claude.path", "agentProvider"] { UserDefaults.standard.removeObject(forKey: key) }
         NSApplication.shared.setActivationPolicy(.accessory)
         window = KeyWindow(contentRect: .init(x: 80, y: 80, width: 1240, height: 800), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -287,6 +288,31 @@ final class InteractionTests: XCTestCase {
         await click(store.popupFrame.minX + 30, store.popupFrame.midY); XCTAssertEqual(store.popup, .usage, "Ein Klick ins Fenster lässt es offen")
         await click(store.popupFrame.maxX - 50, store.popupFrame.minY + 21)
         XCTAssertNil(store.popup); XCTAssertEqual(library.route, .settings); XCTAssertEqual(library.settingsPage, .agent)
+    }
+
+    /// Der Knopf unten links öffnet die Anmeldung. Esc schließt sie, eine Anmeldung auch.
+    func testLogin() async throws {
+        var asked: [String] = []
+        Account.shared = Account(file: library.root.appending(path: "konto.json")) { request in
+            let body = (try? JSONSerialization.jsonObject(with: request.httpBody ?? Data())) as? [String: String] ?? [:]
+            asked.append("\(request.url!.lastPathComponent) \(body["email"] ?? "") \(body["password"] ?? "")")
+            let ok = body["password"] == "geheim12"
+            let text = ok ? #"{"access_token":"a","refresh_token":"r","expires_in":3600,"user":{"id":"1","email":"a@b.de"}}"# : #"{"error_code":"invalid_credentials"}"#
+            return (Data(text.utf8), HTTPURLResponse(url: request.url!, statusCode: ok ? 200 : 400, httpVersion: nil, headerFields: nil)!)
+        }
+        window.contentView = NSHostingView(rootView: RootView().environment(library!).frame(minWidth: 980, minHeight: 640)); await pause(0.6)
+        await click(210, 771); guard case .login = library.sheet else { return XCTFail("Anmeldung öffnet sich nicht") }
+        await press("\u{1b}", code: 53); XCTAssertNil(library.sheet)
+        await click(210, 771); await pause(0.4)
+        for letter in "a@b.de" { await press(String(letter), code: 0) }
+        await press("\r", code: 36); await pause(0.3)
+        for letter in "falsch" { await press(String(letter), code: 0) }
+        await press("\r", code: 36); await pause(0.4)
+        XCTAssertEqual(asked.last, "token a@b.de falsch"); XCTAssertNotNil(library.sheet); XCTAssertEqual(Account.shared.problem, "E-Mail oder Passwort stimmt nicht")
+        for _ in 0..<6 { await press("\u{7f}", code: 51) }
+        for letter in "geheim12" { await press(String(letter), code: 0) }
+        await press("\r", code: 36); await pause(0.4)
+        XCTAssertEqual(asked.last, "token a@b.de geheim12"); XCTAssertNil(library.sheet); XCTAssertEqual(Account.shared.session?.user.email, "a@b.de"); XCTAssertNil(library.session)
     }
 
     func testDialogs() async throws {

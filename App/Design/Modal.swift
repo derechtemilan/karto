@@ -52,9 +52,8 @@ struct ModalLayer: View {
         ZStack {
             Color.black.opacity(0.36).contentShape(.rect).onTapGesture {}
             content()
-                .background(Theme.canvas, in: .rect(cornerRadius: 20))
+                .background { RoundedRectangle(cornerRadius: 20).fill(Theme.canvas).shadow(color: .black.opacity(0.3), radius: 30, y: 14) }
                 .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.1)))
-                .shadow(color: .black.opacity(0.3), radius: 30, y: 14)
                 .padding(24)
                 .background { Button("") { close() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
                 .environment(\.closeSheet, close)

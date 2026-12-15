@@ -25,7 +25,7 @@ enum Sheet: Identifiable {
     case renameDeck(Int64, String)
     case deckText(Int64)
     case editNote(Int64)
-    case profile
+    case profile, login
     var id: String { String(describing: self) }
 }
 
