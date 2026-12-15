@@ -58,7 +58,7 @@ final class KartoLearningCore: LearningCore, @unchecked Sendable {
     private struct Node: Decodable { let id: Int64, name: String, level, new, learn, due, total: Int, filtered: Bool, children: [Node] }
     private struct Nodes: Decodable { let items: [Node]; init(from decoder: any Decoder) throws { items = try [Node](from: decoder) } }
     func tree(at date: Date) throws -> [DeckNode] {
-        func node(_ n: Node) -> DeckNode { DeckNode(id: n.id, name: n.name, level: n.level, new: n.new, learn: n.learn, due: n.due, total: n.total, filtered: n.filtered, children: n.children.map(node)) }
+        func node(_ n: Node) -> DeckNode { DeckNode(id: n.id, name: n.name.components(separatedBy: "::").last ?? n.name, level: n.level, new: n.new, learn: n.learn, due: n.due, total: n.total, filtered: n.filtered, children: n.children.map(node)) }
         return try locked { try engine.call("tree", ["at": Int64(date.timeIntervalSince1970)], as: Nodes.self) }.items.map(node)
     }
     private struct Timing: Decodable { let day: Int, nextDay: Int64 }

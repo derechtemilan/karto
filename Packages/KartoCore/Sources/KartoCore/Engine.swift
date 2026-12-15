@@ -3,6 +3,7 @@ import KartoCoreFFI
 
 public struct KartoCoreError: LocalizedError, Decodable, Sendable {
     public let code: String, message: String
+    public init(code: String, message: String) { self.code = code; self.message = message }
     public var errorDescription: String? { message }
 }
 
