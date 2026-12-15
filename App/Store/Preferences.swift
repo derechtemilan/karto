@@ -2,9 +2,9 @@ import AnkiCore
 import Foundation
 
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case appearance = "Darstellung", learning = "Lernen", agent = "Agent", account = "Konto", data = "Daten"
+    case appearance = "Darstellung", learning = "Lernen", agent = "Agent", account = "Konto", sync = "Sync", data = "Daten"
     var id: String { rawValue }
-    var glyph: Glyph { switch self { case .appearance: .palette; case .learning: .brain; case .agent: .agent; case .account: .user; case .data: .storage } }
+    var glyph: Glyph { switch self { case .appearance: .palette; case .learning: .brain; case .agent: .agent; case .account: .user; case .sync: .move; case .data: .storage } }
 }
 
 typealias DeckConfig = Anki_DeckConfig_DeckConfig.Config

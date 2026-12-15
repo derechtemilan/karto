@@ -20,7 +20,10 @@ struct KartoApp: App {
         Window("Karto", id: "main") {
             Group {
                 if let library {
-                    RootView().environment(library).onAppear { delegate.library = library }
+                    RootView().environment(library)
+                        .onAppear { delegate.library = library; Sync.shared.attach(library) }
+                        // Nach einer Lernrunde gleich abgleichen.
+                        .onChange(of: library.session == nil) { _, ended in if ended { Task { await Sync.shared.now(quiet: true) } } }
                 } else {
                     EmptyState(glyph: .box, title: failure ?? "Sammlung konnte nicht geöffnet werden")
                 }
@@ -41,6 +44,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in library?.openFile(url) }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// Vor dem Beenden noch abgleichen, höchstens 20 Sekunden lang.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        MainActor.assumeIsolated {
+            let sync = Sync.shared
+            guard sync.enabled, sync.dirty, !sync.running, sync.unavailable == nil else { return .terminateNow }
+            var answered = false
+            let reply = { if !answered { answered = true; sender.reply(toApplicationShouldTerminate: true) } }
+            Task { await sync.now(quiet: true, anytime: true); reply() }
+            Task { try? await Task.sleep(for: .seconds(20)); reply() }
+            return .terminateLater
+        }
+    }
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated {
             try? library?.backup(force: false)

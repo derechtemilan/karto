@@ -25,6 +25,7 @@ struct SettingsView: View {
                     case .learning: LearningPage()
                     case .agent: AgentPage()
                     case .account: AccountPage()
+                    case .sync: SyncPage()
                     case .data: DataPage()
                     }
                 }
