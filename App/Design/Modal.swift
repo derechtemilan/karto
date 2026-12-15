@@ -96,15 +96,17 @@ private struct QuestionView: View {
     }
 }
 
-/// Milchglas der Seitenleiste. Der Schreibtisch scheint durch, eine leichte Tönung hält die Schrift lesbar.
+/// Milchglas der Seitenleiste. Der Schreibtisch scheint durch, Apples Fensterfarbe darüber hält die Schrift lesbar.
+/// Sie richtet sich nach dem Hintergrundbild, so stimmt der Ton auch dort, wo macOS nichts durchscheinen lässt, etwa in Bildern einzelner Fenster.
 struct SideBackground: View {
     var body: some View {
-        ZStack { Glass(); Theme.sideTint }
+        ZStack { Material(material: .headerView); Material(material: .sheet).opacity(0.5) }
     }
-    private struct Glass: NSViewRepresentable {
+    private struct Material: NSViewRepresentable {
+        let material: NSVisualEffectView.Material
         func makeNSView(context: Context) -> NSVisualEffectView {
             let view = NSVisualEffectView()
-            view.material = .sidebar; view.blendingMode = .behindWindow; view.state = .followsWindowActiveState
+            view.material = material; view.blendingMode = .behindWindow; view.state = .followsWindowActiveState
             return view
         }
         func updateNSView(_ view: NSVisualEffectView, context: Context) {}

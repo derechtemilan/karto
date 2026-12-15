@@ -9,7 +9,6 @@ extension Bundle {
 enum Theme {
     static let canvas = Color("Canvas", bundle: .karto)
     static let side = Color("Side", bundle: .karto)
-    static let sideTint = Color("SideTint", bundle: .karto)
     static let surface = Color("Surface", bundle: .karto)
     static let line = Color("Line", bundle: .karto)
 
@@ -164,7 +163,7 @@ struct IconButton: View {
             Icon(glyph, size: size, filled: filled).frame(width: 30, height: 30)
         }
         .buttonStyle(WashButtonStyle(selected: selected))
-        .foregroundStyle(.primary.opacity(0.82))
+        .foregroundStyle(.primary)
         .accessibilityLabel(name)
         .tip(name, keys)
     }
@@ -183,7 +182,7 @@ struct IconMenu: View {
 
     var body: some View {
         MenuButton(entries: entries) { Icon(glyph, size: size).frame(width: 30, height: 30) }
-            .foregroundStyle(.primary.opacity(0.82)).accessibilityLabel(name).tip(name)
+            .foregroundStyle(.primary).accessibilityLabel(name).tip(name)
     }
 }
 

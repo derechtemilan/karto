@@ -229,7 +229,7 @@ private struct SideRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Icon(glyph).foregroundStyle(.primary.opacity(0.8))
+                Icon(glyph)
                 Text(title).font(.system(size: 13)).lineLimit(1)
                 Spacer(minLength: 4)
                 if hover, !keys.isEmpty { Text(keys).font(.system(size: 12)).foregroundStyle(.tertiary) }
