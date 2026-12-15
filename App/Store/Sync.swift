@@ -94,10 +94,11 @@ final class Sync {
 
     /// Gleicht ab. `quiet` für automatische Läufe: kein Hinweis, und nicht während einer Lernrunde, außer bei `anytime`.
     func now(choice: SyncChoice? = nil, quiet: Bool = false, anytime: Bool = false) async {
-        guard enabled, !running, let library, unavailable == nil else { return }
+        // Import, Export und Zurückspielen schließen die Sammlung. Dazwischen darf kein Abgleich laufen.
+        guard enabled, !running, let library, library.busy == nil, unavailable == nil else { return }
         if quiet, !anytime, library.session != nil { return }
         running = true; problem = nil
-        if !quiet, library.busy == nil { library.busy = "Wird synchronisiert" }
+        if !quiet { library.busy = "Wird synchronisiert" }
         defer {
             running = false
             if library.busy == "Wird synchronisiert" { library.busy = nil }
@@ -115,6 +116,7 @@ final class Sync {
                 library.reopen()
             }
             if choice != nil { try library.backup() }
+            let seen = library.revision
             let (outcome, next) = try await Task.detached { [state] in
                 var state = state
                 let outcome = try await run.merge(remote, &state, choice: choice, start: start)
@@ -128,15 +130,22 @@ final class Sync {
             case .done(_, let note):
                 choosing = false
                 warning = note
+                // Was während des Abgleichs dazukam, ist noch nicht übertragen.
+                let edited = library.revision != seen
                 library.reload()
                 last = state.last.map { Date(timeIntervalSince1970: $0) }
-                syncedRevision = library.revision
+                syncedRevision = edited ? -1 : library.revision
                 if !quiet, library.busy == "Wird synchronisiert" { library.busy = nil; library.toast = "Synchronisiert" }
             }
         } catch {
             problem = error.localizedDescription
             if !quiet { library.errorMessage = "Sync: \(error.localizedDescription)" }
         }
+    }
+
+    /// Wartet, bis ein laufender Abgleich fertig ist.
+    func settle() async {
+        while running { try? await Task.sleep(for: .milliseconds(100)) }
     }
 
     /// Entfernt die Kopie in der Cloud und schaltet den Sync aus. Die Karten auf den Geräten bleiben.

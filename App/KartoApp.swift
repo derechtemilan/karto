@@ -47,6 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in library?.openFile(url) }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// Holt, was inzwischen auf anderen Geräten gelernt wurde.
+    func applicationDidBecomeActive(_ notification: Notification) { Task { @MainActor in await Sync.shared.refresh() } }
     /// Vor dem Beenden noch abgleichen, höchstens 20 Sekunden lang.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
