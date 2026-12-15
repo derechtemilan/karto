@@ -104,7 +104,7 @@ struct CardPage: View {
         .toolbar {
             if let card {
                 Menu {
-                    Menu { FlagPicker(flag: Int(card.flags & 7)) { library.flag([id], $0) } } label: { Label("Markierung", glyph: .flag) }
+                    Menu { FlagPicker(flag: Int(card.flags & 7)) { library.flag([id], $0) } } label: { FlagPicker.label("Markierung", Int(card.flags & 7)) }
                     if card.queue < 0 { Button { library.restore([id]) } label: { Label("Wieder lernen", glyph: .play) } }
                     else { Button { library.suspend([id]) } label: { Label("Aussetzen", glyph: .pause) } }
                     Button { library.reset([id]) } label: { Label("Von vorn lernen", glyph: .retry) }

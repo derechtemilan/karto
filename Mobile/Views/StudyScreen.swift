@@ -22,6 +22,7 @@ struct StudyScreen: View {
     @Namespace private var glass
     @State private var asksDelete = false
     @State private var wantsMore = false
+    @State private var showsCounts = false
     /// Höhe des sicheren Bereichs oben.
     @State private var brow: CGFloat = 0
 
@@ -87,7 +88,7 @@ struct StudyScreen: View {
             HStack(spacing: 8) {
                 round(.close, "Lernen beenden") { session.end() }
                 Spacer(minLength: 0)
-                round(.undo, "Letzte Antwort widerrufen") { session.undo() }.disabled(!session.canUndo)
+                round(.undo, "Letzte Antwort widerrufen", underMenu: true) { session.undo() }.disabled(!session.canUndo)
                 if session.queued != nil {
                     Menu { menu } label: { Icon(.more, size: 22).frame(width: Self.bar, height: Self.bar).contentShape(.circle) }
                         .foregroundStyle(.primary).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel("Mehr")
@@ -96,12 +97,27 @@ struct StudyScreen: View {
             .overlay { if session.queued != nil { meter } }
         }
     }
-    private func round(_ glyph: Glyph, _ name: String, action: @escaping () -> Void) -> some View {
+    /// Interaktives Glas fängt auch Tipper ab, die dem aufgeklappten Menü darüber gelten. Dann ginge „Markierung“ nicht auf.
+    /// Was unter dem Menü liegt, bekommt darum ruhiges Glas und wird beim Drücken nur blasser.
+    private func round(_ glyph: Glyph, _ name: String, underMenu: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) { Icon(glyph, size: 22).frame(width: Self.bar, height: Self.bar).contentShape(.circle) }
-            .buttonStyle(FadingButtonStyle()).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel(name)
+            .buttonStyle(FadingButtonStyle(dims: underMenu)).glassEffect(.regular.interactive(!underMenu), in: .circle).accessibilityLabel(name)
     }
 
     private var meter: some View {
+        Button { showsCounts = true } label: { gauge }
+        // Ruhiges Glas, weil das Menü darüber aufklappt, siehe `round`.
+        .buttonStyle(.plain).glassEffect(.regular, in: .capsule)
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.3).onEnded { _ in showsCounts = true })
+        .sensoryFeedback(.selection, trigger: showsCounts) { $1 }
+        // Der Rand hält den Pfeil des Fensters auf Abstand, so weit wie die Knöpfe voneinander. Das Fenster hat das Aussehen der App, nicht das der Karte.
+        .padding(.vertical, 8)
+        .popover(isPresented: $showsCounts) { counts.environment(\.colorScheme, scheme).presentationCompactAdaptation(.popover) }
+        .padding(.vertical, -8)
+        .accessibilityLabel("\(session.left) Karten übrig: \(session.new) neu, \(session.learn) lernen, \(session.due) fällig")
+    }
+
+    private var gauge: some View {
         HStack(spacing: 9) {
             if flag > 0 { Icon(.flag, size: 15, filled: true).foregroundStyle(Theme.flags[flag]) }
             // Die Markierung nimmt ihren Platz vom Balken. Sonst wüchse die Pille bis an die Knöpfe daneben.
@@ -114,16 +130,25 @@ struct StudyScreen: View {
             } else { Text(session.left, format: .number).contentTransition(.numericText()) }
         }
         .font(.subheadline.monospacedDigit().weight(.medium))
-        .padding(.horizontal, 16).frame(height: Self.bar).glassEffect(.regular, in: .capsule)
+        .padding(.horizontal, 16).frame(height: Self.bar).contentShape(.capsule)
         .animation(still ? nil : .snappy, value: session.left)
-        .accessibilityElement().accessibilityLabel("\(session.left) Karten übrig: \(session.new) neu, \(session.learn) lernen, \(session.due) fällig")
+    }
+
+    /// Was der Balken oben zeigt, in genauen Zahlen.
+    private var counts: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("\(session.left.asCards) übrig").font(.headline)
+            Figures(new: session.new, learn: session.learn, due: session.due)
+            if session.answered > 0 { Text("\(session.answered) schon beantwortet").font(.subheadline).foregroundStyle(.secondary) }
+        }
+        .frame(width: 250, alignment: .leading).padding(20)
     }
 
     @ViewBuilder private var menu: some View {
         if !session.rendered.questionAudio.isEmpty || !session.rendered.answerAudio.isEmpty {
             Button { session.replay() } label: { Label("Ton erneut abspielen", glyph: .volume) }
         }
-        Menu { FlagPicker(flag: flag) { session.flag($0) } } label: { Label("Markierung", glyph: .flag) }
+        Menu { FlagPicker(flag: flag) { session.flag($0) } } label: { FlagPicker.label("Markierung", flag) }
         Divider()
         Button { session.bury() } label: { Label("Bis morgen zurückstellen", glyph: .moon) }
         Button { session.suspend() } label: { Label("Aussetzen", glyph: .pause) }
@@ -139,8 +164,12 @@ struct StudyScreen: View {
                 if session.showsAnswer {
                     rating(.again, "Nochmal", 0); rating(.hard, "Schwer", 1); rating(.good, "Gut", 2); rating(.easy, "Einfach", 3)
                 } else {
-                    Button { session.reveal() } label: { Text("Antwort zeigen").font(.headline).frame(maxWidth: .infinity).frame(height: Self.controls).contentShape(.capsule) }
-                        .buttonStyle(FadingButtonStyle()).glassEffect(.regular.interactive(), in: .capsule).glassEffectID(2, in: glass)
+                    // Weiß auf dunklen Karten, dunkel auf hellen, wie „Jetzt lernen“.
+                    Button { session.reveal() } label: {
+                        Text("Antwort zeigen").font(.headline).foregroundStyle(Color(uiColor: .systemBackground))
+                            .frame(maxWidth: .infinity).frame(height: Self.controls).contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain).glassEffect(.regular.tint(.primary).interactive(), in: .capsule).glassEffectID(2, in: glass)
                 }
             }
         }
@@ -190,20 +219,30 @@ struct StudyScreen: View {
 /// Glas reagiert selbst auf Druck, gesperrte Knöpfe treten zurück.
 private struct FadingButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
+    var dims = false
     func makeBody(configuration: Configuration) -> some View {
         // Über die Farbe statt über die Deckkraft. Die ginge verloren, sobald ein Knopf daneben gedrückt wird.
-        configuration.label.foregroundStyle(Color.primary.opacity(enabled ? 1 : 0.35))
+        configuration.label.foregroundStyle(Color.primary.opacity(!enabled ? 0.35 : dims && configuration.isPressed ? 0.5 : 1))
     }
 }
 
+/// Auswahl der Markierung. Jede Farbe trägt ihre eigene Fahne.
 struct FlagPicker: View {
     let flag: Int
     let set: (Int) -> Void
     var body: some View {
         Picker("Markierung", selection: Binding { flag } set: { set($0) }) {
-            ForEach(0..<8, id: \.self) { Text(Theme.flagNames[$0]).tag($0) }
+            ForEach(0..<8, id: \.self) { Self.label(Theme.flagNames[$0], $0).tag($0) }
         }
         .pickerStyle(.inline).labelsHidden()
+    }
+    static func label(_ title: String, _ flag: Int) -> some View {
+        Label { Text(title) } icon: { Image(uiImage: images[flag]) }
+    }
+    /// Menüs färben Symbole selbst ein, nur ein fertig gefärbtes Bild behält seine Farbe.
+    private static let images: [UIImage] = Theme.flags.enumerated().map { index, color in
+        let image = UIImage(named: Glyph.flag.name(filled: index > 0), in: .karto, with: nil) ?? UIImage()
+        return index == 0 ? image.withRenderingMode(.alwaysTemplate) : image.withTintColor(UIColor(color), renderingMode: .alwaysOriginal)
     }
 }
 
