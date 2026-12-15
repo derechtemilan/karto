@@ -16,6 +16,8 @@ struct SyncState: Codable, Sendable {
     var confirmedTime: Double = 0
     /// Stand, der gerade als Server-Kopie auf dem Gerät liegt.
     var cached: String?
+    /// Änderungszähler der Cloud nach dem letzten Sync. Alles ab hier kennt dieses Gerät noch nicht. Optional, damit alte Dateien lesbar bleiben.
+    var usn: Int64?
     var last: Double?
     /// Ein Abgleich hat begonnen, sein Ergebnis ist aber noch nicht hochgeladen. Optional, damit alte Dateien lesbar bleiben.
     var pending: Bool?
@@ -142,6 +144,7 @@ struct SyncRun: Sendable {
             state.cached = head?.name
             try save(state)
         }
+        if let head, head.name != state.basis { try separate(since: isLost(remote, state) ? 0 : state.usn ?? 0) }
         try? files.removeItem(at: staged)
         try files.createDirectory(at: staged, withIntermediateDirectories: true)
         defer { try? files.removeItem(at: staged) }
@@ -197,10 +200,80 @@ struct SyncRun: Sendable {
             state.basis = head?.name; state.basisTime = start; state.confirmedTime = start
         }
         state.pending = nil
+        state.usn = stamp()?.usn
         state.last = Date.now.timeIntervalSince1970
         try save(state)
         await tidy(remote, newest: Snapshot(name: state.basis ?? "") ?? head)
         return .done(changed: changed, warning: warning)
+    }
+
+    // MARK: Doppelte IDs
+
+    /// Anki vergibt als ID die aktuelle Millisekunde. Legen zwei Geräte im selben Moment etwas an, tragen zwei verschiedene
+    /// Notizen oder Karten dieselbe ID, und der Abgleich hielte sie für eine einzige. Dann bekommt die von hier vorher eine neue.
+    private func separate(since usn: Int64) throws {
+        guard try hasTwins(since: usn) else { return }
+        // Anki hält die Sammlung exklusiv offen, deshalb kurz schließen. Das passiert nur, wenn es wirklich eine doppelte ID gibt.
+        try client.closeCollection(.init())
+        let result = Result { try Self.renumber(collection, against: serverFolder.appending(path: "collection.anki2")) }
+        var request = Anki_Collection_OpenCollectionRequest()
+        request.collectionPath = collection.path
+        request.mediaFolderPath = mediaFolder.path
+        request.mediaDbPath = home.appending(path: "collection.media.db2").path
+        try client.openCollection(request)
+        try result.get()
+    }
+
+    /// Steht in der Cloud seit `usn` etwas unter einer ID, die auf dem Gerät eine andere Notiz oder Karte bezeichnet?
+    private func hasTwins(since usn: Int64) throws -> Bool {
+        let server = try SQLiteFile(serverFolder.appending(path: "collection.anki2"), readOnly: true)
+        let notes = try server.text("select id, guid from notes where usn >= \(usn)"), cards = try server.rows("select id, nid from cards where usn >= \(usn)")
+        if !notes.isEmpty {
+            let local = Set(try client.searchNotes(.init()).ids)
+            for row in notes {
+                guard let id = row[0].flatMap({ Int64($0) }), local.contains(id) else { continue }
+                var request = Anki_Notes_NoteId(); request.nid = id
+                if try client.getNote(request).guid != row[1] { return true }
+            }
+        }
+        if !cards.isEmpty {
+            let local = Set(try client.searchCards(.init()).ids)
+            for row in cards {
+                guard let id = row[0], local.contains(id) else { continue }
+                var request = Anki_Cards_CardId(); request.cid = id
+                if try client.getCard(request).noteID != row[1] { return true }
+            }
+        }
+        return false
+    }
+
+    /// Gibt noch nicht übertragenen Notizen und Karten eine freie ID, wenn ihre in `server` etwas anderes bezeichnet.
+    /// Erst die Notizen: Danach gehören zwei Karten mit gleicher ID genau dann zusammen, wenn auch ihre Notiz dieselbe ist.
+    /// Die Sammlung muss dafür geschlossen sein.
+    static func renumber(_ collection: URL, against server: URL) throws {
+        let db = try SQLiteFile(collection, readOnly: false)
+        try db.run("attach '\(server.path.replacing("'", with: "''"))' as cloud; begin")
+        func free(_ table: String, after id: Int64) throws -> Int64 {
+            var next = id + 1
+            while try !db.rows("""
+                select 1 from main.\(table) where id = \(next) union all select 1 from cloud.\(table) where id = \(next)
+                union all select 1 from main.graves where oid = \(next) union all select 1 from cloud.graves where oid = \(next)
+                """).isEmpty { next += 1 }
+            return next
+        }
+        var last: Int64 = 0
+        for id in try db.rows("select a.id from main.notes a join cloud.notes b on b.id = a.id where a.usn = -1 and a.guid <> b.guid order by a.id").compactMap(\.first) {
+            guard let id else { continue }
+            last = try free("notes", after: max(id, last))
+            try db.run("update main.notes set id = \(last) where id = \(id); update main.cards set nid = \(last), usn = -1 where nid = \(id)")
+        }
+        last = 0
+        for id in try db.rows("select a.id from main.cards a join cloud.cards b on b.id = a.id where a.usn = -1 and a.nid <> b.nid order by a.id").compactMap(\.first) {
+            guard let id else { continue }
+            last = try free("cards", after: max(id, last))
+            try db.run("update main.cards set id = \(last) where id = \(id); update main.revlog set cid = \(last), usn = -1 where cid = \(id)")
+        }
+        try db.run("commit")
     }
 
     private func isEmpty() throws -> Bool {

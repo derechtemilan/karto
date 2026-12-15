@@ -111,6 +111,46 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(try fronts(phone), ["Start", "Vom Mac", "Vom iPhone"])
     }
 
+    /// Gibt der neuesten Karte von `phone` die ID der zweiten Karte von `mac`, auf Wunsch auch ihrer Notiz. Beide Sammlungen sind geschlossen.
+    private func giveSameIDs(from mac: Library, to phone: Library, onlyCards: Bool) throws {
+        let there = try SQLiteFile(mac.root.appending(path: "collection.anki2"), readOnly: true).rows("select id, nid from cards order by id")[1].compactMap { $0 }
+        let file = try SQLiteFile(phone.root.appending(path: "collection.anki2"), readOnly: false)
+        let here = try XCTUnwrap(try file.rows("select id, nid from cards order by id").last).compactMap { $0 }
+        try file.run("update revlog set cid = \(there[0]) where cid = \(here[0]); update cards set id = \(there[0]) where id = \(here[0])")
+        if !onlyCards { try file.run("update cards set nid = \(there[1]) where nid = \(here[1]); update notes set id = \(there[1]) where id = \(here[1])") }
+    }
+
+    /// Zwei Geräte legen in derselben Millisekunde etwas an, Anki vergibt dann zweimal dieselbe ID. Beides bleibt, samt Lernstand.
+    func testSameIDsOnTwoDevicesStaySeparate() async throws {
+        for onlyCards in [false, true] {
+            cloud = FileManager.default.temporaryDirectory.appending(path: "karto-cloud-\(UUID().uuidString)")
+            let mac = try makeDevice("aaaa"), phone = try makeDevice("bbbb")
+            try add("Start", to: mac)
+            try await sync(mac); try await sync(phone)
+
+            try add("Vom Mac", to: mac); try add("Danach", to: mac)
+            try add("Vom iPhone", to: phone, deck: "Chemie")
+            let deck = try XCTUnwrap(phone.flatDecks.first { $0.path == "Chemie" })
+            let session = ReviewSession(library: phone, deckID: deck.id)
+            phone.session = session; session.revealNow(); session.answer(.good); phone.session = nil
+
+            mac.close(); phone.close()
+            try giveSameIDs(from: mac, to: phone, onlyCards: onlyCards)
+            mac.reopen(); phone.reopen()
+            XCTAssertNil(phone.errorMessage)
+
+            try await sync(mac); try await sync(phone); try await sync(mac)
+            for device in [mac, phone] {
+                XCTAssertEqual(try fronts(device), ["Start", "Vom Mac", "Danach", "Vom iPhone"])
+                XCTAssertEqual(try reviews(device), 1)
+                let learned = try device.search("-is:new", sort: "noteCrt", reverse: false)
+                XCTAssertEqual(learned.compactMap { device.card($0).flatMap { device.note($0.noteID) }?.fields.first }, ["Vom iPhone"])
+                XCTAssertEqual(try device.search("deck:Chemie", sort: "noteCrt", reverse: false), learned)
+                XCTAssertTrue(try device.client.checkDatabase().problems.isEmpty)
+            }
+        }
+    }
+
     func testMediaTravelsOnce() async throws {
         let mac = try makeDevice("aaaa"), phone = try makeDevice("bbbb")
         try add("Bild", to: mac)
