@@ -96,19 +96,24 @@ private struct QuestionView: View {
     }
 }
 
-/// Milchglas der Seitenleiste. Der Schreibtisch scheint durch, Apples Fensterfarbe darüber hält die Schrift lesbar.
-/// Sie richtet sich nach dem Hintergrundbild, so stimmt der Ton auch dort, wo macOS nichts durchscheinen lässt, etwa in Bildern einzelner Fenster.
-struct SideBackground: View {
-    var body: some View {
-        ZStack { Material(material: .headerView); Material(material: .sheet).opacity(0.5) }
-    }
-    private struct Material: NSViewRepresentable {
-        let material: NSVisualEffectView.Material
-        func makeNSView(context: Context) -> NSVisualEffectView {
-            let view = NSVisualEffectView()
-            view.material = material; view.blendingMode = .behindWindow; view.state = .followsWindowActiveState
-            return view
+/// Grund der Seitenleiste: Apples eigene Fläche wie in Mail und im Finder.
+/// Sie nimmt den Ton des Hintergrundbilds an, zeigt aber keine Fenster, die dahinter liegen.
+struct SideBackground: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Surface() }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class Surface: NSView {
+        private let split = NSSplitViewController()
+        init() {
+            super.init(frame: .init(x: 0, y: 0, width: 260, height: 600))
+            let content = NSViewController(); content.view = NSView()
+            let item = NSSplitViewItem(sidebarWithViewController: content)
+            item.canCollapse = false; item.minimumThickness = 1; item.titlebarSeparatorStyle = .none
+            split.addSplitViewItem(item)
+            addSubview(split.view)
         }
-        func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+        override func layout() { super.layout(); split.view.frame = bounds }
+        required init?(coder: NSCoder) { nil }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }

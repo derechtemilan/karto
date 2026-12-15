@@ -129,7 +129,7 @@ final class InteractionTests: XCTestCase {
         await press("\u{1b}", code: 53); XCTAssertEqual(library.route, .deck(math), "Esc geht zurück")
         await click(80, 771); XCTAssertEqual(Menus.shared.entries.first?.title, "Profil", "Profilzeile öffnet das Menü")
         await click(700, 500); XCTAssertNil(Menus.shared.owner, "Ein Klick daneben genügt")
-        await click(229, 26); XCTAssertFalse(library.sidebarOpen)
+        await click(253, 26); XCTAssertFalse(library.sidebarOpen)
         await click(96, 26); XCTAssertTrue(library.sidebarOpen)
         await click(1213, 26); XCTAssertTrue(library.showAgent)
         await click(1213, 26); XCTAssertFalse(library.showAgent)
@@ -381,7 +381,7 @@ final class InteractionTests: XCTestCase {
         library.showAgent = true; await pause(0.4)
         await drag(from: 879.5, to: 779.5)
         XCTAssertEqual(UserDefaults.standard.double(forKey: "agentWidth"), 460, accuracy: 12)
-        await drag(from: 256.5, to: 306.5)
+        await drag(from: 280.5, to: 306.5)
         XCTAssertEqual(UserDefaults.standard.double(forKey: "sidebarWidth"), 306, accuracy: 12)
     }
 

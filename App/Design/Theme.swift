@@ -18,6 +18,10 @@ enum Theme {
     static let accent = due
     static let warning = learn
     static let menu = Color("Menu", bundle: .karto)
+    /// Schrift und Symbole der Seitenleiste, etwas kräftiger als die Systemfarbe.
+    static let ink = tone(0.91, 0.93)
+    /// Im Hellen liegt Apples Fläche sehr nah am Weiß des Inhalts.
+    static let sideShade = tone(0.04, 0)
     static let danger = Color("Danger", bundle: .karto)
     /// Feste Reihenfolge für Stapel in Diagrammen. Auf Unterscheidbarkeit geprüft, auch bei Farbfehlsichtigkeit.
     static let series = [new, learn, due, Color("Data4", bundle: .karto), Color("Data5", bundle: .karto), Color("Data6", bundle: .karto)]
@@ -34,6 +38,17 @@ enum Theme {
     static func wash(hover: Bool = false, selected: Bool = false, pressed: Bool = false) -> Color {
         .primary.opacity(pressed ? 0.13 : selected ? 0.09 : hover ? 0.055 : 0)
     }
+    /// Dasselbe auf der Seitenleiste. Ihr Grund ist im Dunkeln heller als der Inhalt und braucht mehr Abstand.
+    static func sideWash(hover: Bool = false, selected: Bool = false, pressed: Bool = false) -> Color {
+        pressed ? tone(0.12, 0.18) : selected ? tone(0.09, 0.15) : hover ? tone(0.045, 0.08) : .clear
+    }
+    /// Schwarz im Hellen, Weiß im Dunkeln.
+    private static func tone(_ light: CGFloat, _ dark: CGFloat) -> Color {
+        Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .white.withAlphaComponent(dark) : .black.withAlphaComponent(light) })
+    }
+
+    /// macOS zeichnet Schrift von sich aus etwas fetter. Ohne das wirkt sie feiner. Muss vor dem ersten Text geschehen.
+    static func fineText() { UserDefaults.standard.set(0, forKey: "AppleFontSmoothing") }
 }
 
 /// MingCute-Symbole. Nach Änderungen scripts/import-icons.py ausführen.
@@ -41,7 +56,7 @@ enum Glyph: String {
     case add, search, importFile = "download_2", exportFile = "upload_2"
     case today = "home_7", cards = "copy_2", manage = "list_check_3", stats = "chart_vertical", settings = "settings_1"
     case sidebar = "panel_left", panel = "panel_right"
-    case right = "right_small", down = "down_small", back = "arrow_left", more = "more_1", close, check
+    case right = "right_small", down = "down_small", folded = "right", unfolded = "down", back = "arrow_left", more = "more_1", close, check
     case send = "arrow_up", stop, retry = "refresh_anticlockwise_1", copy = "documents", attach = "attachment_2", file, chat = "chat_1"
     case agent = "sparkles"
     case edit = "pencil", delete = "delete_3", undo = "corner_up_left", move = "transfer", split = "scissors", bulb = "bulb_2", broom
@@ -125,17 +140,18 @@ struct QuietButtonStyle: ButtonStyle {
 struct WashButtonStyle: ButtonStyle {
     var selected = false
     var radius = Theme.small
-    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, selected: selected, radius: radius) }
+    var onSide = false
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, selected: selected, radius: radius, onSide: onSide) }
 
     private struct Face: View {
         let configuration: Configuration
         let selected: Bool
-        let radius: CGFloat
+        let radius: CGFloat, onSide: Bool
         @Environment(\.isEnabled) private var enabled
         @State private var hover = false
         var body: some View {
             configuration.label
-                .background(Theme.wash(hover: hover && enabled, selected: selected, pressed: configuration.isPressed), in: .rect(cornerRadius: radius))
+                .background(onSide ? Theme.sideWash(hover: hover && enabled, selected: selected, pressed: configuration.isPressed) : Theme.wash(hover: hover && enabled, selected: selected, pressed: configuration.isPressed), in: .rect(cornerRadius: radius))
                 .opacity(enabled ? 1 : 0.35)
                 .contentShape(.rect)
                 .onHover { hover = $0 }
@@ -163,7 +179,7 @@ struct IconButton: View {
             Icon(glyph, size: size, filled: filled).frame(width: 30, height: 30)
         }
         .buttonStyle(WashButtonStyle(selected: selected))
-        .foregroundStyle(.primary)
+        .foregroundStyle(Theme.ink)
         .accessibilityLabel(name)
         .tip(name, keys)
     }
@@ -182,7 +198,7 @@ struct IconMenu: View {
 
     var body: some View {
         MenuButton(entries: entries) { Icon(glyph, size: size).frame(width: 30, height: 30) }
-            .foregroundStyle(.primary).accessibilityLabel(name).tip(name)
+            .foregroundStyle(Theme.ink).accessibilityLabel(name).tip(name)
     }
 }
 

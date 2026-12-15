@@ -8,6 +8,7 @@ struct KartoApp: App {
     @State private var failure: String?
 
     init() {
+        Theme.fineText()
         do { _library = State(initialValue: try Library()) }
         catch { _failure = State(initialValue: error.localizedDescription) }
     }

@@ -35,7 +35,7 @@ struct AgentPanel: View {
                 .disabled(store.running)
             }
             IconButton(.add, "Neuer Chat", keys: "⇧⌘J") { store.newChat() }.disabled(store.running || store.chat.entries.isEmpty)
-            IconButton(.panel, "Agent ausblenden", keys: "⌘J") { library.showAgent = false }
+            IconButton(.panel, "Agent ausblenden", keys: "⌘J", size: 18) { library.showAgent = false }
         }
         .padding(.horizontal, 12).frame(height: Theme.bar)
         .background { WindowDrag() }

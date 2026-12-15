@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// weil deren Mindestbreiten AppKit in eine Layout-Schleife mit Absturz treiben konnten.
 struct RootView: View {
     @Environment(Library.self) private var library
-    @AppStorage("sidebarWidth") private var sideWidth = 256.0
+    @AppStorage("sidebarWidth") private var sideWidth = 280.0
     @AppStorage("agentWidth") private var agentWidth = 360.0
     @State private var dropping = false
 
@@ -16,7 +16,7 @@ struct RootView: View {
             HStack(spacing: 0) {
                 if library.sidebarOpen {
                     Sidebar().frame(width: sideWidth)
-                    ResizeLine(width: $sideWidth, range: 210...360, leading: true)
+                    ResizeLine(width: $sideWidth, range: 220...400, leading: true)
                 }
                 content.frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.canvas).clipped()
                 if library.showAgent {

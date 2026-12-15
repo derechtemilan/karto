@@ -122,7 +122,7 @@ struct PageBar<Leading: View, Actions: View>: View {
         HStack(spacing: 4) {
             if !library.sidebarOpen {
                 Color.clear.frame(width: 72, height: 1)
-                IconButton(.sidebar, "Seitenleiste zeigen", keys: "⌃⌘S") { library.sidebarOpen = true }
+                IconButton(.sidebar, "Seitenleiste zeigen", keys: "⌃⌘S", size: 18) { library.sidebarOpen = true }
             }
             leading
             ViewThatFits(in: .horizontal) {
@@ -137,7 +137,7 @@ struct PageBar<Leading: View, Actions: View>: View {
             Spacer(minLength: 12)
             actions
             if !library.showAgent {
-                IconButton(.panel, "Agent zeigen", keys: "⌘J") { library.showAgent = true }
+                IconButton(.panel, "Agent zeigen", keys: "⌘J", size: 18) { library.showAgent = true }
             }
         }
         .padding(.leading, library.sidebarOpen ? 12 : 8).padding(.trailing, 12)

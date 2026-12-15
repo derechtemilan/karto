@@ -19,7 +19,7 @@ struct Sidebar: View {
         VStack(spacing: 0) {
             HStack {
                 Spacer()
-                IconButton(.sidebar, "Seitenleiste ausblenden", keys: "⌃⌘S") { library.sidebarOpen = false }
+                IconButton(.sidebar, "Seitenleiste ausblenden", keys: "⌃⌘S", size: 18) { library.sidebarOpen = false }
             }
             .padding(.horizontal, 12).frame(height: Theme.bar).background { WindowDrag() }
 
@@ -30,7 +30,7 @@ struct Sidebar: View {
             }
         }
         // Reicht unter die Trennlinie am Rand.
-        .background { SideBackground().padding(.trailing, -1) }
+        .background { SideBackground().overlay(Theme.sideShade).padding(.trailing, -1) }
         .onChange(of: library.route, initial: true) { reveal() }
     }
 
@@ -43,7 +43,7 @@ struct Sidebar: View {
     // MARK: Stapel
 
     @ViewBuilder private var main: some View {
-        VStack(spacing: 1) {
+        VStack(spacing: 2) {
             SideRow(glyph: .today, title: "Heute", keys: "⌘1", selected: shows(.today)) { library.go(.today) }
             SideRow(glyph: .cards, title: "Alle Karten", keys: "⌘2", selected: shows(.cards)) { library.go(.cards) }
             SideRow(glyph: .stats, title: "Analyse", keys: "⌘3", selected: shows(.stats)) { library.go(.stats) }
@@ -54,7 +54,7 @@ struct Sidebar: View {
         .padding(.horizontal, 8)
 
         ScrollView {
-            LazyVStack(spacing: 1) {
+            LazyVStack(spacing: 2) {
                 SectionHead(title: "Stapel", open: $decksOpen) {
                     IconButton(.add, "Neuer Stapel", keys: "⇧⌘N", size: 15) { library.sheet = .newDeck(parent: nil) }
                 }
@@ -101,7 +101,7 @@ struct Sidebar: View {
     // MARK: Einstellungen
 
     private var settings: some View {
-        VStack(spacing: 1) {
+        VStack(spacing: 2) {
             SideRow(glyph: .back, title: "Zurück", keys: "Esc") { library.back() }.padding(.bottom, 10)
             ForEach(SettingsPage.allCases) { page in
                 SideRow(glyph: page.glyph, title: page.rawValue, selected: library.settingsPage == page) { library.settingsPage = page }
@@ -116,7 +116,7 @@ extension Sidebar {
     /// Sprungmarken der Stapeloptionen.
     fileprivate func options(_ id: Int64) -> some View {
         let fsrs = library.value(of: .fsrs) == "true"
-        return VStack(spacing: 1) {
+        return VStack(spacing: 2) {
             SideRow(glyph: .back, title: "Zurück", keys: "Esc") { library.back() }.padding(.bottom, 10)
             ForEach(Setting.Section.allCases.filter { $0 != .general && !($0 == .advanced && fsrs) }) { section in
                 SideRow(glyph: section.glyph, title: section.rawValue) { library.optionsJump = section }
@@ -153,11 +153,11 @@ private struct ProfileRow: View {
             HStack(spacing: 10) {
                 Avatar(size: 26)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(Profile.name(name)).font(.system(size: 13.5)).lineLimit(1)
+                    Text(Profile.name(name)).font(.system(size: 14)).foregroundStyle(Theme.ink).lineLimit(1)
                     if let email = account.session?.user.email { Text(email).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
                 }
                 Spacer(minLength: 4)
-                Icon(.down, size: 16).foregroundStyle(.secondary)
+                Icon(.unfolded, size: 11).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 8).frame(height: 42)
         }
@@ -228,15 +228,15 @@ private struct SideRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                Icon(glyph)
-                Text(title).font(.system(size: 13)).lineLimit(1)
+            HStack(spacing: 9) {
+                Icon(glyph, size: 18)
+                Text(title).font(.system(size: 14)).lineLimit(1)
                 Spacer(minLength: 4)
                 if hover, !keys.isEmpty { Text(keys).font(.system(size: 12)).foregroundStyle(.tertiary) }
             }
-            .padding(.horizontal, 10).frame(height: 32)
+            .foregroundStyle(Theme.ink).padding(.horizontal, 10).frame(height: 32)
         }
-        .buttonStyle(WashButtonStyle(selected: selected, radius: 8))
+        .buttonStyle(WashButtonStyle(selected: selected, radius: 8, onSide: true))
         .onHover { hover = $0 }
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -250,9 +250,9 @@ private struct SectionHead<Action: View>: View {
     var body: some View {
         HStack(spacing: 0) {
             Button { open.toggle() } label: {
-                HStack(spacing: 2) {
-                    Text(title).font(.system(size: 12, weight: .medium))
-                    Icon(.down, size: 15).rotationEffect(.degrees(open ? 0 : -90))
+                HStack(spacing: 6) {
+                    Text(title).font(.system(size: 12))
+                    Icon(.unfolded, size: 11).rotationEffect(.degrees(open ? 0 : -90))
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(.secondary).frame(height: 30).contentShape(.rect)
@@ -260,7 +260,7 @@ private struct SectionHead<Action: View>: View {
             .buttonStyle(.plain).accessibilityLabel(title).accessibilityValue(open ? "Aufgeklappt" : "Zugeklappt")
             action.opacity(hover ? 1 : 0)
         }
-        .padding(.leading, 10).padding(.top, 16)
+        .padding(.leading, 10).padding(.top, 20)
         .contentShape(.rect).onHover { hover = $0 }
     }
 }
@@ -281,10 +281,10 @@ private struct DeckRow: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            Text(deck.name).font(.system(size: 13)).lineLimit(1)
+            Text(deck.name).font(.system(size: 14)).foregroundStyle(Theme.ink).lineLimit(1)
             if hasChildren {
                 Button(action: toggle) {
-                    Icon(.right, size: 15).foregroundStyle(.tertiary).rotationEffect(.degrees(isOpen ? 90 : 0)).frame(width: 18, height: 24).contentShape(.rect)
+                    Icon(.folded, size: 10).foregroundStyle(.secondary).rotationEffect(.degrees(isOpen ? 90 : 0)).frame(width: 18, height: 24).contentShape(.rect)
                 }
                 .buttonStyle(.plain).accessibilityLabel(isOpen ? "Zuklappen" : "Aufklappen")
             }
@@ -300,7 +300,7 @@ private struct DeckRow: View {
             }
         }
         .padding(.leading, 10 + CGFloat(deck.level - 1) * 14).padding(.trailing, 10).frame(height: 32)
-        .background(Theme.wash(hover: hover, selected: selected || dropping), in: .rect(cornerRadius: 8))
+        .background(Theme.sideWash(hover: hover, selected: selected || dropping), in: .rect(cornerRadius: 8))
         .contentShape(.rect)
         .onHover { hover = $0 }
         .onTapGesture(perform: open)
@@ -332,12 +332,12 @@ private struct ArchiveRow: View {
     @State private var hover = false
     var body: some View {
         HStack(spacing: 2) {
-            Text(deck.name).font(.system(size: 13)).foregroundStyle(hover || selected ? .primary : .secondary).lineLimit(1)
+            Text(deck.name).font(.system(size: 14)).foregroundStyle(hover || selected ? AnyShapeStyle(Theme.ink) : AnyShapeStyle(.secondary)).lineLimit(1)
             Spacer(minLength: 4)
             if hover { IconButton(.undo, "Wiederherstellen", size: 15) { library.unarchive(deck) }.padding(.trailing, -6) }
         }
         .padding(.horizontal, 10).frame(height: 32)
-        .background(Theme.wash(hover: hover, selected: selected), in: .rect(cornerRadius: 8)).contentShape(.rect)
+        .background(Theme.sideWash(hover: hover, selected: selected), in: .rect(cornerRadius: 8)).contentShape(.rect)
         .onHover { hover = $0 }
         .onTapGesture { library.open(deck) }
         .cardMenu { library.menu(for: deck) }
