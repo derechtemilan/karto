@@ -121,6 +121,7 @@ final class Library {
     #else
     /// true, solange ein Menü oder Blatt über der Karte liegt. Dann ruht das automatische Aufdecken.
     var keysBusy = false
+    var studying: Bool { session != nil }
     #endif
 
     init(root custom: URL? = nil) throws {
@@ -212,11 +213,12 @@ final class Library {
             tags = try client.allTags().vals
             noteTypes = try client.getNotetypeNamesAndCounts().entries.map { .init(id: $0.id, name: $0.name, count: Int($0.useCount)) }
             examBook = loadExams()
-            if !marked.isEmpty { marked = marked.filter { deck($0) != nil } }
             let undo = try client.getUndoStatus()
             undoLabel = undo.undo; redoLabel = undo.redo
+            examBook = loadExams()
             revision += 1
             #if os(macOS)
+            if !marked.isEmpty { marked = marked.filter { deck($0) != nil } }
             if let id = route.deckID, deck(id) == nil { trail = []; go(.today) }
             #endif
         } catch { errorMessage = error.localizedDescription }
@@ -293,7 +295,7 @@ final class Library {
         renameDeck(id, to: (deck.path.components(separatedBy: "::").dropLast() + [title]).joined(separator: "::"))
     }
     #else
-    func study(_ id: Int64) { session = ReviewSession(library: self, deckID: id) }
+    func study(_ id: Int64) { refreshExams(); session = ReviewSession(library: self, deckID: id) }
     #endif
     func renameDeck(_ id: Int64, to name: String) {
         perform { var r = Anki_Decks_RenameDeckRequest(); r.deckID = id; r.newName = name; _ = try $0.renameDeck(r) }
@@ -401,7 +403,9 @@ final class Library {
         var request = Anki_Collection_CreateBackupRequest()
         request.backupFolder = backupFolder.path; request.force = force; request.waitForCompletion = true
         _ = try client.createBackup(request)
+        #if os(macOS)
         try shelf.backup(to: backupFolder)
+        #endif
     }
 
     func importCollection(_ url: URL) async {

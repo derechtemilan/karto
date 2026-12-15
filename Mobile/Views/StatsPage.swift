@@ -20,7 +20,13 @@ struct StatsPage: View {
             .safeAreaBar(edge: .top) { Header("Statistik") }
             .navigationTitle("Statistik").toolbarVisibility(.hidden, for: .navigationBar)
         }
-        .task(id: library.quietRevision) { if library.session == nil { graphs = await library.graphs() } }
+        .task(id: library.quietRevision) { if library.session == nil { await load() } }
+    }
+    private func load() async {
+        var fresh = await library.graphs()
+        // Im Archiv liegende Karten stehen nicht mehr an. Gelernt wurden sie trotzdem, der Rückblick behält sie.
+        if !library.activeScope.isEmpty, let coming = await library.graphs(library.activeScope)?.futureDue { fresh?.futureDue = coming }
+        graphs = fresh
     }
 
     private func content(_ graphs: Anki_Stats_GraphsResponse) -> some View {

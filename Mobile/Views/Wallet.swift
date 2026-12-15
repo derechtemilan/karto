@@ -10,6 +10,7 @@ struct Wallet: View {
     var pull: CGFloat = 0
     let open: (Int64) -> Void
     @State private var front: Int64?
+    @State private var tones: [Int64: Int] = [:]
 
     /// Mehr würden die offene Karte vom Bildschirm schieben.
     static let limit = 5
@@ -26,6 +27,20 @@ struct Wallet: View {
 
     var body: some View {
         let order = order
+        stack(order)
+            .modifier(Height(animatableData: CGFloat(max(0, order.count - 1)) * Self.edge + (decks.isEmpty ? 150 : Self.height)))
+            // Die Liste verkleinert ihre Zeile sofort und setzt den Inhalt mittig. Ohne Anheften oben rutschten die Karten beim Archivieren kurz in den Titel.
+            .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+            .sensoryFeedback(.selection, trigger: front)
+            .onChange(of: decks.map(\.id), initial: true) { _, ids in
+                // Wer schon da war, behält seinen Ton. Neue bekommen einen freien.
+                var next = tones.filter { ids.contains($0.key) }
+                for id in ids.sorted() where next[id] == nil { next[id] = Self.tones.indices.first { !next.values.contains($0) } ?? 0 }
+                tones = next
+            }
+    }
+
+    private func stack(_ order: [Deck]) -> some View {
         ZStack(alignment: .top) {
             // Feste Reihenfolge der Ansichten, nur Platz und Ebene ändern sich. So gleiten die Karten.
             ForEach(decks) { deck in
@@ -37,8 +52,6 @@ struct Wallet: View {
             if decks.isEmpty { done }
         }
         .frame(maxWidth: .infinity, alignment: .top)
-        .frame(height: CGFloat(max(0, order.count - 1)) * Self.edge + (decks.isEmpty ? 150 : Self.height), alignment: .top)
-        .sensoryFeedback(.selection, trigger: front)
     }
 
     private func card(_ deck: Deck, isFront: Bool) -> some View {
@@ -50,6 +63,11 @@ struct Wallet: View {
                 if isFront { Icon(.right, size: 22).opacity(0.4).padding(.trailing, -7) } else { Text(deck.ready, format: .number).font(.headline.monospacedDigit()) }
             }
             .frame(height: Self.edge)
+            // Halten öffnet das Menü. `contextMenu` bleibt im Kopf einer Liste ohne Wirkung.
+            .overlay {
+                Menu { ArchiveButton(deck: deck) } label: { Color.clear.contentShape(.rect) } primaryAction: { tap(deck, isFront) }
+                    .padding(.horizontal, -Self.inset).accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 0) { figure(deck.new, "Neu"); figure(deck.learn, "Lernen"); figure(deck.due, "Fällig") }
                 Spacer(minLength: 0)
@@ -65,11 +83,15 @@ struct Wallet: View {
         .background(tone(deck), in: Self.shape)
         .overlay { Self.shape.strokeBorder(.white.opacity(0.14), lineWidth: 0.5) }
         .contentShape(Self.shape)
-        .onTapGesture { if isFront { open(deck.id) } else { withAnimation(still ? nil : .spring(duration: 0.45, bounce: 0.22)) { front = deck.id } } }
+        .onTapGesture { tap(deck, isFront) }
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(deck.name), \(deck.ready.asCards)").accessibilityAddTraits(.isButton)
-        .accessibilityAction { if isFront { open(deck.id) } else { front = deck.id } }
+        .accessibilityAction { tap(deck, isFront) }
+        .accessibilityAction(named: "Archivieren") { library.toggleArchive(deck) }
+    }
+    private func tap(_ deck: Deck, _ isFront: Bool) {
+        if isFront { open(deck.id) } else { withAnimation(still ? nil : .spring(duration: 0.45, bounce: 0.22)) { front = deck.id } }
     }
 
     /// Beim Aufziehen zeigen die hinteren Karten gedämpft, was auf ihnen steht.
@@ -101,8 +123,12 @@ struct Wallet: View {
     }
 
     /// Grün aus dem Logo in fünf Tönen. Ein Stapel behält seinen Ton, egal wo er liegt.
-    static let tones: [Color] = [0x1F6650, 0x2A8565, 0x17493A, 0x2C6F66, 0x113B3B].map { Color(red: Double($0 >> 16 & 255) / 255, green: Double($0 >> 8 & 255) / 255, blue: Double($0 & 255) / 255) }
-    private func tone(_ deck: Deck) -> Color {
-        Self.tones[(decks.map(\.id).sorted().firstIndex(of: deck.id) ?? 0) % Self.tones.count]
-    }
+    private static let tones: [Color] = [0x1F6650, 0x2A8565, 0x17493A, 0x2C6F66, 0x113B3B].map { Color(red: Double($0 >> 16 & 255) / 255, green: Double($0 >> 8 & 255) / 255, blue: Double($0 & 255) / 255) }
+    private func tone(_ deck: Deck) -> Color { Self.tones[tones[deck.id] ?? (decks.map(\.id).sorted().firstIndex(of: deck.id) ?? 0) % Self.tones.count] }
+}
+
+/// Gibt die Höhe Bild für Bild weiter. Eine gewöhnliche Animation sähe die Liste nicht, sie rückte alles darunter sofort auf.
+private struct Height: ViewModifier, Animatable {
+    var animatableData: CGFloat
+    func body(content: Content) -> some View { content.frame(height: animatableData, alignment: .top) }
 }

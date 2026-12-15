@@ -4,7 +4,7 @@ import Foundation
 /// Archivierte Stapel liegen unter einem eigenen Anki-Stapel. Karten und Lernstand bleiben, wie sie sind,
 /// nur zählt der Stapel nirgends mehr mit. Auch Anki selbst zeigt ihn dann unter „Archiv“.
 extension Library {
-    static let archiveKey = "kartoArchive"
+    nonisolated static let archiveKey = "kartoArchive"
 
     func isArchived(_ deck: Deck) -> Bool { archiveRoot.map { deck.path.hasPrefix($0.path + "::") } ?? false }
     /// Suche, die alles außer dem Archiv meint.

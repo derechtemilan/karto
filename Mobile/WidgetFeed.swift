@@ -14,7 +14,7 @@ enum WidgetFeed {
 
     static func snapshot(_ library: Library) async -> WidgetSnapshot? {
         guard let graphs = await library.graphs() else { return nil }
-        let stats = StudyStats(graphs, days: 30), pace = stats.pace, count = days
+        let stats = StudyStats(graphs, days: 30), pace = stats.pace, count = days, hidden = library.archiveRoot?.id
         let coming = try? await library.client.runAsync { client -> [WidgetSnapshot.Day] in
             // Der Tag wechselt zur eingestellten Uhrzeit, nicht um Mitternacht.
             let next = Date(timeIntervalSince1970: TimeInterval(try client.schedTimingToday().nextDayAt))
@@ -22,7 +22,7 @@ enum WidgetFeed {
                 let start = Calendar.current.date(byAdding: .day, value: offset - 1, to: next)!
                 var request = Anki_Decks_DeckTreeRequest()
                 request.now = Int64((offset == 0 ? Date.now : start).timeIntervalSince1970)
-                let decks = try client.deckTree(request).children
+                let decks = try client.deckTree(request).children.filter { $0.deckID != hidden }
                 let new = decks.reduce(0) { $0 + Int($1.newCount) }, learn = decks.reduce(0) { $0 + Int($1.learnCount) }, due = decks.reduce(0) { $0 + Int($1.reviewCount) }
                 // Wiederholungen zuerst, wie auf der Startseite.
                 let first = decks.filter { $0.newCount + $0.learnCount + $0.reviewCount > 0 }

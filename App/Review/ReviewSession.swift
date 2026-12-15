@@ -91,13 +91,21 @@ final class ReviewSession {
     }
     func tick(_ seconds: TimeInterval) {
         // Nur die offene Runde zählt, die Zeit ist für alle dieselbe.
-        guard library.session === self, limit > 0, queued != nil, !resting, !paused, !library.hasModal, Menus.shared.owner == nil else { return }
+        guard library.session === self, limit > 0, queued != nil, !resting, !paused, !covered else { return }
         library.studyTime.spent += seconds; library.studyTime.day = library.studyTime.spent == seconds ? library.studyDay : library.studyTime.day
         // Auch nach einem Absturz fehlen höchstens ein paar Sekunden.
         unsaved += seconds
         if unsaved >= 10 { saveTime() }
     }
     private func saveTime() { unsaved = 0; library.saveStudyTime() }
+    /// Liegt etwas über der Karte?
+    private var covered: Bool {
+        #if os(macOS)
+        library.hasModal || Menus.shared.owner != nil
+        #else
+        library.keysBusy
+        #endif
+    }
 
     /// Hält Lernzeit, Kartenzeit, Ton und automatisches Aufdecken an. Wer weiterlernt, hebt die Pause auf.
     func setPaused(_ on: Bool) {

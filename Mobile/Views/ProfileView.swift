@@ -188,8 +188,8 @@ struct LimitSheet: View {
             }
             .navigationTitle("Tageslimits").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen", role: .cancel) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Sichern", role: .confirm) { save() } }
+                ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } label: { Label("Abbrechen", glyph: .close) } }
+                ToolbarItem(placement: .confirmationAction) { Button(role: .confirm) { save() } label: { Label("Sichern", glyph: .check) } }
             }
             .onChange(of: own) { if !own { new = Int(draft.config.newPerDay); reviews = Int(draft.config.reviewsPerDay) } }
         }

@@ -57,7 +57,7 @@ struct ExamPlan: Equatable {
 }
 
 extension Library {
-    static let examKey = "kartoExams"
+    nonisolated static let examKey = "kartoExams"
 
     func exam(for deck: Int64) -> Exam? { examBook.exams.first { $0.deck == deck } }
     /// Prüfung, die für einen Stapel gilt: seine eigene oder die des nächsten Oberstapels. Weggelassene Kapitel gehören nicht dazu.
@@ -193,7 +193,9 @@ extension Library {
             return id
         }
         guard let id else { return }
+        #if os(macOS)
         go(.deck(exam.deck))
+        #endif
         session = ReviewSession(library: self, deckID: id)
     }
     /// Räumt den Auswahlstapel weg. Offene Karten liegen danach wieder in ihrem Stapel.

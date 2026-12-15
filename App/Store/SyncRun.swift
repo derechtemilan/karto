@@ -21,6 +21,10 @@ struct SyncState: Codable, Sendable {
     var last: Double?
     /// Ein Abgleich hat begonnen, sein Ergebnis ist aber noch nicht hochgeladen. Optional, damit alte Dateien lesbar bleiben.
     var pending: Bool?
+    /// Prüfungstermine nach früheren Abgleichen, je Kennung. `examOrder` nennt die Kennungen, die älteste zuerst.
+    var exams: [String: [Exam]]?
+    var examOrder: [String]?
+    var examStamp: String?
 }
 
 /// Ein Stand der Sammlung in der Cloud. Jeder Sync legt einen neuen an, überschrieben wird nie.
@@ -158,6 +162,7 @@ struct SyncRun: Sendable {
         state.pending = true
         try save(state)
 
+        let mine = try stampExams(state), theirs = serverSettings()
         let password = UUID().uuidString
         let server = try AnkiSyncServer(folder: serverRoot, user: Self.user, password: password)
         do {
@@ -183,6 +188,10 @@ struct SyncRun: Sendable {
                 full.auth = auth; full.upload = upload
                 try client.fullUploadOrDownload(full)
             }
+            if upload == nil {
+                let archive = try keepArchive([mine.archive, theirs.archive].compactMap { $0 }), exams = try keepExams(mine, theirs, state)
+                if archive || exams { _ = try client.syncCollection(request) }
+            }
             if media {
                 do { try client.syncMedia(auth); try await waitForMedia() }
                 catch { warning = "Bilder und Audio: \(error.localizedDescription)" }
@@ -199,6 +208,7 @@ struct SyncRun: Sendable {
         } else {
             state.basis = head?.name; state.basisTime = start; state.confirmedTime = start
         }
+        noteExams(&state)
         state.pending = nil
         state.usn = stamp()?.usn
         state.last = Date.now.timeIntervalSince1970
@@ -274,6 +284,94 @@ struct SyncRun: Sendable {
             try db.run("update main.cards set id = \(last) where id = \(id); update main.revlog set cid = \(last), usn = -1 where cid = \(id)")
         }
         try db.run("commit")
+    }
+
+    // MARK: Einstellungen
+
+    /// Anki überträgt Einstellungen nur als Ganzes, das zuletzt geänderte Gerät gewinnt. Archiv und Prüfungstermine liegen dort,
+    /// und ohne Nachhelfen verschwände ein Termin, sobald das andere Gerät danach noch eine Karte beantwortet. Karto merkt sich darum
+    /// beide Seiten vor dem Abgleich und führt sie danach zusammen.
+    private struct Settings {
+        var archive: Int64?
+        var book = ExamBook()
+        /// Kennung des Stands der Termine. Daran ist zu sehen, ob ein Gerät eine Änderung schon kannte, als es seine Einstellungen hochlud.
+        var stamp = ""
+    }
+    private static let stampKey = "kartoExamsStand"
+    private static let stampsKept = 20
+
+    private static func settings(_ read: (String) -> Data?) -> Settings {
+        Settings(archive: read(Library.archiveKey).flatMap { Int64(String(decoding: $0, as: UTF8.self)) },
+                 book: read(Library.examKey).flatMap { try? JSONDecoder().decode(ExamBook.self, from: $0) } ?? ExamBook(),
+                 stamp: read(stampKey).flatMap { try? JSONDecoder().decode(String.self, from: $0) } ?? "")
+    }
+    private func localSettings() -> Settings {
+        Self.settings { name in var key = Anki_Generic_String(); key.val = name; return try? client.getConfigJson(key).json }
+    }
+    private func serverSettings() -> Settings {
+        let db = try? SQLiteFile(serverFolder.appending(path: "collection.anki2"), readOnly: true)
+        return Self.settings { name in (try? db?.text("select cast(val as text) from config where key = '\(name)'"))?.first?.first.flatMap { $0 }.map { Data($0.utf8) } }
+    }
+    private func write(_ name: String, _ value: Data) throws {
+        var request = Anki_Config_SetConfigJsonRequest(); request.key = name; request.valueJson = value
+        try client.setConfigJsonNoUndo(request)
+    }
+    private func setStamp(_ stamp: String) throws { try write(Self.stampKey, JSONEncoder().encode(stamp)) }
+
+    /// Termine, die seit dem letzten Abgleich hier geändert wurden, bekommen eine neue Kennung.
+    private func stampExams(_ state: SyncState) throws -> Settings {
+        var mine = localSettings()
+        if !Self.same(mine.book.exams, state.exams?[mine.stamp] ?? []) { mine.stamp = UUID().uuidString; try setStamp(mine.stamp) }
+        return mine
+    }
+    private static func same(_ a: [Exam], _ b: [Exam]) -> Bool { a.sorted { $0.deck < $1.deck } == b.sorted { $0.deck < $1.deck } }
+
+    /// true heißt: Etwas wurde gerichtet und muss noch einmal übertragen werden.
+    private func keepExams(_ mine: Settings, _ theirs: Settings, _ state: SyncState) throws -> Bool {
+        let now = localSettings()
+        // Stand, von dem das andere Gerät ausging. Kennt es die letzte Änderung von hier noch nicht, fehlt ihm ein Termin nur, gelöscht hat es ihn nicht.
+        let base = state.exams?[theirs.stamp] ?? state.examStamp.flatMap { state.exams?[$0] } ?? []
+        func find(_ id: Int64, _ exams: [Exam]) -> Exam? { exams.first { $0.deck == id } }
+        let merged = Set((base + mine.book.exams + theirs.book.exams).map(\.deck)).sorted().compactMap { id -> Exam? in
+            let old = find(id, base), here = find(id, mine.book.exams), there = find(id, theirs.book.exams)
+            return here == old ? there : there == old ? here : find(id, now.book.exams)
+        }
+        let stamp = Self.same(merged, theirs.book.exams) ? theirs.stamp : Self.same(merged, mine.book.exams) ? mine.stamp : UUID().uuidString
+        guard !Self.same(merged, now.book.exams) || stamp != now.stamp else { return false }
+        var book = now.book
+        book.exams = merged
+        // Heute gesetzte Limits beider Seiten bleiben bekannt, sonst hielte Karto sie für selbst eingestellte.
+        for other in [mine.book, theirs.book] where other.day == book.day { book.limits.merge(other.limits) { kept, _ in kept } }
+        if book.limits.isEmpty, let other = [mine.book, theirs.book].max(by: { $0.day < $1.day }), other.day > book.day { book.day = other.day; book.limits = other.limits }
+        book.round = book.round ?? mine.book.round ?? theirs.book.round
+        try write(Library.examKey, JSONEncoder().encode(book))
+        try setStamp(stamp)
+        return true
+    }
+    /// Merkt sich die Termine nach dem Abgleich unter ihrer Kennung.
+    private func noteExams(_ state: inout SyncState) {
+        let now = localSettings()
+        var order = (state.examOrder ?? []).filter { $0 != now.stamp } + [now.stamp], known = state.exams ?? [:]
+        known[now.stamp] = now.book.exams
+        while order.count > Self.stampsKept { known[order.removeFirst()] = nil }
+        state.exams = known; state.examOrder = order; state.examStamp = now.stamp
+    }
+
+    /// Hält fest, welcher Stapel das Archiv ist. Sonst stünden seine Karten wieder überall an.
+    private func keepArchive(_ known: [Int64]) throws -> Bool {
+        guard !known.isEmpty else { return false }
+        let present = try client.deckTree(.init()).children.filter { known.contains($0.deckID) }, current = localSettings().archive
+        // Haben beide Geräte gleichzeitig ihr erstes Archiv angelegt, liegen alle Stapel unter einem davon. Das andere ist leer.
+        guard let root = present.first(where: { !$0.children.isEmpty }) ?? present.first else { return false }
+        let spare = present.filter { $0.deckID != root.deckID && $0.children.isEmpty && $0.totalIncludingChildren == 0 }
+        guard current != root.deckID || !spare.isEmpty else { return false }
+        if current != root.deckID { try write(Library.archiveKey, Data(String(root.deckID).utf8)) }
+        if !spare.isEmpty {
+            var r = Anki_Decks_DeckIds(); r.dids = spare.map(\.deckID); _ = try client.removeDecks(r)
+            // Auf der anderen Seite heißt dieses Archiv wegen des doppelten Namens „Archiv+“. Hin und zurück umbenannt, geht der richtige Name noch einmal mit.
+            for name in [root.name + " neu", root.name] { var r = Anki_Decks_RenameDeckRequest(); r.deckID = root.deckID; r.newName = name; _ = try client.renameDeck(r) }
+        }
+        return true
     }
 
     private func isEmpty() throws -> Bool {

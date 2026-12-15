@@ -19,6 +19,8 @@ final class Account {
 
     private(set) var session: Session?
     private(set) var busy = false
+    /// Google erscheint erst, wenn es auf dem Server eingerichtet ist.
+    private(set) var google = false
     var problem: String?
 
     @ObservationIgnored private let file: URL
@@ -76,8 +78,12 @@ final class Account {
 
     // MARK: Sitzung
 
-    /// Erneuert eine abgelaufene Sitzung beim Start.
-    func check() async { if session != nil { _ = try? await token() } }
+    /// Prüft, was der Server anbietet, und erneuert die Sitzung, wenn nötig.
+    func check() async {
+        if session != nil { _ = try? await token() }
+        struct Settings: Decodable { let external: [String: Bool] }
+        if let data = try? await call("settings", nil), let settings = try? JSONDecoder().decode(Settings.self, from: data) { google = settings.external["google"] == true }
+    }
 
     /// Gültiger Zugang für Anfragen. Mehrere Aufrufe zugleich teilen sich eine Erneuerung.
     func token() async throws -> String {

@@ -19,8 +19,8 @@ struct HomeView: View {
             Tab(value: .stats) { StatsPage() } label: { TabLabel("Statistik", .pie, page == .stats) }
             Tab(value: .profile) { ProfileView() } label: { TabLabel("Konto", .user, page == .profile) }
         }
-        .fullScreenCover(isPresented: Binding { library.session != nil } set: { if !$0 { library.session?.end() } }) { StudyHost() }
-        .sheet(item: $flow.file) { file in ImportSheet(file: file).onDisappear { flow.drop(file) } }
+        .fullScreenCover(isPresented: Binding { library.session != nil } set: { if !$0 { library.session?.end() } }) { StudyHost().scrollIndicators(.hidden) }
+        .sheet(item: $flow.file) { file in ImportSheet(file: file).scrollIndicators(.hidden).onDisappear { flow.drop(file) } }
         .fileImporter(isPresented: $flow.picking, allowedContentTypes: Self.types) { result in
             if case .success(let url) = result { take(url) }
         }

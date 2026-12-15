@@ -135,6 +135,8 @@ final class Sync {
                 library.reload()
                 last = state.last.map { Date(timeIntervalSince1970: $0) }
                 syncedRevision = edited ? -1 : library.revision
+                // Ein Termin vom anderen Gerät gilt auch hier sofort.
+                library.refreshExams()
                 if !quiet, library.busy == "Wird synchronisiert" { library.busy = nil; library.toast = "Synchronisiert" }
             }
         } catch {

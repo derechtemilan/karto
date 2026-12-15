@@ -55,7 +55,8 @@ struct SearchResults: View {
         try? await Task.sleep(for: .milliseconds(200))
         guard !Task.isCancelled else { return }
         var request = Anki_Search_SearchRequest()
-        request.search = search; request.order.builtin.column = "noteFld"
+        // Archivierte Karten bleiben draußen, wie überall sonst.
+        request.search = [search, library.activeScope].filter { !$0.isEmpty }.joined(separator: " "); request.order.builtin.column = "noteFld"
         // Halb getippte Suchen sind oft noch ungültig, das ist kein Fehler.
         let ids = (try? await library.client.runAsync { [request] in try $0.searchCards(request).ids }) ?? []
         guard !Task.isCancelled else { return }
