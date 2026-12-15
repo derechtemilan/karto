@@ -69,6 +69,7 @@ final class StudyTests: XCTestCase {
         let found = await WidgetFeed.snapshot(library), snapshot = try XCTUnwrap(found)
         XCTAssertEqual(snapshot.days.count, 8)
         XCTAssertEqual(snapshot.days[0].left, library.totalReady); XCTAssertEqual(snapshot.days[0].new, library.decks.reduce(0) { $0 + $1.new })
+        XCTAssertEqual(snapshot.days[0].decks?.reduce(0) { $0 + $1.left }, library.totalReady)
         XCTAssertLessThanOrEqual(snapshot.days[0].start, .now); XCTAssertGreaterThan(snapshot.days[1].start, .now)
         XCTAssertEqual(snapshot.answers.first, 3); XCTAssertEqual(snapshot.streak, 1)
         // Morgen hält die Serie noch, übermorgen ist sie gerissen.

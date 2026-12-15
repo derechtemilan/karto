@@ -5,8 +5,11 @@ struct WidgetSnapshot: Codable, Equatable {
     struct Day: Codable, Equatable {
         let start: Date
         let new: Int, learn: Int, due: Int, minutes: Int
+        /// Die wichtigsten Stapel, in der Reihenfolge der Startseite. Fehlt in Dateien älterer Versionen.
+        var decks: [Deck]?
         var left: Int { new + learn + due }
     }
+    struct Deck: Codable, Equatable { let name: String; let left: Int }
     /// Heute und die nächsten Tage. So stimmen die Zahlen morgens auch dann, wenn die App noch nicht offen war.
     let days: [Day]
     /// Antworten je Tag, heute zuerst.

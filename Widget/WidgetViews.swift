@@ -14,21 +14,46 @@ extension Int {
     var asMinutes: String { self == 1 ? "1 Minute" : "\(self) Minuten" }
 }
 
-// MARK: Klein
+// MARK: Karten übrig, klein und länglich
 
 struct LeftView: View {
+    @Environment(\.widgetFamily) private var family
     let snapshot: WidgetSnapshot
     var body: some View {
-        let today = snapshot.days[0]
-        VStack(alignment: .leading, spacing: 0) {
-            if today.left == 0 { Finished(next: snapshot.days.dropFirst().first) } else {
-                Text(today.left, format: .number).font(Look.display(52)).lineLimit(1).minimumScaleFactor(0.5).frame(height: 54, alignment: .leading).widgetAccentable()
-                Text(today.left.asCardsLeft).font(.subheadline.weight(.medium)).opacity(0.8)
-                Spacer(minLength: 4)
-                Counts(day: today, large: false)
+        let today = snapshot.days[0], wide = family == .systemMedium, decks = wide ? today.decks ?? [] : []
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
+                if today.left == 0 { Finished(next: snapshot.days.dropFirst().first) } else {
+                    Text(today.left, format: .number).font(Look.display(52)).lineLimit(1).minimumScaleFactor(0.5).frame(height: 54, alignment: .leading).widgetAccentable()
+                    Text(today.left.asCardsLeft).font(.subheadline.weight(.medium)).opacity(0.8)
+                    Spacer(minLength: 4)
+                    if wide { Text("Etwa \(today.minutes.asMinutes)").font(.footnote).opacity(0.75).lineLimit(1).minimumScaleFactor(0.8) } else { Counts(day: today, large: false) }
+                }
+            }
+            .frame(maxWidth: decks.isEmpty ? .infinity : 104, maxHeight: .infinity, alignment: .topLeading)
+            if !decks.isEmpty { DeckStack(decks: decks) }
+        }
+        .foregroundStyle(.white)
+    }
+}
+
+/// Die wichtigsten Stapel als kleine Karten, wie im Wallet der App.
+private struct DeckStack: View {
+    let decks: [WidgetSnapshot.Deck]
+    var body: some View {
+        VStack(spacing: 6) {
+            ForEach(decks.indices, id: \.self) { i in
+                HStack(spacing: 8) {
+                    Text(decks[i].name).font(.footnote.weight(.medium)).minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                    Text(decks[i].left, format: .number).font(.footnote.weight(.semibold).monospacedDigit()).layoutPriority(1)
+                }
+                .lineLimit(1).padding(.horizontal, 11).frame(maxWidth: .infinity, maxHeight: 40)
+                .background(.white.opacity(0.13), in: .rect(cornerRadius: 12, style: .continuous))
+                .accessibilityElement(children: .combine)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).foregroundStyle(.white)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 

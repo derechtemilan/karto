@@ -24,7 +24,11 @@ enum WidgetFeed {
                 request.now = Int64((offset == 0 ? Date.now : start).timeIntervalSince1970)
                 let decks = try client.deckTree(request).children
                 let new = decks.reduce(0) { $0 + Int($1.newCount) }, learn = decks.reduce(0) { $0 + Int($1.learnCount) }, due = decks.reduce(0) { $0 + Int($1.reviewCount) }
-                return .init(start: start, new: new, learn: learn, due: due, minutes: StudyStats.minutes(new: new, learn: learn, due: due, seconds: pace))
+                // Wiederholungen zuerst, wie auf der Startseite.
+                let first = decks.filter { $0.newCount + $0.learnCount + $0.reviewCount > 0 }
+                    .sorted { ($0.learnCount + $0.reviewCount, $0.newCount) > ($1.learnCount + $1.reviewCount, $1.newCount) }
+                    .prefix(3).map { WidgetSnapshot.Deck(name: $0.name, left: Int($0.newCount + $0.learnCount + $0.reviewCount)) }
+                return .init(start: start, new: new, learn: learn, due: due, minutes: StudyStats.minutes(new: new, learn: learn, due: due, seconds: pace), decks: first)
             }
         }
         guard let coming else { return nil }

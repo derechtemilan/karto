@@ -30,7 +30,7 @@ struct LeftWidget: Widget {
         StaticConfiguration(kind: "left", provider: Provider()) { entry in
             Filled(entry: entry) { LeftView(snapshot: $0) }.containerBackground(Look.green, for: .widget)
         }
-        .configurationDisplayName("Karten übrig").description("Wie viele Karten heute noch warten.").supportedFamilies([.systemSmall])
+        .configurationDisplayName("Karten übrig").description("Wie viele Karten heute noch warten.").supportedFamilies([.systemSmall, .systemMedium])
     }
 }
 
@@ -65,6 +65,6 @@ private struct Filled<Content: View>: View {
 extension WidgetSnapshot {
     /// Für die Vorschau in der Widget-Auswahl.
     static let sample = WidgetSnapshot(
-        days: [.init(start: Calendar.current.startOfDay(for: .now), new: 20, learn: 4, due: 17, minutes: 9)],
+        days: [.init(start: Calendar.current.startOfDay(for: .now), new: 20, learn: 4, due: 17, minutes: 9, decks: [.init(name: "Spanisch", left: 23), .init(name: "Biologie", left: 12), .init(name: "Hauptstädte", left: 6)])],
         answers: (0..<200).map { day in day % 11 == 7 || day > 160 ? 0 : 12 + (day * 37) % 41 }, retention: 0.92)
 }
