@@ -1,6 +1,6 @@
 # Eigener Kern für das iPhone: Plan
 
-Stand 15.12.2026. Noch nichts umgesetzt, gebaut wird nach Freigabe. Keine Rechtsberatung.
+Stand 15.12.2026. Etappe 0 bis 2 sind umgesetzt, Ergebnisse in `docs/messungen/`. Als Nächstes steht die Entscheidung über Etappe 3 an. Keine Rechtsberatung.
 
 ## Ziel
 
@@ -44,10 +44,11 @@ Alles, was es frei gibt, übernehmen wir, statt es nachzubauen. Geprüft in den 
 | Datenbank | `rusqlite` mit SQLite | MIT, SQLite ist gemeinfrei |
 | Anki-Pakete entpacken | `zip`, `zstd` | MIT, BSD-3-Clause |
 | Binärfelder lesen und schreiben | `prost`, mit eigener Beschreibung der Felder | Apache-2.0 |
-| Zeit, Zufall, Textsuche | `chrono`, `rand`, `regex` | MIT oder Apache-2.0 |
+| Zufall | `rand` | MIT oder Apache-2.0 |
 | Formeln | MathJax, schon eingebaut | Apache-2.0 |
 
 - `swift-fsrs` (MIT) wäre die Alternative in Swift. `fsrs` passt besser, weil exakt dieselbe Rechnung läuft wie heute.
+- `fsrs` zieht `priority-queue` nach (LGPL oder MPL). `KartoCore` ersetzt es durch eigenen Code, gebraucht wird es nur für eine Simulation, die Karto nicht nutzt.
 - `fsrs` liefert nur die Gedächtnisrechnung. Lernschritte, Tageslimits, Reihenfolge, Streuung und Widerrufen bauen wir selbst.
 - Ein Prüfschritt (`cargo-deny`) lässt nur freigegebene Lizenzen zu, auch bei indirekten Abhängigkeiten.
 - Die Hinweise der Lizenzen stehen in der App unter „Über Karto“.
