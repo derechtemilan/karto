@@ -8,3 +8,5 @@ Karto.xcodeproj/
 App/Info.plist
 Packages/AnkiCore/Frameworks/
 Packages/AnkiCore/Sources/AnkiCore/Generated/
+Mobile/Info.plist
+Mobile/Team.xcconfig

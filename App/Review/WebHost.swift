@@ -3,6 +3,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
 
+#if os(macOS)
+typealias NativeColor = NSColor
+#else
+typealias NativeColor = UIColor
+#endif
+
 /// Liefert die aktuelle Seite, Medien der Sammlung und MathJax. Kein Zugriff auf andere Dateien.
 final class MediaScheme: NSObject, WKURLSchemeHandler {
     var page = ""
@@ -47,16 +53,31 @@ final class MediaScheme: NSObject, WKURLSchemeHandler {
     }
 }
 
+/// Hält den Controller nur schwach, sonst bliebe er über die Webansicht für immer bestehen.
+private final class ReadySignal: NSObject, WKScriptMessageHandler {
+    weak var controller: CardWebController?
+    init(_ controller: CardWebController) { self.controller = controller }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        MainActor.assumeIsolated { self.controller?.ready() }
+    }
+}
+
 @MainActor
 final class CardWebController: NSObject, WKNavigationDelegate {
     let scheme: MediaScheme
     let web: WKWebView
     var onPlay: ((Bool, Int) -> Void)?
     /// Hintergrund der Karte, damit die Umgebung dieselbe Farbe annehmen kann.
-    var onBackground: ((NSColor?) -> Void)?
+    var onBackground: ((NativeColor?) -> Void)?
     /// Höhe des Inhalts, für Karten im Chat.
     var onHeight: ((CGFloat) -> Void)?
     private var serial = 0
+    #if os(iOS)
+    var onTap: (() -> Void)?
+    fileprivate var insets: [CGFloat] = []
+    /// Bild der vorigen Karte. Liegt über der Webansicht, bis die neue Karte fertig gesetzt ist.
+    private var cover: UIView?
+    #endif
 
     init(media: URL, scrolls: Bool = true) {
         scheme = MediaScheme(media: media)
@@ -64,14 +85,32 @@ final class CardWebController: NSObject, WKNavigationDelegate {
         config.setURLSchemeHandler(scheme, forURLScheme: "karto-card")
         config.websiteDataStore = .nonPersistent()
         config.mediaTypesRequiringUserActionForPlayback = []
+        #if os(macOS)
         web = scrolls ? WKWebView(frame: .zero, configuration: config) : StillWebView(frame: .zero, configuration: config)
         super.init()
         web.setValue(false, forKey: "drawsBackground")
+        #else
+        config.allowsInlineMediaPlayback = true
+        web = WKWebView(frame: .zero, configuration: config)
+        super.init()
+        web.isOpaque = false; web.backgroundColor = .clear; web.scrollView.backgroundColor = .clear
+        // Die Abstände zu den schwebenden Leisten stehen im Stil der Seite.
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.scrollView.isScrollEnabled = scrolls
+        web.allowsLinkPreview = false
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        tap.delegate = self
+        web.addGestureRecognizer(tap)
+        #endif
         web.navigationDelegate = self
+        config.userContentController.add(ReadySignal(self), name: "kartoReady")
     }
 
     func show(_ html: String) {
         guard html != scheme.page else { return }
+        #if os(iOS)
+        hold()
+        #endif
         scheme.page = html
         serial += 1
         web.load(URLRequest(url: URL(string: "karto-card://card/?\(serial)")!))
@@ -88,9 +127,23 @@ final class CardWebController: NSObject, WKNavigationDelegate {
         let script = "[document.documentElement, document.body].map(e => getComputedStyle(e).backgroundColor).find(c => !/, 0\\)$|transparent/.test(c)) ?? ''"
         webView.evaluateJavaScript(script) { value, _ in
             let numbers = (value as? String ?? "").matches(of: /[\d.]+/).compactMap { Double($0.output) }
-            onBackground(numbers.count >= 3 ? NSColor(srgbRed: numbers[0] / 255, green: numbers[1] / 255, blue: numbers[2] / 255, alpha: 1) : nil)
+            onBackground(numbers.count >= 3 ? Self.color(numbers.map { $0 / 255 }) : nil)
         }
     }
+    private static func color(_ rgb: [Double]) -> NativeColor {
+        #if os(macOS)
+        NSColor(srgbRed: rgb[0], green: rgb[1], blue: rgb[2], alpha: 1)
+        #else
+        UIColor(red: rgb[0], green: rgb[1], blue: rgb[2], alpha: 1)
+        #endif
+    }
+    /// Die Seite meldet sich, sobald Formeln gesetzt sind und nichts mehr springt.
+    fileprivate func ready() {
+        #if os(iOS)
+        reveal()
+        #endif
+    }
+
     func typedAnswer() async -> String? {
         try? await web.evaluateJavaScript("document.getElementById('typeans')?.value ?? ''") as? String
     }
@@ -104,13 +157,24 @@ final class CardWebController: NSObject, WKNavigationDelegate {
             return .cancel
         case "https", "http":
             if action.targetFrame?.isMainFrame == false { return .allow }
-            if action.navigationType == .linkActivated { NSWorkspace.shared.open(url) }
+            if action.navigationType == .linkActivated { Self.open(url) }
             return .cancel
         default: return .cancel
         }
     }
 }
 
+private extension CardWebController {
+    static func open(_ url: URL) {
+        #if os(macOS)
+        NSWorkspace.shared.open(url)
+        #else
+        UIApplication.shared.open(url)
+        #endif
+    }
+}
+
+#if os(macOS)
 /// Gibt das Scrollen an den Chat weiter.
 private final class StillWebView: WKWebView {
     override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
@@ -134,18 +198,105 @@ struct CardSnippet: View {
     }
 }
 
+#endif
+
+#if os(macOS)
 struct CardWebView: NSViewRepresentable {
     let controller: CardWebController
     let html: String
     func makeNSView(context: Context) -> WKWebView { controller.web }
     func updateNSView(_ view: WKWebView, context: Context) { controller.show(html) }
 }
+#else
+struct CardWebView: UIViewRepresentable {
+    let controller: CardWebController
+    let html: String
+    // Ein eigener Rahmen, weil SwiftUI die Ansicht beim Übergang neu anlegen kann. Die Webansicht zieht dann mit um.
+    func makeUIView(context: Context) -> UIView { UIView() }
+    func updateUIView(_ view: UIView, context: Context) {
+        let web = controller.web
+        if web.superview !== view {
+            view.subviews.forEach { $0.removeFromSuperview() }
+            web.frame = view.bounds; web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.addSubview(web)
+        }
+        controller.show(html)
+    }
+}
+
+extension UIColor {
+    /// Helle Karten brauchen dunkle Bedienelemente und umgekehrt, egal welches Aussehen die App hat.
+    var scheme: ColorScheme {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+        getRed(&r, green: &g, blue: &b, alpha: nil)
+        return 0.299 * r + 0.587 * g + 0.114 * b > 0.55 ? .light : .dark
+    }
+}
+
+extension CardWebController: UIGestureRecognizerDelegate {
+    private static var warm: CardWebController?
+    /// Startet WebKit im Voraus und lädt das Formelskript einmal, damit schon die erste Karte sofort fertig ist.
+    static func warmUp(media: URL) {
+        guard warm == nil else { return }
+        warm = CardWebController(media: media)
+        warm?.show(#"<!doctype html><title></title><script src="/__karto/mathjax.js" async></script>"#)
+    }
+
+    /// Hält die gezeigte Karte als Bild fest, solange die nächste lädt. So gibt es weder leeren Grund noch springende Formeln.
+    fileprivate func hold() {
+        guard cover == nil, !scheme.page.isEmpty, web.window != nil, let host = web.superview,
+              let still = web.snapshotView(afterScreenUpdates: false) else { return }
+        still.frame = web.frame
+        // Tippen geht durch das Bild hindurch an die Karte.
+        still.isUserInteractionEnabled = false
+        host.addSubview(still)
+        cover = still
+        // Falls die Seite sich nie meldet, etwa bei kaputten Vorlagen.
+        Task { [weak self, weak still] in
+            try? await Task.sleep(for: .seconds(2))
+            if let self, let still, self.cover === still { self.reveal() }
+        }
+    }
+    fileprivate func reveal() {
+        guard let still = cover else { return }
+        cover = nil
+        UIView.animate(withDuration: 0.12, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { still.alpha = 0 } completion: { _ in still.removeFromSuperview() }
+    }
+
+    /// Platz für schwebende Leisten. Die Karte läuft darunter durch, ihr Inhalt beginnt erst danach.
+    func inset(top: CGFloat, bottom: CGFloat) {
+        guard insets != [top, bottom] else { return }
+        insets = [top, bottom]
+        let script = "(s=>{s.setProperty('--top','\(top)px');s.setProperty('--bottom','\(bottom)px')})(document.documentElement.style)"
+        let scripts = web.configuration.userContentController
+        scripts.removeAllUserScripts()
+        scripts.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        web.evaluateJavaScript(script)
+        web.scrollView.verticalScrollIndicatorInsets = .init(top: top, left: 0, bottom: bottom, right: 0)
+    }
+
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+    /// Ein Tippen gilt der Karte, außer es trifft etwas Bedienbares darauf.
+    @objc func tapped(_ tap: UITapGestureRecognizer) {
+        guard let onTap else { return }
+        let point = tap.location(in: web), zoom = web.scrollView.zoomScale
+        let script = "!!document.elementFromPoint(\(point.x / zoom),\(point.y / zoom))?.closest('a,button,input,textarea,select,audio,video,summary,label,[onclick],[role=button],[contenteditable]')"
+        web.evaluateJavaScript(script) { hit, _ in if hit as? Bool != true { onTap() } }
+    }
+}
+#endif
 
 /// Vorschau einer Karte mit beiden Seiten.
 struct CardPreview: View {
     @Environment(Library.self) private var library
     let card: RenderedCard
     var answer = true
+    #if os(iOS)
+    /// Platz für Leisten, unter denen die Karte durchläuft.
+    var insets: [CGFloat] = [0, 0]
+    var onBackground: ((NativeColor?) -> Void)?
+    #endif
     @State private var controller: CardWebController?
     @State private var player = AudioPlayer()
     var body: some View {
@@ -155,14 +306,21 @@ struct CardPreview: View {
             } else { Color.clear }
         }
         .onAppear {
-            let new = CardWebController(media: library.mediaFolder)
-            controller = new
+            // Kommt beim Wechsel zur fertigen Ansicht ein zweites Mal. Die Seite muss in der gezeigten bleiben.
+            if controller == nil { controller = CardWebController(media: library.mediaFolder) }
         }
         .onChange(of: card, initial: true) { wire() }
         .onChange(of: controller == nil) { wire() }
         .onDisappear { player.stop() }
+        #if os(iOS)
+        .onChange(of: insets) { wire() }
+        #endif
     }
     private func wire() {
+        #if os(iOS)
+        controller?.inset(top: insets[0], bottom: insets[1])
+        controller?.onBackground = onBackground
+        #endif
         controller?.onPlay = { question, index in
             let tags = question ? card.questionAudio : card.answerAudio
             if let tag = tags[safe: index] { player.play([tag], media: library.mediaFolder) }

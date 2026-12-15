@@ -101,9 +101,9 @@ private struct LearningPage: View {
 private struct AccountPage: View {
     private let account = Account.shared
     @State private var email = ""
-    @State private var code = ""
+    @State private var password = ""
     @FocusState private var field: Field?
-    private enum Field { case email, code }
+    private enum Field { case email, password }
 
     var body: some View {
         Block {
@@ -112,21 +112,18 @@ private struct AccountPage: View {
                     Text(session.user.email ?? "").font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1).textSelection(.enabled)
                     Button("Abmelden") { Task { await account.signOut() } }.buttonStyle(QuietButtonStyle()).disabled(account.busy)
                 }
-            } else if case .code(let address) = account.step {
-                FormRow(title: "Code aus der E-Mail") {
-                    TextField("Code", text: $code, prompt: Text(verbatim: "123456")).textFieldStyle(.plain).font(.system(size: 13).monospacedDigit()).multilineTextAlignment(.trailing).frame(maxWidth: 160)
-                        .textContentType(.oneTimeCode).focused($field, equals: .code).onSubmit(confirm).onAppear { field = .code }
-                    Button("Bestätigen", action: confirm).buttonStyle(PrimaryButtonStyle()).disabled(!codeReady || account.busy)
-                }
-                FormRow(title: address) {
-                    Button("Neuer Code") { code = ""; Task { await account.requestCode(for: address) } }.buttonStyle(QuietButtonStyle()).disabled(account.busy)
-                    Button("Andere Adresse") { code = ""; account.startOver() }.buttonStyle(QuietButtonStyle()).disabled(account.busy)
-                }
             } else {
                 FormRow(title: "E-Mail") {
                     TextField("E-Mail", text: $email, prompt: Text(verbatim: "name@beispiel.de")).textFieldStyle(.plain).font(.system(size: 13)).multilineTextAlignment(.trailing).frame(maxWidth: 260)
-                        .textContentType(.emailAddress).focused($field, equals: .email).onSubmit(request)
-                    Button("Code senden", action: request).buttonStyle(PrimaryButtonStyle()).disabled(!emailReady || account.busy)
+                        .textContentType(.username).focused($field, equals: .email).onSubmit { field = .password }
+                }
+                FormRow(title: "Passwort") {
+                    SecureField("Passwort", text: $password, prompt: Text("Mindestens \(Account.shortest) Zeichen")).textFieldStyle(.plain).font(.system(size: 13)).multilineTextAlignment(.trailing).frame(maxWidth: 260)
+                        .textContentType(.password).focused($field, equals: .password).onSubmit(signIn)
+                }
+                FormRow(title: "") {
+                    Button("Konto erstellen") { Task { await account.signUp(email, password); clear() } }.buttonStyle(QuietButtonStyle()).disabled(!ready)
+                    Button("Anmelden", action: signIn).buttonStyle(PrimaryButtonStyle()).disabled(!ready)
                 }
                 if account.google {
                     FormRow(title: "Google") { Button("Mit Google anmelden") { Task { await account.signInWithGoogle() } }.buttonStyle(QuietButtonStyle()).disabled(account.busy) }
@@ -139,10 +136,9 @@ private struct AccountPage: View {
         }
     }
 
-    private var emailReady: Bool { email.trimmingCharacters(in: .whitespaces).wholeMatch(of: /[^@\s]+@[^@\s]+\.[^@\s]+/) != nil }
-    private var codeReady: Bool { code.filter(\.isNumber).count >= 6 }
-    private func request() { if emailReady { Task { await account.requestCode(for: email) } } }
-    private func confirm() { if codeReady { Task { await account.confirm(code); code = "" } } }
+    private var ready: Bool { !account.busy && !password.isEmpty && email.trimmingCharacters(in: .whitespaces).wholeMatch(of: /[^@\s]+@[^@\s]+\.[^@\s]+/) != nil }
+    private func signIn() { if ready { Task { await account.signIn(email, password); clear() } } }
+    private func clear() { if account.session != nil { password = "" } }
 }
 
 private struct DataPage: View {

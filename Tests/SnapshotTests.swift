@@ -53,10 +53,10 @@ final class SnapshotTests: XCTestCase {
             ("analyse-hoch", 1240, { library.go(.stats); window.setContentSize(.init(width: 1240, height: 1300)) }),
             ("einstellungen", 1240, { library.settingsPage = .learning; library.go(.settings) }),
             ("konto", 1240, { Account.shared = Account(file: root.appending(path: "konto.json")); library.settingsPage = .account; library.go(.settings) }),
-            ("konto-code", 1240, {
-                // Eigener Server nur für das Bild, es geht keine Mail raus.
-                Account.shared = Account(file: root.appending(path: "konto.json")) { (Data("{}".utf8), HTTPURLResponse(url: $0.url!, statusCode: $0.url!.path.hasSuffix("verify") ? 403 : 200, httpVersion: nil, headerFields: nil)!) }
-                await Account.shared.requestCode(for: "name@beispiel.de"); await Account.shared.confirm("123456")
+            ("konto-fehler", 1240, {
+                // Eigener Server nur für das Bild.
+                Account.shared = Account(file: root.appending(path: "konto.json")) { (Data(#"{"error_code":"invalid_credentials"}"#.utf8), HTTPURLResponse(url: $0.url!, statusCode: 400, httpVersion: nil, headerFields: nil)!) }
+                await Account.shared.signIn("name@beispiel.de", "falsch")
                 library.go(.today); library.settingsPage = .account; library.go(.settings)
             }),
             ("einstellungen-agent", 1240, { library.settingsPage = .agent; library.go(.settings); library.showAgent = true; await library.agent.check() }),

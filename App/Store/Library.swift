@@ -1,8 +1,13 @@
 import AnkiCore
+#if os(macOS)
 import AppKit
+#endif
 import Observation
 import SwiftUI
 
+typealias DeckID = Anki_Decks_DeckId
+
+#if os(macOS)
 enum Route: Hashable {
     case today, cards, stats, settings
     /// Übersicht, Kartenliste und Optionen eines Stapels.
@@ -28,6 +33,8 @@ enum Sheet: Identifiable {
     case profile
     var id: String { String(describing: self) }
 }
+
+#endif
 
 struct Deck: Identifiable, Hashable {
     let id: Int64
@@ -59,10 +66,15 @@ final class Library {
     /// Steigt nach jeder Änderung, damit Listen neu suchen.
     private(set) var revision = 0
 
+    var session: ReviewSession?
+    var errorMessage: String?
+    var toast: String?
+    var busy: String?
+
+    #if os(macOS)
     private(set) var route = Route.today
     var settingsPage = SettingsPage.appearance
     var sheet: Sheet?
-    var session: ReviewSession?
     var confirmation: Confirmation?
     var question: Question?
     /// Bereich der Stapeloptionen, zu dem gesprungen werden soll.
@@ -88,15 +100,18 @@ final class Library {
         didSet { UserDefaults.standard.set(sidebarOpen, forKey: "sidebarOpen") }
     }
     let agent: AgentStore
-    var errorMessage: String?
-    var toast: String?
-    var busy: String?
+    #else
+    /// true, solange ein Menü oder Blatt über der Karte liegt. Dann ruht das automatische Aufdecken.
+    var keysBusy = false
+    #endif
 
     init(root custom: URL? = nil) throws {
         let env = ProcessInfo.processInfo.environment["KARTO_HOME"]
         root = custom ?? env.map { URL(filePath: $0) } ?? URL.applicationSupportDirectory.appending(path: "Karto")
         client = try AnkiCoreBackendClient(preferredLangs: ["de", "en"])
+        #if os(macOS)
         agent = AgentStore(folder: root)
+        #endif
         try open()
         reload()
     }
@@ -122,6 +137,7 @@ final class Library {
         do { try? client.closeCollection(.init()); try open(); reload() } catch { errorMessage = error.localizedDescription }
     }
 
+    #if os(macOS)
     // MARK: Ansicht
 
     /// Öffnet die Übersicht eines Stapels.
@@ -154,6 +170,8 @@ final class Library {
         go(.compose)
     }
 
+    #endif
+
     // MARK: Zustand
 
     func reload() {
@@ -168,7 +186,9 @@ final class Library {
             let undo = try client.getUndoStatus()
             undoLabel = undo.undo; redoLabel = undo.redo
             revision += 1
+            #if os(macOS)
             if let id = route.deckID, deck(id) == nil { trail = []; go(.today) }
+            #endif
         } catch { errorMessage = error.localizedDescription }
     }
 
@@ -183,7 +203,9 @@ final class Library {
     private static func flatten(_ deck: Deck) -> [Deck] { [deck] + (deck.children ?? []).flatMap(flatten) }
 
     func deck(_ id: Int64) -> Deck? { flatDecks.first { $0.id == id } }
+    #if os(macOS)
     var currentDeckID: Int64? { if let session { session.deckID } else { route.deckID } }
+    #endif
     var totalReady: Int { decks.reduce(0) { $0 + $1.ready } }
 
     /// Führt eine Änderung aus, meldet Fehler und lädt danach neu.
@@ -221,6 +243,7 @@ final class Library {
 
     // MARK: Stapel
 
+    #if os(macOS)
     /// Nach dem Lernen steht man wieder auf der Übersicht.
     func study(_ id: Int64) { go(.deck(id)); session = ReviewSession(library: self, deckID: id) }
 
@@ -232,6 +255,9 @@ final class Library {
         }
         if let id { go(.deck(id)) }
     }
+    #else
+    func study(_ id: Int64) { session = ReviewSession(library: self, deckID: id) }
+    #endif
     func renameDeck(_ id: Int64, to name: String) {
         perform { var r = Anki_Decks_RenameDeckRequest(); r.deckID = id; r.newName = name; _ = try $0.renameDeck(r) }
     }
@@ -281,7 +307,9 @@ final class Library {
     }
     func delete(cards ids: [Int64]) {
         perform("Gelöscht") { var r = Anki_Notes_RemoveNotesRequest(); r.cardIds = ids; _ = try $0.removeNotes(r) }
+        #if os(macOS)
         selection.subtract(ids)
+        #endif
     }
     func reset(_ ids: [Int64]) {
         perform("Zurückgesetzt") {
@@ -359,6 +387,7 @@ final class Library {
         } catch { errorMessage = error.localizedDescription }
     }
 
+    #if os(macOS)
     /// Ohne eigene Anki-Sammlung auf diesem Mac geht es gleich zur Dateiauswahl.
     func startImport() { if AnkiProfile.exists { go(.anki) } else { pickImport() } }
     func openFile(_ url: URL) { sheet = .importFile(url) }
@@ -367,6 +396,7 @@ final class Library {
         panel.allowedContentTypes = ["apkg", "colpkg", "csv", "txt", "tsv"].compactMap { .init(filenameExtension: $0) }
         if panel.runModal() == .OK, let url = panel.url { openFile(url) }
     }
+    #endif
 }
 
 func quoted(_ text: String) -> String {

@@ -9,7 +9,6 @@ final class Account {
         struct User: Codable, Equatable { var id: String, email: String? }
         var access_token: String, refresh_token: String, expires_at: Double, user: User
     }
-    enum Step: Equatable { case email, code(String) }
     typealias Transport = (URLRequest) async throws -> (Data, URLResponse)
 
     static var shared = Account()
@@ -19,7 +18,6 @@ final class Account {
     nonisolated static let callback = "karto://login"
 
     private(set) var session: Session?
-    private(set) var step = Step.email
     private(set) var busy = false
     /// Google erscheint erst, wenn es auf dem Server eingerichtet ist.
     private(set) var google = false
@@ -40,21 +38,23 @@ final class Account {
 
     // MARK: Anmelden
 
-    func requestCode(for address: String) async {
-        let email = address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    nonisolated static let shortest = 8
+
+    func signIn(_ address: String, _ password: String) async {
+        await run { try self.keep(await self.call("token?grant_type=password", ["email": Self.clean(address), "password": password])) }
+    }
+
+    func signUp(_ address: String, _ password: String) async {
         await run {
-            _ = try await self.call("otp", ["email": email, "create_user": true])
-            self.step = .code(email)
+            guard password.count >= Self.shortest else { throw Failure.weakPassword }
+            let data = try await self.call("signup", ["email": Self.clean(address), "password": password])
+            // Ohne Sitzung verlangt der Server noch eine Bestätigung per Mail.
+            guard let session = try? Self.session(from: data) else { throw Failure.unconfirmed }
+            try self.store(session)
         }
     }
 
-    func confirm(_ code: String) async {
-        guard case .code(let email) = step else { return }
-        let digits = code.filter(\.isNumber)
-        await run { try self.keep(await self.call("verify", ["type": "email", "email": email, "token": digits])) }
-    }
-
-    func startOver() { step = .email; problem = nil }
+    nonisolated private static func clean(_ address: String) -> String { address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
 
     func signInWithGoogle() async {
         await run {
@@ -108,7 +108,7 @@ final class Account {
         }
     }
 
-    private func keep(_ data: Data) throws { try store(Self.session(from: data)); step = .email }
+    private func keep(_ data: Data) throws { try store(Self.session(from: data)) }
     private func store(_ new: Session) throws {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         // Nur für den eigenen Benutzer lesbar, von Anfang an.
@@ -118,7 +118,7 @@ final class Account {
               rename(part.path, file.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
         session = new
     }
-    private func forget() { try? FileManager.default.removeItem(at: file); session = nil; step = .email }
+    private func forget() { try? FileManager.default.removeItem(at: file); session = nil }
 
     // MARK: Server
 
@@ -154,11 +154,14 @@ final class Account {
     }
 
     enum Failure: LocalizedError, Equatable {
-        case signedOut, ended, wrongCode, tooMany, notAllowed, server(Int)
+        case signedOut, ended, wrongPassword, weakPassword, taken, unconfirmed, tooMany, notAllowed, server(Int)
         init(status: Int, data: Data) {
             let code = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["error_code"] as? String
             self = switch (code, status) {
-            case ("otp_expired", _), ("validation_failed", _): .wrongCode
+            case ("invalid_credentials", _): .wrongPassword
+            case ("weak_password", _): .weakPassword
+            case ("user_already_exists", _), ("email_exists", _): .taken
+            case ("email_not_confirmed", _): .unconfirmed
             case ("email_address_not_authorized", _), ("email_address_invalid", _), ("signup_disabled", _): .notAllowed
             case (_, 429): .tooMany
             default: .server(status)
@@ -168,7 +171,10 @@ final class Account {
         var errorDescription: String? {
             switch self {
             case .signedOut, .ended: "Bitte neu anmelden"
-            case .wrongCode: "Der Code stimmt nicht oder ist abgelaufen"
+            case .wrongPassword: "E-Mail oder Passwort stimmt nicht"
+            case .weakPassword: "Das Passwort braucht mindestens \(Account.shortest) Zeichen"
+            case .taken: "Für diese Adresse gibt es schon ein Konto"
+            case .unconfirmed: "Diese Adresse ist noch nicht bestätigt"
             case .tooMany: "Zu viele Versuche. Bitte etwas warten"
             case .notAllowed: "Diese Adresse kann sich nicht anmelden"
             case .server(let status): "Anmeldung nicht möglich (\(status))"
@@ -200,6 +206,12 @@ final class Account {
         }
     }
     private final class Anchor: NSObject, ASWebAuthenticationPresentationContextProviding {
-        func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { MainActor.assumeIsolated { NSApp.keyWindow } ?? ASPresentationAnchor() }
+        func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+            #if os(macOS)
+            MainActor.assumeIsolated { NSApp.keyWindow } ?? ASPresentationAnchor()
+            #else
+            MainActor.assumeIsolated { UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first ?? ASPresentationAnchor() }
+            #endif
+        }
     }
 }

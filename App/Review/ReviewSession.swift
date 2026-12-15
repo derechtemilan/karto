@@ -19,7 +19,7 @@ final class ReviewSession {
     private(set) var due = 0
     private(set) var answered = 0
     /// Eigener Hintergrund der Karte. Füllt die ganze Lernansicht.
-    private(set) var background: NSColor?
+    private(set) var background: NativeColor?
     private(set) var congrats: Anki_Scheduler_CongratsInfoResponse?
     /// Letzte Schritte dieser Sitzung, true für beantwortete Karten.
     private var history: [Bool] = []
@@ -33,6 +33,8 @@ final class ReviewSession {
     private(set) var reminder = false
 
     var left: Int { new + learn + due }
+    /// true, wenn es in dieser Runde etwas zu widerrufen gibt.
+    var canUndo: Bool { !history.isEmpty }
     /// Vergangene Zeit dieser Karte, begrenzt wie in den Optionen eingestellt.
     func elapsed(at now: Date) -> Int { min(Int(config.capAnswerTimeToSecs), max(0, Int((config.stopTimerOnAnswer ? answeredAt ?? now : now).timeIntervalSince(shownAt)))) }
 

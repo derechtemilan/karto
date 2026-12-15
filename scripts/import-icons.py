@@ -3,7 +3,7 @@
 
 Aufruf: npm pack mingcute_icon && tar xzf mingcute_icon-*.tgz
         scripts/import-icons.py package/svg
-Die Namen müssen zu `Glyph` in App/Design/Theme.swift passen.
+Die Namen müssen zu `Glyph` in App/Design/Palette.swift passen.
 """
 import json, pathlib, re, shutil, sys
 
@@ -11,7 +11,7 @@ root = pathlib.Path(__file__).resolve().parent.parent
 source = {p.stem: p for p in pathlib.Path(sys.argv[1]).rglob("*.svg")}
 source |= {p.stem: p for p in (root / "scripts/icons").glob("*.svg")}  # Eigene Ergänzungen
 target = root / "App/Resources/Assets.xcassets/Icons"
-theme = (root / "App/Design/Theme.swift").read_text()
+theme = (root / "App/Design/Palette.swift").read_text()
 block = theme[theme.index("enum Glyph"):theme.index("func name(filled")]
 cases = ", ".join(re.findall(r"^\s*case (.+)$", block, re.M)).split(", ")
 names = [c.split("=")[1].strip(' "') if "=" in c else c.strip() for c in cases]

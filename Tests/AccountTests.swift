@@ -26,27 +26,39 @@ final class AccountTests: XCTestCase {
     }
     private func signedIn(_ server: Server, expires: Double = 3600) async -> Account {
         let account = Account(file: file, send: server.send)
-        server.answers = [(200, "{}"), (200, answer("alt", expires: expires))]
-        await account.requestCode(for: " A@B.de "); await account.confirm("123 456")
+        server.answers = [(200, answer("alt", expires: expires))]
+        await account.signIn(" A@B.de ", " geheim 1 ")
         return account
     }
 
-    func testCodeSignsInAndSurvivesRestart() async throws {
+    func testPasswordSignsInAndSurvivesRestart() async throws {
         let server = Server(), account = await signedIn(server)
         XCTAssertEqual(account.session?.user.email, "a@b.de"); XCTAssertNil(account.problem)
         XCTAssertEqual(server.body(0)["email"] as? String, "a@b.de")
-        XCTAssertEqual(server.body(1)["token"] as? String, "123456")
-        XCTAssertEqual(server.requests[1].url?.path, "/auth/v1/verify")
+        XCTAssertEqual(server.body(0)["password"] as? String, " geheim 1 ", "Das Passwort bleibt, wie es getippt wurde")
+        XCTAssertEqual(server.requests[0].url?.query, "grant_type=password")
+        XCTAssertFalse(try String(contentsOf: file, encoding: .utf8).contains("geheim"))
         let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
         XCTAssertEqual(mode, 0o600)
         XCTAssertEqual(Account(file: file, send: server.send).session, account.session)
     }
 
-    func testWrongCodeKeepsTheStep() async {
+    func testSignUp() async {
         let server = Server(), account = Account(file: file, send: server.send)
-        server.answers = [(200, "{}"), (403, #"{"code":403,"error_code":"otp_expired","msg":"Token has expired or is invalid"}"#)]
-        await account.requestCode(for: "a@b.de"); await account.confirm("000000")
-        XCTAssertNil(account.session); XCTAssertEqual(account.step, .code("a@b.de")); XCTAssertEqual(account.problem, "Der Code stimmt nicht oder ist abgelaufen")
+        await account.signUp("a@b.de", "kurz"); XCTAssertTrue(server.requests.isEmpty); XCTAssertEqual(account.problem, "Das Passwort braucht mindestens 8 Zeichen")
+        server.answers = [(422, #"{"code":422,"error_code":"user_already_exists","msg":"User already registered"}"#)]
+        await account.signUp("a@b.de", "lang genug"); XCTAssertEqual(account.problem, "Für diese Adresse gibt es schon ein Konto")
+        server.answers = [(200, #"{"id":"1","email":"a@b.de","confirmation_sent_at":"2026-12-14T21:00:00Z"}"#)]
+        await account.signUp("a@b.de", "lang genug"); XCTAssertNil(account.session); XCTAssertEqual(account.problem, "Diese Adresse ist noch nicht bestätigt")
+        server.answers = [(200, answer("neu"))]
+        await account.signUp("a@b.de", "lang genug"); XCTAssertNotNil(account.session); XCTAssertNil(account.problem)
+        XCTAssertEqual(server.requests.last?.url?.path, "/auth/v1/signup")
+    }
+
+    func testWrongPassword() async {
+        let server = Server(), account = Account(file: file, send: server.send)
+        server.answers = [(400, #"{"code":400,"error_code":"invalid_credentials","msg":"Invalid login credentials"}"#)]
+        await account.signIn("a@b.de", "falsch"); XCTAssertNil(account.session); XCTAssertEqual(account.problem, "E-Mail oder Passwort stimmt nicht")
     }
 
     func testExpiredSessionIsRenewedOnlyOnce() async throws {
@@ -54,9 +66,9 @@ final class AccountTests: XCTestCase {
         server.answers = [(200, answer("neu"))]
         async let one = account.token(); async let two = account.token()
         let tokens = try await [one, two]
-        XCTAssertEqual(tokens, ["neu", "neu"]); XCTAssertEqual(server.requests.count, 3)
-        XCTAssertEqual(server.requests[2].url?.query, "grant_type=refresh_token")
-        XCTAssertEqual(server.body(2)["refresh_token"] as? String, "r-alt")
+        XCTAssertEqual(tokens, ["neu", "neu"]); XCTAssertEqual(server.requests.count, 2)
+        XCTAssertEqual(server.requests[1].url?.query, "grant_type=refresh_token")
+        XCTAssertEqual(server.body(1)["refresh_token"] as? String, "r-alt")
     }
 
     func testOfflineKeepsTheSessionButARevokedOneEnds() async {

@@ -1,0 +1,204 @@
+import AnkiCore
+import SwiftUI
+
+extension Library {
+    struct Profile: Identifiable { let id: Int64; let name: String; let deck: Int64; let uses: Int }
+
+    /// Benutzte Lernprofile mit je einem Stapel, über den sich das Profil ändern lässt. Das häufigste zuerst.
+    var profiles: [Profile] {
+        var used: [Int64: (deck: Int64, uses: Int)] = [:]
+        for deck in flatDecks where !deck.filtered {
+            var id = DeckID(); id.did = deck.id
+            guard let full = try? client.getDeck(id), case .normal(let normal) = full.kind else { continue }
+            used[normal.configID, default: (deck.id, 0)].uses += 1
+        }
+        let names = Dictionary(uniqueKeysWithValues: ((try? presets(for: 1))?.allConfig ?? []).map { ($0.config.id, $0.config.name) })
+        return used.compactMap { id, use in names[id].map { Profile(id: id, name: $0, deck: use.deck, uses: use.uses) } }.sorted { ($1.uses, $0.name) < ($0.uses, $1.name) }
+    }
+}
+
+/// Konto und alles Einstellbare. Änderungen gelten kurz nach der letzten Eingabe.
+struct ProfileView: View {
+    @Environment(Library.self) private var library
+    @Environment(Flow.self) private var flow
+    @AppStorage("appearance") private var appearance = "system"
+    @State private var profiles: [Library.Profile] = []
+    @State private var profile: Int64 = 0
+    @State private var draft = PresetDraft()
+    @State private var saved = PresetDraft()
+    @State private var dayStart = 4
+    @State private var export: URL?
+    private let account = Account.shared
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    NavigationLink { AccountPage() } label: {
+                        HStack(spacing: 12) {
+                            Icon(.user, size: 24).frame(width: 44, height: 44).background(.primary.opacity(0.07), in: .circle)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(account.session == nil ? "Anmelden" : "Konto").font(.headline)
+                                if let email = account.session?.user.email { Text(email).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                            }
+                        }
+                    }
+                    NavigationLink { SyncPage() } label: {
+                        LabeledContent { Text(Sync.shared.enabled ? Sync.shared.provider.name : "Aus") } label: { Label("Sync", glyph: .move) }
+                    }
+                }
+                Section {
+                    Picker("Darstellung", selection: $appearance) { Text("System").tag("system"); Text("Hell").tag("light"); Text("Dunkel").tag("dark") }
+                }
+                Section("Pro Tag") {
+                    if profiles.count > 1 {
+                        Picker("Profil", selection: $profile) { ForEach(profiles) { Text($0.name).tag($0.id) } }
+                    }
+                    NumberRow(title: "Neue Karten", value: number(\.newPerDay)).focused($typing)
+                    NumberRow(title: "Wiederholungen", value: number(\.reviewsPerDay), step: 10).focused($typing)
+                }
+                Section("Lernen") {
+                    if draft.fsrs {
+                        VStack(alignment: .leading, spacing: 4) {
+                            LabeledContent("Zielquote", value: Double(draft.config.desiredRetention).formatted(.percent.precision(.fractionLength(0))))
+                            Slider(value: $draft.config.desiredRetention, in: 0.7...0.97, step: 0.01) { Text("Zielquote") }.tint(Theme.due)
+                        }
+                    }
+                    Toggle("Ton automatisch abspielen", isOn: Binding { !draft.config.disableAutoplay } set: { draft.config.disableAutoplay = !$0 }).tint(Theme.due)
+                    Picker("Neuer Tag beginnt um", selection: $dayStart) { ForEach(0..<24, id: \.self) { Text("\($0) Uhr").tag($0) } }
+                }
+                Section("Sammlung") {
+                    Button { flow.picking = true } label: { Label("Importieren", glyph: .importFile) }
+                    if let export { ShareLink(item: export) { Label("Datei teilen", glyph: .exportFile) } }
+                    else { Button { Task { await makeExport() } } label: { Label(library.busy ?? "Exportieren", glyph: .exportFile) }.disabled(library.busy != nil) }
+                    NavigationLink { BackupPage() } label: { Label("Sicherungen", glyph: .history) }
+                }
+                Section {
+                    Link(destination: URL(string: "https://github.com/ankitects/anki")!) { LabeledContent("Enthält Anki", value: "AGPL 3.0") }
+                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+                }
+            }
+            .safeAreaBar(edge: .top) { Header("Konto") }
+            .navigationTitle("Konto").toolbarVisibility(.hidden, for: .navigationBar)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Fertig") { typing = false } }
+            }
+        }
+        .onAppear {
+            profiles = library.profiles
+            if !profiles.contains(where: { $0.id == profile }) { profile = profiles.first?.id ?? 0 }
+            dayStart = Int(library.value(of: .dayStart)) ?? 4
+            load()
+        }
+        .onChange(of: profile) { save(); load() }
+        .onDisappear { save() }
+        .task(id: [draft.config.hashValue, dayStart]) {
+            try? await Task.sleep(for: .milliseconds(700))
+            if !Task.isCancelled { save() }
+        }
+    }
+
+    private var deck: Int64 { deck(of: profile) }
+    private func deck(of id: Int64) -> Int64 { profiles.first { $0.id == id }?.deck ?? 1 }
+    private func number(_ path: WritableKeyPath<DeckConfig, UInt32>) -> Binding<Int> {
+        Binding { Int(draft.config[keyPath: path]) } set: { draft.config[keyPath: path] = UInt32(max(0, $0)) }
+    }
+    private func load() {
+        do { draft = try library.presetDraft(for: deck); saved = draft } catch { library.errorMessage = error.localizedDescription }
+    }
+    private func save() {
+        do {
+            if draft != saved { try library.save(draft, for: deck(of: saved.preset.id)); saved = draft }
+            if Int(library.value(of: .dayStart)) != dayStart { try library.set(.dayStart, to: String(dayStart)) }
+        } catch { library.errorMessage = error.localizedDescription }
+    }
+
+    /// Ganze Sammlung mit Lernstand und Medien, zum Zurückspielen auf den Mac.
+    private func makeExport() async {
+        save()
+        let url = FileManager.default.temporaryDirectory.appending(path: "Karto \(Date.now.formatted(.iso8601.year().month().day())).colpkg")
+        try? FileManager.default.removeItem(at: url)
+        let done: Bool? = await library.performSlow("Wird exportiert", reloading: false) { client in
+            var request = Anki_ImportExport_ExportCollectionPackageRequest()
+            request.outPath = url.path; request.includeMedia = true
+            try client.exportCollectionPackage(request)
+            return true
+        }
+        // Der Kern schließt die Sammlung beim Export.
+        library.reopen()
+        if done == true { export = url }
+    }
+}
+
+/// Frühere Stände. Zurückspielen sichert vorher den jetzigen.
+struct BackupPage: View {
+    @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    @State private var files: [(url: URL, date: Date)] = []
+    @State private var chosen: URL?
+    var body: some View {
+        List(files, id: \.url) { file in
+            Button { chosen = file.url } label: { Text(file.date.formatted(date: .long, time: .shortened)).foregroundStyle(.primary) }
+        }
+        .overlay {
+            if library.busy != nil { ProgressView() } else if files.isEmpty { ContentUnavailableView("Noch keine Sicherung", image: Glyph.history.name(filled: false)) }
+        }
+        .disabled(library.busy != nil)
+        .navigationTitle("Sicherungen")
+        .toolbar {
+            Button("Jetzt sichern") { do { try library.backup() } catch { library.errorMessage = error.localizedDescription }; load() }
+        }
+        .alert("Diesen Stand zurückholen?", isPresented: Binding { chosen != nil } set: { if !$0 { chosen = nil } }, presenting: chosen) { url in
+            Button("Zurückholen", role: .destructive) { Task { await library.importCollection(url); load() } }
+            Button("Abbrechen", role: .cancel) {}
+        } message: { _ in Text("Er ersetzt deine ganze Sammlung. Der jetzige Stand wird vorher gesichert.") }
+        .onAppear { load() }
+    }
+    private func load() {
+        let all = (try? FileManager.default.contentsOfDirectory(at: library.backupFolder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        files = all.filter { $0.pathExtension == "colpkg" }
+            .map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }.sorted { $0.date > $1.date }
+    }
+}
+
+/// Eigene Tageslimits eines Stapels.
+struct LimitSheet: View {
+    @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    let deck: Deck
+    @State private var draft = PresetDraft()
+    @State private var own = false
+    @State private var new = 20
+    @State private var reviews = 200
+    var body: some View {
+        NavigationStack {
+            Form {
+                Toggle("Eigene Limits", isOn: $own).tint(Theme.due)
+                Section("Pro Tag") {
+                    NumberRow(title: "Neue Karten", value: $new)
+                    NumberRow(title: "Wiederholungen", value: $reviews, step: 10)
+                }
+                .disabled(!own).foregroundStyle(own ? .primary : .secondary)
+            }
+            .navigationTitle("Tageslimits").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen", role: .cancel) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Sichern", role: .confirm) { save() } }
+            }
+            .onChange(of: own) { if !own { new = Int(draft.config.newPerDay); reviews = Int(draft.config.reviewsPerDay) } }
+        }
+        .presentationDetents([.medium])
+        .onAppear {
+            guard let found = try? library.presetDraft(for: deck.id) else { return }
+            draft = found; own = found.limits.hasNew || found.limits.hasReview
+            new = Int(found.limits.hasNew ? found.limits.new : found.config.newPerDay)
+            reviews = Int(found.limits.hasReview ? found.limits.review : found.config.reviewsPerDay)
+        }
+    }
+    private func save() {
+        if own { draft.limits.new = UInt32(new); draft.limits.review = UInt32(reviews) } else { draft.limits.clearNew(); draft.limits.clearReview() }
+        do { try library.save(draft, for: deck.id) } catch { library.errorMessage = error.localizedDescription }
+        dismiss()
+    }
+}
