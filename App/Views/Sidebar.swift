@@ -80,7 +80,7 @@ struct Sidebar: View {
         }
         .scrollIndicators(.never)
 
-        Hairline()
+        Hairline(onSide: true)
         ProfileRow().padding(8)
     }
 

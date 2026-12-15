@@ -291,8 +291,10 @@ struct Panel<Content: View>: View {
 
 struct Hairline: View {
     var vertical = false
+    /// Auf der durchscheinenden Seitenleiste ist ein festes Grau im Dunkeln dunkler als der Grund.
+    var onSide = false
     var body: some View {
-        Theme.line.frame(width: vertical ? 1 : nil, height: vertical ? nil : 1)
+        (onSide ? Color.primary.opacity(0.12) : Theme.line).frame(width: vertical ? 1 : nil, height: vertical ? nil : 1)
     }
 }
 
