@@ -123,7 +123,9 @@ struct Switcher<Value: Hashable>: View {
         HStack(spacing: 2) {
             ForEach(options, id: \.0) { value, name in
                 Button { selection = value } label: {
-                    Text(name).font(.system(size: 12.5, weight: selection == value ? .medium : .regular))
+                    // Die kräftigere Schrift ist breiter. Ihr Platz ist immer reserviert, sonst ruckelt der Umschalter beim Wechsel.
+                    Text(name).font(.system(size: 12.5, weight: .medium)).hidden()
+                        .overlay { Text(name).font(.system(size: 12.5, weight: selection == value ? .medium : .regular)).fixedSize() }
                         .foregroundStyle(selection == value ? .primary : .secondary)
                         .padding(.horizontal, 12).frame(height: 24).frame(minWidth: 40)
                 }
