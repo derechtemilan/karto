@@ -27,20 +27,20 @@ struct AgentPanel: View {
 
     private var header: some View {
         HStack(spacing: 2) {
-            Text(store.chat.title.isEmpty ? "Agent" : store.chat.title).font(.system(size: 14, weight: .medium)).lineLimit(1).padding(.leading, 8)
+            Text(store.chat.title.isEmpty ? L("Agent") : store.chat.title).font(.system(size: 14, weight: .medium)).lineLimit(1).padding(.leading, 8)
             Spacer(minLength: 8)
             if !store.chats.isEmpty {
-                IconMenu(.history, "Verlauf") {
+                IconMenu(.history, L("Verlauf")) {
                     for chat in store.chats { MenuEntry.item(chat.title, checked: chat.id == store.chat.id) { store.open(chat.id) } }
                     if store.chats.contains(where: { $0.id == store.chat.id }) {
                         MenuEntry.divider
-                        MenuEntry.item("Diesen Chat löschen", keys: "⌫", destructive: true) { store.delete(store.chat.id) }
+                        MenuEntry.item(L("Diesen Chat löschen"), keys: "⌫", destructive: true) { store.delete(store.chat.id) }
                     }
                 }
                 .disabled(store.running)
             }
-            IconButton(.add, "Neuer Chat", keys: "⇧⌘J") { store.newChat() }.disabled(store.running || store.chat.entries.isEmpty)
-            IconButton(.panel, "Agent ausblenden", keys: "⌘J", size: 18) { library.showAgent = false }
+            IconButton(.add, L("Neuer Chat"), keys: "⇧⌘J") { store.newChat() }.disabled(store.running || store.chat.entries.isEmpty)
+            IconButton(.panel, L("Agent ausblenden"), keys: "⌘J", size: 18) { library.showAgent = false }
         }
         .padding(.horizontal, 12).frame(height: Theme.bar)
         .background { WindowDrag() }
@@ -107,7 +107,7 @@ struct AgentPanel: View {
             if !store.live.isEmpty { Markdown(text: ShelfSource.linked(store.live, library.shelf)) }
             HStack(spacing: 9) {
                 ProviderLogo(provider: store.provider, size: 16).symbolPulse()
-                Text(store.liveChanges > 0 ? "\(store.liveChanges) \(store.liveChanges == 1 ? "Änderung" : "Änderungen")" : store.live.isEmpty ? "Denkt nach" : "Schreibt").font(.system(size: 13.5)).foregroundStyle(.secondary).contentTransition(.numericText())
+                Text(store.liveChanges > 0 ? "\(store.liveChanges) \(store.liveChanges == 1 ? L("Änderung") : L("Änderungen"))" : store.live.isEmpty ? "Denkt nach" : "Schreibt").font(.system(size: 13.5)).foregroundStyle(.secondary).contentTransition(.numericText())
             }
         }
     }
@@ -166,10 +166,10 @@ private struct EntryView: View {
                 if let changes = entry.changes { ChangesView(entry: entry, changes: changes) }
                 // Nur das Logo bleibt stehen, alles andere kommt beim Hover.
                 HStack(spacing: 0) {
-                    if let provider = Provider.all.first(where: { $0.id == entry.provider }) { ProviderLogo(provider: provider, size: 15).frame(width: 24, height: 28).tip("\(entry.model), \(entry.tokens.formatted()) Tokens") }
+                    if let provider = Provider.all.first(where: { $0.id == entry.provider }) { ProviderLogo(provider: provider, size: 15).frame(width: 24, height: 28).tip(L("\(entry.model), \(entry.tokens.formatted()) Tokens")) }
                     Group {
-                        IconButton(.copy, "Kopieren", size: 15) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(ShelfSource.readable(entry.text, library.shelf), forType: .string); library.toast = "Kopiert" }
-                        if last { IconButton(.retry, "Noch einmal", size: 15) { Task { await library.agent.retry(library: library) } } }
+                        IconButton(.copy, L("Kopieren"), size: 15) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(ShelfSource.readable(entry.text, library.shelf), forType: .string); library.toast = L("Kopiert") }
+                        if last { IconButton(.retry, L("Noch einmal"), size: 15) { Task { await library.agent.retry(library: library) } } }
                     }
                     .opacity(hover ? 1 : 0)
                     Spacer()
@@ -233,32 +233,32 @@ private struct ChangesView: View {
         func texts(_ fields: [String]) -> [String] { fields.map(\.plain.readableMath).filter { !$0.isEmpty } }
         for (i, item) in changes.create.enumerated() {
             let lines = texts(item.fields)
-            add("Neu in \(name(item.deck))", .init(id: "c\(i)", title: lines.first ?? "", detail: lines.dropFirst().first ?? "", card: .init(type: item.notetype, fields: item.fields, tags: item.tags)))
+            add(L("Neu in \(name(item.deck))"), .init(id: "c\(i)", title: lines.first ?? "", detail: lines.dropFirst().first ?? "", card: .init(type: item.notetype, fields: item.fields, tags: item.tags)))
         }
         for (i, item) in changes.update.enumerated() {
             let note = Int64(item.note_id).flatMap { library.note($0) }, lines = texts(item.fields)
             let type = note.flatMap { n in library.noteTypes.first { $0.id == n.notetypeID }?.name } ?? ""
             var row = Row(id: "u\(i)", title: lines.first ?? "", detail: lines.dropFirst().first ?? "", card: .init(type: type, fields: item.fields, tags: item.tags))
             if entry.status == .open, let note { row.old = .init(type: type, fields: note.fields, tags: note.tags) } else if let before = entry.before?.first(where: { String($0.id) == item.note_id }) { row.old = .init(type: type, fields: before.fields, tags: before.tags) }
-            if let old = row.old, old.fields == item.fields { row.detail = "Tags: " + item.tags.joined(separator: ", ") }
-            add(changes.update.count == 1 ? "Geänderte Karte" : "Geänderte Karten", row)
+            if let old = row.old, old.fields == item.fields { row.detail = L("Tags: ") + item.tags.joined(separator: ", ") }
+            add(changes.update.count == 1 ? L("Geänderte Karte") : L("Geänderte Karten"), row)
         }
-        for (i, item) in changes.move.enumerated() { add("Nach \(name(item.deck))", .init(id: "m\(i)", title: title(item.note_id))) }
-        for (i, item) in changes.delete.enumerated() { add("Wird gelöscht", .init(id: "d\(i)", title: title(item), struck: true)) }
+        for (i, item) in changes.move.enumerated() { add(L("Nach \(name(item.deck))"), .init(id: "m\(i)", title: title(item.note_id))) }
+        for (i, item) in changes.delete.enumerated() { add(L("Wird gelöscht"), .init(id: "d\(i)", title: title(item), struck: true)) }
         for (i, item) in changes.settings.enumerated() {
             let setting = Setting(rawValue: item.key)
             let old = entry.previous.first { $0.key == item.key && $0.deck == item.deck }?.value ?? (entry.status == .open ? (try? store.resolve(item, library: library)).map { library.value(of: $0.0, deck: $0.1) } : nil)
             let new = setting?.normalize(item.value) ?? item.value
-            add("Einstellungen\(item.deck.isEmpty ? "" : scope(item.deck))", .init(id: "s\(i)", title: setting?.name ?? item.key, value: (old.map { setting?.display($0) ?? $0 } ?? "", setting?.display(new) ?? new)))
+            add(L("Einstellungen\(item.deck.isEmpty ? "" : scope(item.deck))"), .init(id: "s\(i)", title: setting?.name ?? item.key, value: (old.map { setting?.display($0) ?? $0 } ?? "", setting?.display(new) ?? new)))
         }
         return result
     }
     /// Ein Profil kann mehrere Stapel betreffen, das gehört vor die Freigabe.
     private func scope(_ path: String) -> String {
         guard let deck = library.flatDecks.first(where: { $0.path == path }), let preset = library.preset(for: deck.id) else { return "" }
-        return preset.uses > 1 ? " für \(preset.uses) Stapel mit Profil \(preset.config.name)" : " für \(deck.name)"
+        return preset.uses > 1 ? L(" für \(preset.uses) Stapel mit Profil \(preset.config.name)") : L(" für \(deck.name)")
     }
-    private func title(_ id: String) -> String { Int64(id).flatMap { library.note($0) }.map(CardText.title) ?? "Karte" }
+    private func title(_ id: String) -> String { Int64(id).flatMap { library.note($0) }.map(CardText.title) ?? L("Karte") }
 }
 
 private struct ChangeRow: View {
@@ -293,7 +293,7 @@ private struct ChangeRow: View {
             .onTapGesture { if row.card != nil { expanded.toggle() } else if open, !single { toggle() } }
             if expanded, let card = showsOld ? row.old : row.card, let rendered = render(card) {
                 Hairline()
-                if row.old != nil { HStack { Switcher(options: [(false, "Neu"), (true, "Vorher")], selection: $showsOld); Spacer() }.padding(.horizontal, 12).padding(.vertical, 9) }
+                if row.old != nil { HStack { Switcher(options: [(false, L("Neu")), (true, L("Vorher"))], selection: $showsOld); Spacer() }.padding(.horizontal, 12).padding(.vertical, 9) }
                 CardSnippet(card: rendered).id(showsOld)
             }
         }
@@ -354,11 +354,11 @@ private struct Composer: View {
                         .onExitCommand { if dictation.listening { dictation.finish() } else { focused = false } }
                         .padding(.leading, tall ? 7 : 36).padding(.trailing, tall ? 7 : tail).padding(.top, tall ? 5 : 0).padding(.bottom, tall ? 38 : 0).frame(minHeight: 30)
                     HStack(spacing: 2) {
-                        IconButton(.add, "Datei anhängen") { pick() }
+                        IconButton(.add, L("Datei anhängen")) { pick() }
                         Spacer(minLength: 4)
                         if dictation.listening { Waveform(levels: dictation.levels).padding(.trailing, 4) }
                         if !store.running {
-                            IconButton(.mic, dictation.listening ? "Fertig" : "Diktieren", keys: "⇧⌘D", filled: dictation.listening, selected: dictation.listening, action: dictate)
+                            IconButton(.mic, dictation.listening ? L("Fertig") : L("Diktieren"), keys: "⇧⌘D", filled: dictation.listening, selected: dictation.listening, action: dictate)
                                 .keyboardShortcut("d", modifiers: [.command, .shift]).disabled(store.available.isEmpty)
                         }
                         if store.running || ready { submit }
@@ -395,17 +395,17 @@ private struct Composer: View {
             let automatic = library.agentFocus
             MenuEntry.item(automatic.title(library), checked: store.chosen == nil) { store.chosen = nil }
             MenuEntry.divider
-            if automatic != .all { MenuEntry.item("Alle Stapel", checked: store.chosen == .all) { store.chosen = .all } }
+            if automatic != .all { MenuEntry.item(L("Alle Stapel"), checked: store.chosen == .all) { store.chosen = .all } }
             let chosen: Int64 = if case .deck(let id) = store.chosen { id } else { -1 }
-            MenuEntry.item("Anderer Stapel", checked: chosen > 0) { Menus.shared.chooseDeck(selected: chosen) { store.chosen = .deck($0) } }
-            if automatic != .settings { MenuEntry.item("Einstellungen", checked: store.chosen == .settings) { store.chosen = .settings } }
+            MenuEntry.item(L("Anderer Stapel"), checked: chosen > 0) { Menus.shared.chooseDeck(selected: chosen) { store.chosen = .deck($0) } }
+            if automatic != .settings { MenuEntry.item(L("Einstellungen"), checked: store.chosen == .settings) { store.chosen = .settings } }
         } label: {
             HStack(spacing: 6) {
                 Text(focus.title(library)).font(.system(size: 13)).lineLimit(1); Icon(.unfolded, size: 10)
             }
             .foregroundStyle(.secondary).padding(.horizontal, 8).frame(height: 28)
         }
-        .tip("Darauf bezieht sich der Agent")
+        .tip(L("Darauf bezieht sich der Agent"))
     }
 
     private var modelRow: some View {
@@ -423,7 +423,7 @@ private struct Composer: View {
             }
             .buttonStyle(WashButtonStyle(selected: store.popup == .model, radius: 9)).disabled(store.running)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { store.popupAnchors[.model] = $0 }
-            .tip("Modell und Denkaufwand")
+            .tip(L("Modell und Denkaufwand"))
             if let most = windows.map(\.used).max() {
                 Button { store.popup = store.popup == .usage ? nil : .usage } label: { UsageRing(used: most).frame(width: 28, height: 28) }.buttonStyle(WashButtonStyle(selected: store.popup == .usage, radius: 9)).accessibilityLabel("Verbrauch \(Int(most * 100)) Prozent")
                     .tip(windows.map { "\($0.name) \(Int(($0.used * 100).rounded())) %" }.joined(separator: ", "))
@@ -454,7 +454,7 @@ private struct Composer: View {
     private func attach(_ url: URL) {
         do {
             let file = try Attachment(url)
-            if file.image != nil, !store.provider.images { throw AgentError.failed("\(store.provider.name) kann hier keine Bilder lesen. Claude und Codex können es.") }
+            if file.image != nil, !store.provider.images { throw AgentError.failed(L("\(store.provider.name) kann hier keine Bilder lesen. Claude und Codex können es.")) }
             store.files.append(file)
         } catch { library.errorMessage = error.localizedDescription }
     }

@@ -53,7 +53,7 @@ struct LoginSheet: View {
         }
         .padding(.horizontal, 36).padding(.top, 34).padding(.bottom, 28)
         .frame(width: 380)
-        .overlay(alignment: .topTrailing) { IconButton(.close, "Schließen") { close() }.padding(12) }
+        .overlay(alignment: .topTrailing) { IconButton(.close, L("Schließen")) { close() }.padding(12) }
         .onAppear { account.problem = nil; field = .email }
     }
 
@@ -68,7 +68,7 @@ struct LoginSheet: View {
     private func finish() {
         guard account.session != nil else { return }
         if case .login = library.sheet { close() }
-        library.toast = "Angemeldet"
+        library.toast = L("Angemeldet")
     }
 }
 

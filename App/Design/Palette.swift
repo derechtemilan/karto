@@ -38,7 +38,7 @@ enum Theme {
     static let small: CGFloat = 7, radius: CGFloat = 12, large: CGFloat = 16
 
     static let flags: [Color] = [.clear, .red, .orange, .green, .blue, .pink, .teal, .purple]
-    static let flagNames = ["Keine", "Rot", "Orange", "Grün", "Blau", "Rosa", "Türkis", "Lila"]
+    static let flagNames = [L("Keine"), L("Rot"), L("Orange"), L("Grün"), L("Blau"), L("Rosa"), L("Türkis"), L("Lila")]
 
     /// Flächen für Hover, Auswahl und Druck.
     static func wash(hover: Bool = false, selected: Bool = false, pressed: Bool = false) -> Color {

@@ -6,7 +6,7 @@ enum CardText {
         let text = (note.fields.first { !$0.plain.isEmpty } ?? "").plain
             .replacingOccurrences(of: #"\{\{c\d+::(.*?)(::.*?)?\}\}"#, with: "$1", options: .regularExpression)
             .readableMath
-        return text.isEmpty ? "Bild" : text
+        return text.isEmpty ? L("Bild") : text
     }
 }
 
@@ -28,14 +28,14 @@ extension String {
 extension Library {
     /// Wann eine Karte wieder dran ist, in einem Wort.
     func dueText(_ card: Anki_Cards_Card) -> String {
-        if card.queue == -1 { return "Ausgesetzt" }
-        if card.queue < -1 { return "Morgen" }
-        if card.ctype == 0 { return "Neu" }
-        if card.queue == 1 { return "Heute" }
+        if card.queue == -1 { return L("Ausgesetzt") }
+        if card.queue < -1 { return L("Morgen") }
+        if card.ctype == 0 { return L("Neu") }
+        if card.queue == 1 { return L("Heute") }
         guard let timing = try? client.schedTimingToday() else { return "" }
         let days = Int(card.originalDeckID != 0 ? card.originalDue : card.due) - Int(timing.daysElapsed)
-        if days <= 0 { return "Heute" }
-        if days == 1 { return "Morgen" }
+        if days <= 0 { return L("Heute") }
+        if days == 1 { return L("Morgen") }
         let date = Calendar.current.date(byAdding: .day, value: days, to: .now)!
         return date.formatted(days < 300 ? .dateTime.day().month(.abbreviated) : .dateTime.month(.abbreviated).year())
     }

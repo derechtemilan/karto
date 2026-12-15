@@ -17,7 +17,7 @@ struct ExamSheet: View {
 
     var body: some View {
         let plan = library.plan(for: draft), minutes = plan?.minutes(seconds: seconds, due: (deck?.due ?? 0) + (deck?.learn ?? 0)) ?? 0
-        SheetFrame(title: library.exam(for: deckID) == nil ? "Prüfung festlegen" : "Prüfung ändern", width: chapters.isEmpty ? 340 : 600) {
+        SheetFrame(title: library.exam(for: deckID) == nil ? L("Prüfung festlegen") : L("Prüfung ändern"), width: chapters.isEmpty ? 340 : 600) {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .top, spacing: 26) {
                     MonthPicker(date: $date, first: library.studyDay).frame(width: 296)
@@ -32,14 +32,14 @@ struct ExamSheet: View {
                 HStack {
                     Text("Schlussrunde").font(.system(size: 13.5)).foregroundStyle(.secondary)
                     Spacer()
-                    NumberField(name: "Tage", value: $finalDays, range: 1...14)
-                    Text(finalDays == 1 ? "Tag" : "Tage").font(.system(size: 13.5)).frame(width: 36, alignment: .leading)
+                    NumberField(name: Word.day(finalDays), value: $finalDays, range: 1...14)
+                    Text(Word.day(finalDays)).font(.system(size: 13.5)).frame(width: 36, alignment: .leading)
                 }
-                .tip("In diesen Tagen kommt alles Gelernte noch einmal dran")
+                .tip(L("In diesen Tagen kommt alles Gelernte noch einmal dran"))
                 if let plan {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(plan.countdown).font(.system(size: 14, weight: .medium))
-                        Text(plan.newLeft == 0 ? "Keine neuen Karten mehr offen" : "\(plan.perDay) neue \(plan.perDay == 1 ? "Karte" : "Karten") pro Tag, etwa \(minutes.asMinutes)").font(.system(size: 13.5)).foregroundStyle(.secondary)
+                        Text(plan.newLeft == 0 ? "Keine neuen Karten mehr offen" : "\(plan.perDay) neue \(Word.card(plan.perDay)) pro Tag, etwa \(minutes.asMinutes)").font(.system(size: 13.5)).foregroundStyle(.secondary)
                         if minutes > 60 { Text(chapters.isEmpty ? "Das ist viel. Ein späterer Termin hilft." : "Das ist viel. Lass Kapitel weg oder wähle einen späteren Termin.").font(.system(size: 13)).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
                     }
                 }
@@ -77,7 +77,7 @@ struct MonthPicker: View {
     @Binding var date: Date
     let first: Date
     @State private var shift = 0
-    private var calendar: Calendar { var calendar = Calendar.current; calendar.locale = Locale(identifier: "de_DE"); calendar.firstWeekday = 2; return calendar }
+    private var calendar: Calendar { var calendar = Calendar.current; calendar.firstWeekday = 2; return calendar }
     private var month: Date {
         let start = calendar.date(from: calendar.dateComponents([.year, .month], from: date)) ?? date
         return calendar.date(byAdding: .month, value: shift, to: start) ?? start
@@ -88,13 +88,13 @@ struct MonthPicker: View {
         let lead = (calendar.component(.weekday, from: month) - calendar.firstWeekday + 7) % 7
         VStack(spacing: 6) {
             HStack(spacing: 0) {
-                Text(month.formatted(.dateTime.month(.wide).year().locale(Locale(identifier: "de_DE")))).font(.system(size: 13.5, weight: .medium)).padding(.leading, 10)
+                Text(month.formatted(.dateTime.month(.wide).year())).font(.system(size: 13.5, weight: .medium)).padding(.leading, 10)
                 Spacer()
-                IconButton(.back, "Voriger Monat", size: 15) { shift -= 1 }.disabled(month <= first)
-                IconButton(.back, "Nächster Monat", size: 15) { shift += 1 }.scaleEffect(x: -1)
+                IconButton(.back, L("Voriger Monat"), size: 15) { shift -= 1 }.disabled(month <= first)
+                IconButton(.back, L("Nächster Monat"), size: 15) { shift += 1 }.scaleEffect(x: -1)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 2) {
-                ForEach(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], id: \.self) { Text($0).font(.system(size: 11.5)).foregroundStyle(.secondary).frame(height: 22) }
+                ForEach([L("Mo"), L("Di"), L("Mi"), L("Do"), L("Fr"), L("Sa"), L("So")], id: \.self) { Text($0).font(.system(size: 11.5)).foregroundStyle(.secondary).frame(height: 22) }
                 ForEach(0..<42, id: \.self) { cell in
                     if cell >= lead, cell < lead + days, let day = calendar.date(byAdding: .day, value: cell - lead, to: month) {
                         let selected = calendar.isDate(day, inSameDayAs: date)
@@ -152,19 +152,19 @@ struct ExamCard: View {
     private func controls(_ plan: ExamPlan) -> some View {
         HStack(spacing: 8) {
             if plan.round > 0 { Button("Schlussrunde") { library.startRound(exam) }.buttonStyle(QuietButtonStyle()) }
-            IconMenu(.more, "Prüfung") {
-                MenuEntry.item("Ändern", keys: "E", glyph: .edit) { library.sheet = .exam(exam.deck) }
-                MenuEntry.item("Entfernen", keys: "⌫", destructive: true, glyph: .delete) { library.removeExam(exam.deck) }
+            IconMenu(.more, L("Prüfung")) {
+                MenuEntry.item(L("Ändern"), keys: "E", glyph: .edit) { library.sheet = .exam(exam.deck) }
+                MenuEntry.item(L("Entfernen"), keys: "⌫", destructive: true, glyph: .delete) { library.removeExam(exam.deck) }
             }
         }
     }
     private func detail(_ plan: ExamPlan, _ deck: Deck) -> String {
         if plan.final {
-            if plan.round == 0, plan.newLeft > 0 { return "\(plan.newLeft.asCards) noch nie gelernt, \(plan.perDay) pro Tag" }
-            let round = plan.round > 0 ? "Heute noch \(plan.round.asCards) in der Schlussrunde" : "Schlussrunde für heute geschafft"
-            return plan.newLeft > 0 ? "\(round), \(plan.newLeft) noch nie gelernt" : round
+            if plan.round == 0, plan.newLeft > 0 { return L("\(plan.newLeft.asCards) noch nie gelernt, \(plan.perDay) pro Tag") }
+            let round = plan.round > 0 ? L("Heute noch \(plan.round.asCards) in der Schlussrunde") : L("Schlussrunde für heute geschafft")
+            return plan.newLeft > 0 ? L("\(round), \(plan.newLeft) noch nie gelernt") : round
         }
-        return plan.newLeft == 0 ? "Alle Karten sind eingeführt" : "\(plan.perDay) neue \(plan.perDay == 1 ? "Karte" : "Karten") pro Tag, etwa \(plan.minutes(seconds: seconds, due: deck.due + deck.learn).asMinutes)"
+        return plan.newLeft == 0 ? L("Alle Karten sind eingeführt") : L("\(plan.perDay) neue \(Word.card(plan.perDay)) pro Tag, etwa \(plan.minutes(seconds: seconds, due: deck.due + deck.learn).asMinutes)")
     }
 }
 
@@ -173,7 +173,7 @@ struct StudyTimeButton: View {
     @Environment(Library.self) private var library
     var body: some View {
         let time = library.studyTime
-        ChoiceButton(title: time.limit == 0 ? "Ohne Zeitlimit" : time.started ? "Noch \(time.clock)" : time.limit.asMinutes) { library.timeMenu { library.setStudyTime($0) } }
+        ChoiceButton(title: time.limit == 0 ? L("Ohne Zeitlimit") : time.started ? L("Noch \(time.clock)") : time.limit.asMinutes) { library.timeMenu { library.setStudyTime($0) } }
             .accessibilityLabel("Lernzeit").tip("Lernzeit")
     }
 }
@@ -182,15 +182,15 @@ extension Library {
     @MenuBuilder func timeMenu(pick: @escaping @MainActor (Int) -> Void) -> [MenuEntry] {
         let current = studyTime.limit
         if studyTime.spent >= 1, current > 0 {
-            MenuEntry.item("Neu starten", glyph: .retry) { pick(current) }
+            MenuEntry.item(L("Neu starten"), glyph: .retry) { pick(current) }
             MenuEntry.divider
         }
-        MenuEntry.item("Ohne Zeitlimit", checked: current == 0) { pick(0) }
+        MenuEntry.item(L("Ohne Zeitlimit"), checked: current == 0) { pick(0) }
         for value in [15, 25, 45] { MenuEntry.item(value.asMinutes, checked: current == value) { pick(value) } }
         MenuEntry.divider
-        MenuEntry.item("Andere Zeit", checked: ![0, 15, 25, 45].contains(current)) {
-            self.question = .init(title: "Lernzeit in Minuten", placeholder: "30", text: current > 0 ? String(current) : "") { text in
-                guard let value = Int(text.filter(\.isNumber)), 1...600 ~= value else { self.toast = "Bitte 1 bis 600 Minuten"; return }
+        MenuEntry.item(L("Andere Zeit"), checked: ![0, 15, 25, 45].contains(current)) {
+            self.question = .init(title: L("Lernzeit in Minuten"), placeholder: "30", text: current > 0 ? String(current) : "") { text in
+                guard let value = Int(text.filter(\.isNumber)), 1...600 ~= value else { self.toast = L("Bitte 1 bis 600 Minuten"); return }
                 pick(value)
             }
         }

@@ -10,7 +10,7 @@ struct AgentModel: Hashable, Identifiable {
 enum Effort: String, CaseIterable, Identifiable, Codable {
     case low, medium, high, xhigh, max
     var id: String { rawValue }
-    var name: String { ["low": "Niedrig", "medium": "Mittel", "high": "Hoch", "xhigh": "Sehr hoch", "max": "Maximal"][rawValue]! }
+    var name: String { ["low": L("Niedrig"), "medium": L("Mittel"), "high": L("Hoch"), "xhigh": L("Sehr hoch"), "max": L("Maximal")][rawValue]! }
 }
 
 /// Lokal installiertes Programm mit eigenem Login. Karto speichert keine Schlüssel.
@@ -34,7 +34,7 @@ struct Provider: Identifiable, Hashable {
     static let grok = Provider(id: "grok", name: "Grok Build", logo: "grok", command: "grok", install: "curl -fsSL https://x.ai/cli/unified/install.sh | bash", login: "grok login", logout: "grok logout",
                                models: [.init(id: "grok-4.6", name: "Grok 4.6", efforts: [.low, .medium, .high]), .init(id: "grok-4.5", name: "Grok 4.5", efforts: [.low, .medium, .high])])
     static let codex = Provider(id: "codex", name: "Codex", logo: "openai", command: "codex", install: "brew install --cask codex", login: "codex login", logout: "codex logout",
-                                models: [.init(id: "", name: "Standardmodell", efforts: Effort.allCases)], images: true)
+                                models: [.init(id: "", name: L("Standardmodell"), efforts: Effort.allCases)], images: true)
     static let all = [claude, gemini, grok, codex]
 
     var customPath: String {
@@ -84,8 +84,8 @@ struct ProviderStatus: Equatable {
 
     var ready: Bool { path != nil && login != .no }
     var text: String {
-        guard path != nil else { return "Nicht installiert" }
-        return switch login { case .yes(let plan): plan.isEmpty ? "Angemeldet" : "Angemeldet mit \(plan)"; case .no: "Nicht angemeldet"; case .unknown: "Anmeldung unklar" }
+        guard path != nil else { return L("Nicht installiert") }
+        return switch login { case .yes(let plan): plan.isEmpty ? L("Angemeldet") : L("Angemeldet mit \(plan)"); case .no: L("Nicht angemeldet"); case .unknown: L("Anmeldung unklar") }
     }
 }
 
@@ -93,10 +93,10 @@ struct ProviderStatus: Equatable {
 struct Usage: Codable, Equatable {
     struct Window: Codable, Equatable, Identifiable { var name: String; var used: Double; var resets: Date?; var group = ""; var id: String { group + name }
         /// Gilt das Fenster nur für ein Modell, steht es dabei. Oberbegriffe wie „Gemini Models“ bleiben weg.
-        var title: String { group.isEmpty || group.lowercased().hasSuffix("models") ? name : "\(name), nur \(group)" }
+        var title: String { group.isEmpty || group.lowercased().hasSuffix("models") ? name : L("\(name), nur \(group)") }
         var resetText: String? {
             guard let resets, resets > .now else { return nil }
-            return "Neu ab \(resets.formatted(Calendar.current.isDateInToday(resets) ? .dateTime.hour().minute() : .dateTime.weekday(.abbreviated).hour().minute()))"
+            return L("Neu ab \(resets.formatted(Calendar.current.isDateInToday(resets) ? .dateTime.hour().minute() : .dateTime.weekday(.abbreviated).hour().minute()))")
         }
     }
     var windows: [Window] = []
@@ -104,10 +104,10 @@ struct Usage: Codable, Equatable {
 
     static func title(_ key: String) -> String {
         switch key {
-        case "five_hour", "5h": "5 Stunden"
-        case "seven_day", "weekly": "Woche"
-        case "seven_day_opus": "Woche, nur Opus"
-        case "seven_day_sonnet": "Woche, nur Sonnet"
+        case "five_hour", "5h": L("5 Stunden")
+        case "seven_day", "weekly": L("Woche")
+        case "seven_day_opus": L("Woche, nur Opus")
+        case "seven_day_sonnet": L("Woche, nur Sonnet")
         default: key.replacingOccurrences(of: "_", with: " ").capitalized
         }
     }
@@ -225,7 +225,7 @@ final class AgentRunner: @unchecked Sendable {
     static func claudeUsage(_ text: String, now: Date = .now) -> Usage? {
         let windows = text.matches(of: /(?m)^Current (session|week)(?: \(([^)]+)\))?: (\d+(?:\.\d+)?)% used(.*)$/).map { match -> Usage.Window in
             let scope = match.2.map { $0.replacingOccurrences(of: " only", with: "") } ?? "", used = Double(match.3) ?? 0
-            return .init(name: match.1 == "session" ? "5 Stunden" : "Woche", used: used / 100, resets: resetDate(String(match.4), now: now), group: scope == "all models" ? "" : scope)
+            return .init(name: match.1 == "session" ? L("5 Stunden") : L("Woche"), used: used / 100, resets: resetDate(String(match.4), now: now), group: scope == "all models" ? "" : scope)
         }
         return windows.isEmpty ? nil : Usage(windows: windows)
     }
@@ -251,7 +251,7 @@ final class AgentRunner: @unchecked Sendable {
     }
 
     func run(_ provider: Provider, _ request: AgentRequest, progress: @escaping @MainActor (String) -> Void) async throws -> AgentOutput {
-        guard let executable = provider.executable else { throw AgentError.failed("\(provider.name) ist nicht installiert") }
+        guard let executable = provider.executable else { throw AgentError.failed(L("\(provider.name) ist nicht installiert")) }
         let folder = FileManager.default.temporaryDirectory.appending(path: "karto-agent-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -264,7 +264,7 @@ final class AgentRunner: @unchecked Sendable {
         let joined = "<anweisung>\n\(request.system)\nBenutze keine Werkzeuge.\n</anweisung>\n\n\(request.prompt)"
         switch provider.id {
         case "gemini":
-            guard joined.utf8.count < 800_000 else { throw AgentError.failed("Der Auftrag ist zu lang für Gemini") }
+            guard joined.utf8.count < 800_000 else { throw AgentError.failed(L("Der Auftrag ist zu lang für Gemini")) }
             process.arguments = ["-p", joined, "--output-format", "stream-json", "--json-schema", Changeset.schema, "--model", "\(request.model)-\(request.effort.rawValue)",
                                  "--disable-slash-commands", "--sandbox", "--settings", #"{"toolPermission":"strict"}"#]
         case "grok":
@@ -348,7 +348,7 @@ struct StreamParser {
             let body = json["result"] as? [String: Any] ?? json
             result = body; structured = body["structured_output"] as? [String: Any]
             text = body["result"] as? String ?? body["response"] as? String ?? ""
-            if body["is_error"] as? Bool == true || body["status"] as? String == "ERROR" { failure = (body["errors"] as? [String])?.first ?? body["error"] as? String ?? (text.isEmpty ? "Unbekannter Fehler" : text) }
+            if body["is_error"] as? Bool == true || body["status"] as? String == "ERROR" { failure = (body["errors"] as? [String])?.first ?? body["error"] as? String ?? (text.isEmpty ? L("Unbekannter Fehler") : text) }
             tokens = Self.count(body["usage"])
             return false
         // Antigravity
@@ -360,7 +360,7 @@ struct StreamParser {
             guard let item = json["item"] as? [String: Any], item["type"] as? String == "agent_message", let message = item["text"] as? String else { return false }
             partial = message; text = message; result = result ?? [:]; return true
         case "turn.completed": tokens = Self.count(json["usage"]); result = result ?? [:]; return false
-        case "turn.failed", "error": failure = (json["error"] as? [String: Any])?["message"] as? String ?? json["message"] as? String ?? "Unbekannter Fehler"; result = result ?? [:]; return false
+        case "turn.failed", "error": failure = (json["error"] as? [String: Any])?["message"] as? String ?? json["message"] as? String ?? L("Unbekannter Fehler"); result = result ?? [:]; return false
         default: return false
         }
     }
@@ -371,15 +371,15 @@ struct StreamParser {
     }
 
     func finish(errors: String, provider: Provider) throws -> AgentOutput {
-        guard result != nil else { throw AgentError.failed(errors.isEmpty ? "Keine Antwort von \(provider.name)" : String(errors.prefix(300))) }
+        guard result != nil else { throw AgentError.failed(errors.isEmpty ? L("Keine Antwort von \(provider.name)") : String(errors.prefix(300))) }
         if !failure.isEmpty {
             let lower = failure.lowercased()
-            if ["not signed in", "/login", "not logged in", "unauthorized", "not authenticated"].contains(where: lower.contains) { throw AgentError.failed("\(provider.name) ist nicht angemeldet. Das geht in den Einstellungen unter Agent.") }
-            if ["credits balance", "resource_exhausted", "quota", "usage limit", "rate limit"].contains(where: lower.contains) { throw AgentError.failed("Das Limit bei \(provider.name) ist gerade aufgebraucht.") }
+            if ["not signed in", "/login", "not logged in", "unauthorized", "not authenticated"].contains(where: lower.contains) { throw AgentError.failed(L("\(provider.name) ist nicht angemeldet. Das geht in den Einstellungen unter Agent.")) }
+            if ["credits balance", "resource_exhausted", "quota", "usage limit", "rate limit"].contains(where: lower.contains) { throw AgentError.failed(L("Das Limit bei \(provider.name) ist gerade aufgebraucht.")) }
             throw AgentError.failed(String(failure.prefix(300)))
         }
         let body: Data = if let structured { try JSONSerialization.data(withJSONObject: structured) } else if text.contains("{") { Data(text.utf8) } else { Data(partial.utf8) }
-        guard let changes = try? JSONDecoder().decode(Changeset.self, from: body) else { throw AgentError.failed("Die Antwort war nicht lesbar") }
+        guard let changes = try? JSONDecoder().decode(Changeset.self, from: body) else { throw AgentError.failed(L("Die Antwort war nicht lesbar")) }
         return AgentOutput(changes: changes, tokens: tokens, usage: usage, model: model)
     }
 }

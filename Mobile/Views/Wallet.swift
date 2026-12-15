@@ -69,11 +69,11 @@ struct Wallet: View {
                     .padding(.horizontal, -Self.inset).accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 0) { figure(deck.new, "Neu"); figure(deck.learn, "Lernen"); figure(deck.due, "Fällig") }
+                HStack(spacing: 0) { figure(deck.new, L("Neu")); figure(deck.learn, Word.learning); figure(deck.due, L("Fällig")) }
                 Spacer(minLength: 0)
                 // Innen gilt das dunkle Aussehen, dadurch ist der Knopf weiß.
                 // Nur vorn. Auf den hinteren Karten würde beim Aufziehen bloß ein Streifen davon hervorschauen.
-                MainButton("Jetzt lernen") { library.study(deck.id) }.opacity(isFront ? 1 : 0)
+                MainButton(L("Jetzt lernen")) { library.study(deck.id) }.opacity(isFront ? 1 : 0)
             }
             .opacity(isFront ? 1 : reveal).allowsHitTesting(isFront).accessibilityHidden(!isFront)
         }

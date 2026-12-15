@@ -70,14 +70,14 @@ struct Activity: View {
                 guard day != hovered else { return }
                 hovered = day
                 let n = count(day)
-                Tips.shared.show(.init(id: id, text: n == 1 ? "1 Antwort" : "\(n.formatted()) Antworten", keys: date(day).formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)),
+                Tips.shared.show(.init(id: id, text: n == 1 ? L("1 Antwort") : L("\(n.formatted()) Antworten"), keys: date(day).formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)),
                                        frame: CGRect(x: frame.minX + CGFloat(week) * pitch, y: frame.minY + Self.labels + CGFloat(row) * pitch, width: pitch - 3, height: pitch - 3)), now: true)
             }
             .onDisappear { Tips.shared.hide(id) }
             .accessibilityElement().accessibilityLabel("Aktivität, \(total) Antworten")
 
             HStack(spacing: 4) {
-                Text("\(total.formatted()) \(total == 1 ? "Antwort" : "Antworten") \(weeks >= 52 ? "im letzten Jahr" : "in \(weeks) Wochen")")
+                Text("\(total.formatted()) \(total == 1 ? L("Antwort") : L("Antworten")) \(weeks >= 52 ? L("im letzten Jahr") : L("in \(weeks) Wochen"))")
                 Spacer()
                 Text("Weniger").padding(.trailing, 3)
                 ForEach(0..<5) { RoundedRectangle(cornerRadius: 2.5).fill(Self.color($0)).frame(width: 11, height: 11) }

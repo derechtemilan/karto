@@ -10,22 +10,22 @@ struct CommandPalette: View {
 
     private var commands: [Command] {
         var all: [Command] = [
-            .init(id: "add", title: "Neue Karte", glyph: .add) { library.compose(in: library.currentDeckID) },
-            .init(id: "deck", title: "Neuer Stapel", glyph: .newDeck) { library.sheet = .newDeck(parent: nil) },
-            .init(id: "occlusion", title: "Bild abdecken", glyph: .picture) { library.sheet = .occlusion(deck: library.currentDeckID) },
-            .init(id: "import", title: "Importieren", glyph: .importFile) { library.pickImport() },
-            .init(id: "export", title: "Exportieren", glyph: .exportFile) { library.sheet = .export(deck: library.currentDeckID) },
-            .init(id: "agent", title: "Agent", glyph: .chat) { library.showAgent = true },
-            .init(id: "types", title: "Notiztypen", glyph: .noteTypes) { library.sheet = .noteTypes },
-            .init(id: "today", title: "Heute", glyph: .today) { library.go(.today) },
-            .init(id: "cards", title: "Alle Karten", glyph: .cards) { library.go(.cards) },
-            .init(id: "stats", title: "Analyse", glyph: .stats) { library.go(.stats) },
-            .init(id: "settings", title: "Einstellungen", glyph: .settings) { library.go(.settings) },
+            .init(id: "add", title: L("Neue Karte"), glyph: .add) { library.compose(in: library.currentDeckID) },
+            .init(id: "deck", title: L("Neuer Stapel"), glyph: .newDeck) { library.sheet = .newDeck(parent: nil) },
+            .init(id: "occlusion", title: L("Bild abdecken"), glyph: .picture) { library.sheet = .occlusion(deck: library.currentDeckID) },
+            .init(id: "import", title: L("Importieren"), glyph: .importFile) { library.pickImport() },
+            .init(id: "export", title: L("Exportieren"), glyph: .exportFile) { library.sheet = .export(deck: library.currentDeckID) },
+            .init(id: "agent", title: L("Agent"), glyph: .chat) { library.showAgent = true },
+            .init(id: "types", title: L("Notiztypen"), glyph: .noteTypes) { library.sheet = .noteTypes },
+            .init(id: "today", title: L("Heute"), glyph: .today) { library.go(.today) },
+            .init(id: "cards", title: L("Alle Karten"), glyph: .cards) { library.go(.cards) },
+            .init(id: "stats", title: L("Analyse"), glyph: .stats) { library.go(.stats) },
+            .init(id: "settings", title: L("Einstellungen"), glyph: .settings) { library.go(.settings) },
         ]
-        if !library.undoLabel.isEmpty { all.append(.init(id: "undo", title: "Widerrufen: \(library.undoLabel)", glyph: .undo) { library.undo() }) }
+        if !library.undoLabel.isEmpty { all.append(.init(id: "undo", title: L("Widerrufen: \(library.undoLabel)"), glyph: .undo) { library.undo() }) }
         for deck in library.flatDecks {
             let name = deck.path.replacingOccurrences(of: "::", with: " / ")
-            if deck.ready > 0 { all.append(.init(id: "study\(deck.id)", title: "\(name) lernen", glyph: .flash) { library.study(deck.id) }) }
+            if deck.ready > 0 { all.append(.init(id: "study\(deck.id)", title: L("\(name) lernen"), glyph: .flash) { library.study(deck.id) }) }
             all.append(.init(id: "open\(deck.id)", title: name, glyph: .deck) { library.open(deck) })
         }
         let words = query.lowercased().split(separator: " ")

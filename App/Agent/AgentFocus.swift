@@ -23,14 +23,14 @@ enum AgentFocus: Hashable {
 
     @MainActor func title(_ library: Library) -> String {
         switch self {
-        case .card: "Offene Karte"
-        case .cards(let ids): ids.count == 1 ? "1 Karte" : "\(ids.count) Karten"
-        case .deck(let id): library.deck(id)?.name ?? "Stapel"
+        case .card: L("Offene Karte")
+        case .cards(let ids): ids.count == 1 ? L("1 Karte") : L("\(ids.count) Karten")
+        case .deck(let id): library.deck(id)?.name ?? L("Stapel")
         case .tag(let tag): tag
-        case .all: "Alle Stapel"
-        case .stats: "Analyse"
-        case .settings: "Einstellungen"
-        case .options(let id): "Optionen von \(library.deck(id)?.name ?? "Stapel")"
+        case .all: L("Alle Stapel")
+        case .stats: L("Analyse")
+        case .settings: L("Einstellungen")
+        case .options(let id): L("Optionen von \(library.deck(id)?.name ?? L("Stapel"))")
         }
     }
 
@@ -38,10 +38,10 @@ enum AgentFocus: Hashable {
     @MainActor func suggestions(_ library: Library) -> [Suggestion] {
         guard library.hasShelf(self) else { return standard(library) }
         let extra: [Suggestion] = switch self {
-        case .card: [.init(glyph: .file, title: "Mit Unterlagen abgleichen", prompt: "Stimmt diese Karte mit meinen Unterlagen überein? Nenne die Stelle. Ändere nichts.")]
+        case .card: [.init(glyph: .file, title: L("Mit Unterlagen abgleichen"), prompt: L("Stimmt diese Karte mit meinen Unterlagen überein? Nenne die Stelle. Ändere nichts."))]
         case .deck: [
-            .init(glyph: .file, title: "Karten aus der Ablage", prompt: "Erstelle 10 Karten zu den wichtigsten Punkten aus meinen Unterlagen, die es in diesem Stapel noch nicht gibt."),
-            .init(glyph: .target, title: "Was fehlt in meinen Karten?", prompt: "Vergleiche meine Unterlagen mit den Karten dieses Stapels. Welche wichtigen Themen fehlen? Ändere nichts."),
+            .init(glyph: .file, title: L("Karten aus der Ablage"), prompt: L("Erstelle 10 Karten zu den wichtigsten Punkten aus meinen Unterlagen, die es in diesem Stapel noch nicht gibt.")),
+            .init(glyph: .target, title: L("Was fehlt in meinen Karten?"), prompt: L("Vergleiche meine Unterlagen mit den Karten dieses Stapels. Welche wichtigen Themen fehlen? Ändere nichts.")),
         ]
         default: []
         }
@@ -50,44 +50,44 @@ enum AgentFocus: Hashable {
     @MainActor private func standard(_ library: Library) -> [Suggestion] {
         switch self {
         case .card: [
-            .init(glyph: .edit, title: "Überarbeiten", prompt: "Überarbeite diese Karte. Sie soll kürzer, klarer und eindeutiger werden."),
-            .init(glyph: .split, title: "In kleinere Karten aufteilen", prompt: "Teile diese Karte in mehrere kleine Karten auf, jede mit genau einer Frage."),
-            .init(glyph: .bulb, title: "Eselsbrücke ergänzen", prompt: "Ergänze auf der Rückseite dieser Karte eine kurze Eselsbrücke."),
-            .init(glyph: .chat, title: "Erklären", prompt: "Erkläre mir diese Karte einfach und mit einem Beispiel. Ändere nichts."),
+            .init(glyph: .edit, title: L("Überarbeiten"), prompt: L("Überarbeite diese Karte. Sie soll kürzer, klarer und eindeutiger werden.")),
+            .init(glyph: .split, title: L("In kleinere Karten aufteilen"), prompt: L("Teile diese Karte in mehrere kleine Karten auf, jede mit genau einer Frage.")),
+            .init(glyph: .bulb, title: L("Eselsbrücke ergänzen"), prompt: L("Ergänze auf der Rückseite dieser Karte eine kurze Eselsbrücke.")),
+            .init(glyph: .chat, title: L("Erklären"), prompt: L("Erkläre mir diese Karte einfach und mit einem Beispiel. Ändere nichts.")),
         ]
         case .cards: [
-            .init(glyph: .edit, title: "Überarbeiten", prompt: "Überarbeite diese Karten. Sie sollen kürzer, klarer und eindeutiger werden."),
-            .init(glyph: .tag, title: "Tags vergeben", prompt: "Vergib passende Tags für diese Karten. Nutze vorhandene Tags, wo es geht."),
-            .init(glyph: .move, title: "In passende Stapel verschieben", prompt: "Verschiebe diese Karten in die Stapel, in die sie inhaltlich gehören."),
+            .init(glyph: .edit, title: L("Überarbeiten"), prompt: L("Überarbeite diese Karten. Sie sollen kürzer, klarer und eindeutiger werden.")),
+            .init(glyph: .tag, title: L("Tags vergeben"), prompt: L("Vergib passende Tags für diese Karten. Nutze vorhandene Tags, wo es geht.")),
+            .init(glyph: .move, title: L("In passende Stapel verschieben"), prompt: L("Verschiebe diese Karten in die Stapel, in die sie inhaltlich gehören.")),
         ]
         case .deck, .tag: [
-            .init(glyph: .add, title: "Karten erstellen", prompt: "Erstelle 10 Karten zu ", sends: false),
-            .init(glyph: .copy, title: "Doppelte finden", prompt: "Finde Karten, die dasselbe abfragen, und sag mir, welche ich behalten sollte. Lösche noch nichts."),
-            .init(glyph: .move, title: "In Kapitel sortieren", prompt: "Sortiere die Karten in sinnvolle Unterstapel nach Kapiteln."),
-            .init(glyph: .edit, title: "Formulierungen verbessern", prompt: "Verbessere die Karten, die unklar oder zu lang formuliert sind."),
+            .init(glyph: .add, title: L("Karten erstellen"), prompt: L("Erstelle 10 Karten zu "), sends: false),
+            .init(glyph: .copy, title: L("Doppelte finden"), prompt: L("Finde Karten, die dasselbe abfragen, und sag mir, welche ich behalten sollte. Lösche noch nichts.")),
+            .init(glyph: .move, title: L("In Kapitel sortieren"), prompt: L("Sortiere die Karten in sinnvolle Unterstapel nach Kapiteln.")),
+            .init(glyph: .edit, title: L("Formulierungen verbessern"), prompt: L("Verbessere die Karten, die unklar oder zu lang formuliert sind.")),
         ]
         case .all: [
-            .init(glyph: .add, title: "Karten erstellen", prompt: "Erstelle 10 Karten zu ", sends: false),
-            .init(glyph: .time, title: "Lernplan für diese Woche", prompt: "Mach mir einen kurzen Lernplan für die nächsten sieben Tage. Ändere nichts."),
-            .init(glyph: .move, title: "Stapel ordnen", prompt: "Sieh dir meine Stapel an und schlag eine bessere Ordnung vor. Verschiebe Karten nur, wo es sich lohnt."),
+            .init(glyph: .add, title: L("Karten erstellen"), prompt: L("Erstelle 10 Karten zu "), sends: false),
+            .init(glyph: .time, title: L("Lernplan für diese Woche"), prompt: L("Mach mir einen kurzen Lernplan für die nächsten sieben Tage. Ändere nichts.")),
+            .init(glyph: .move, title: L("Stapel ordnen"), prompt: L("Sieh dir meine Stapel an und schlag eine bessere Ordnung vor. Verschiebe Karten nur, wo es sich lohnt.")),
         ]
         case .stats: [
-            .init(glyph: .target, title: "Wo bin ich schwach?", prompt: "Wo bin ich gerade schwach und was sollte ich zuerst wiederholen? Ändere nichts."),
-            .init(glyph: .edit, title: "Schwere Karten überarbeiten", prompt: "Überarbeite die Karten, die mir am schwersten fallen, damit ich sie mir besser merken kann."),
+            .init(glyph: .target, title: L("Wo bin ich schwach?"), prompt: L("Wo bin ich gerade schwach und was sollte ich zuerst wiederholen? Ändere nichts.")),
+            .init(glyph: .edit, title: L("Schwere Karten überarbeiten"), prompt: L("Überarbeite die Karten, die mir am schwersten fallen, damit ich sie mir besser merken kann.")),
         ]
         case .options: [
-            .init(glyph: .time, title: "Lernpensum anpassen", prompt: "Ich habe am Tag etwa 20 Minuten für diesen Stapel. Passe die Optionen an."),
-            .init(glyph: .calendar, title: "Wochenende ruhiger", prompt: "Plane am Samstag und Sonntag weniger Wiederholungen ein."),
-            .init(glyph: .chat, title: "Optionen erklären", prompt: "Erkläre mir kurz, welche Optionen hier wichtig sind und ob sie zu mir passen. Ändere nichts."),
+            .init(glyph: .time, title: L("Lernpensum anpassen"), prompt: L("Ich habe am Tag etwa 20 Minuten für diesen Stapel. Passe die Optionen an.")),
+            .init(glyph: .calendar, title: L("Wochenende ruhiger"), prompt: L("Plane am Samstag und Sonntag weniger Wiederholungen ein.")),
+            .init(glyph: .chat, title: L("Optionen erklären"), prompt: L("Erkläre mir kurz, welche Optionen hier wichtig sind und ob sie zu mir passen. Ändere nichts.")),
         ]
         case .settings: [
-            .init(glyph: .time, title: "Lernpensum anpassen", prompt: "Ich habe am Tag etwa 20 Minuten. Passe mein Lernpensum an."),
+            .init(glyph: .time, title: L("Lernpensum anpassen"), prompt: L("Ich habe am Tag etwa 20 Minuten. Passe mein Lernpensum an.")),
             library.value(of: .appearance) == "dark"
-                ? .init(glyph: .sun, title: "Auf hell stellen", prompt: "Stell die App auf hell.")
-                : .init(glyph: .moon, title: "Auf dunkel stellen", prompt: "Stell die App auf dunkel."),
+                ? .init(glyph: .sun, title: L("Auf hell stellen"), prompt: L("Stell die App auf hell."))
+                : .init(glyph: .moon, title: L("Auf dunkel stellen"), prompt: L("Stell die App auf dunkel.")),
             library.value(of: .fsrs) == "true"
-                ? .init(glyph: .brain, title: "Zielquote erklären", prompt: "Was bewirkt die Zielquote und passt sie zu mir? Ändere nichts.")
-                : .init(glyph: .brain, title: "FSRS einschalten", prompt: "Schalte FSRS ein und erkläre kurz, was sich dadurch ändert."),
+                ? .init(glyph: .brain, title: L("Zielquote erklären"), prompt: L("Was bewirkt die Zielquote und passt sie zu mir? Ändere nichts."))
+                : .init(glyph: .brain, title: L("FSRS einschalten"), prompt: L("Schalte FSRS ein und erkläre kurz, was sich dadurch ändert.")),
         ]
         }
     }

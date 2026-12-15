@@ -27,8 +27,8 @@ struct ComposeView: View {
         @Bindable var library = library
         let draft = library.draft
         VStack(spacing: 0) {
-            PageBar(title: "Neue Karte", detail: added > 0 ? "\(added) hinzugefügt" : "") { IconButton(.back, "Zurück", keys: "Esc") { library.back() } } actions: {
-                IconButton(.eye, showsPreview ? "Vorschau ausblenden" : "Vorschau zeigen", selected: showsPreview) { showsPreview.toggle() }
+            PageBar(title: L("Neue Karte"), detail: added > 0 ? L("\(added) hinzugefügt") : "") { IconButton(.back, L("Zurück"), keys: "Esc") { library.back() } } actions: {
+                IconButton(.eye, showsPreview ? L("Vorschau ausblenden") : L("Vorschau zeigen"), selected: showsPreview) { showsPreview.toggle() }
                 Button("Hinzufügen") { add() }.buttonStyle(PrimaryButtonStyle()).disabled(draft.isEmpty).keyboardShortcut(.return).tip("Hinzufügen", "⌘⏎").padding(.horizontal, 4)
             }
             GeometryReader { box in
@@ -37,7 +37,7 @@ struct ComposeView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 4) {
                             DeckMenuButton(deck: $library.draft.deck, strong: true)
-                            ChoiceButton(title: type?.name ?? "Typ") { for item in library.noteTypes { MenuEntry.item(item.name, checked: item.id == draft.type) { choose(item.id) } } }
+                            ChoiceButton(title: type?.name ?? L("Typ")) { for item in library.noteTypes { MenuEntry.item(item.name, checked: item.id == draft.type) { choose(item.id) } } }
                             Spacer(minLength: 8)
                             if let controller { FormatBar(controller: controller, cloze: isCloze).opacity(editing || !draft.isEmpty ? 1 : 0.35) }
                         }
@@ -48,7 +48,7 @@ struct ComposeView: View {
                             HStack {
                                 TagField(tags: $library.draft.tags)
                                 Spacer()
-                                Button("Mit Agent schreiben") { library.agent.draft = "Erstelle 10 Karten zu "; library.showAgent = true; library.composing += 1 }.buttonStyle(QuietButtonStyle())
+                                Button("Mit Agent schreiben") { library.agent.draft = L("Erstelle 10 Karten zu "); library.showAgent = true; library.composing += 1 }.buttonStyle(QuietButtonStyle())
                             }
                         }
                         .padding(.horizontal, 24).padding(.vertical, 16)
@@ -94,15 +94,15 @@ struct ComposeView: View {
             note = try library.client.newNote(id)
             note.fields = library.draft.fields; note.tags = library.draft.tags
             switch try library.client.noteFieldsCheck(note).state {
-            case .empty: problem = "Das erste Feld ist leer"; return
-            case .missingCloze: problem = "Es fehlt eine Lücke"; return
-            case .notetypeNotCloze: problem = "Dieser Typ hat keine Lücken"; return
+            case .empty: problem = L("Das erste Feld ist leer"); return
+            case .missingCloze: problem = L("Es fehlt eine Lücke"); return
+            case .notetypeNotCloze: problem = L("Dieser Typ hat keine Lücken"); return
             default: break
             }
         } catch { problem = error.localizedDescription; return }
         var request = Anki_Notes_AddNoteRequest()
         request.note = note; request.deckID = library.draft.deck
-        if library.perform("Hinzugefügt", { try $0.addNote(request) }) != nil {
+        if library.perform(L("Hinzugefügt"), { try $0.addNote(request) }) != nil {
             added += 1; editing = false
             show(type.fields.enumerated().map { $1.config.sticky ? library.draft.fields[$0] : "" })
         }

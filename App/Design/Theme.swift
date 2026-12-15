@@ -160,10 +160,10 @@ struct NumberField: View {
     var range = 1...9999
     var body: some View {
         HStack(spacing: 2) {
-            step(.minus, "Weniger", -1)
+            step(.minus, L("Weniger"), -1)
             TextField(name, value: Binding(get: { value }, set: { value = min(max($0, range.lowerBound), range.upperBound) }), format: .number.grouping(.never))
                 .textFieldStyle(.plain).font(.system(size: 14, weight: .medium)).multilineTextAlignment(.center).frame(width: 56)
-            step(.add, "Mehr", 1)
+            step(.add, L("Mehr"), 1)
         }
         .padding(.horizontal, 3).frame(height: 36).background(.primary.opacity(0.05), in: .rect(cornerRadius: 10))
     }
@@ -232,7 +232,7 @@ struct Counts: View {
     var width: CGFloat = 52
     var body: some View {
         HStack(spacing: 0) {
-            cell(new, Theme.new, "neu"); cell(learn, Theme.learn, "lernen"); cell(due, Theme.due, "fällig")
+            cell(new, Theme.new, L("neu")); cell(learn, Theme.learn, L("lernen")); cell(due, Theme.due, L("fällig"))
         }
         .font(.callout.monospacedDigit().weight(.medium))
     }

@@ -69,7 +69,7 @@ enum AnkiTransfer {
 
     private static func database(_ url: URL, _ work: (OpaquePointer) throws -> Void) throws {
         var db: OpaquePointer?
-        guard sqlite3_open(url.path, &db) == SQLITE_OK, let db else { throw AgentError.failed("Die Anki-Sammlung lässt sich nicht öffnen") }
+        guard sqlite3_open(url.path, &db) == SQLITE_OK, let db else { throw AgentError.failed(L("Die Anki-Sammlung lässt sich nicht öffnen")) }
         defer { sqlite3_close(db) }
         // Anki sortiert Namen mit einer eigenen Regel, ohne die SQLite manche Tabellen nicht liest.
         sqlite3_create_collation(db, "unicase", SQLITE_UTF8, nil) { _, n1, a, n2, b in
@@ -93,9 +93,9 @@ enum AnkiTransfer {
             let copy = try copy(profile, media: true)
             do {
                 if !options.statistics { try database(copy.collection) { db in
-                    guard sqlite3_exec(db, "delete from revlog", nil, nil, nil) == SQLITE_OK else { throw AgentError.failed("Die Statistik ließ sich nicht weglassen") }
+                    guard sqlite3_exec(db, "delete from revlog", nil, nil, nil) == SQLITE_OK else { throw AgentError.failed(L("Die Statistik ließ sich nicht weglassen")) }
                 } }
-                let source = try AnkiCoreBackendClient(preferredLangs: ["de", "en"])
+                let source = try AnkiCoreBackendClient(preferredLangs: Language.anki)
                 var open = Anki_Collection_OpenCollectionRequest()
                 open.collectionPath = copy.collection.path; open.mediaFolderPath = copy.media.path; open.mediaDbPath = copy.root.appending(path: "media.db2").path
                 try source.openCollection(open)
@@ -126,12 +126,12 @@ extension Library {
     /// Übernimmt Anki. Vorher wird die eigene Sammlung gesichert, das Original bleibt unberührt.
     func take(_ profile: AnkiProfile, _ options: AnkiOptions) async throws {
         defer { busy = nil }
-        busy = "Anki wird gelesen"
+        busy = L("Anki wird gelesen")
         try backup()
         let prepared = try await AnkiTransfer.prepare(profile, options)
         defer { prepared.copy.remove() }
         session?.end()
-        busy = "Karten werden übernommen"
+        busy = L("Karten werden übernommen")
         let own = root.appending(path: "collection.anki2")
         if options.mode == .replace {
             try client.closeCollection(.init())

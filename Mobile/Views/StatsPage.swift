@@ -17,7 +17,7 @@ struct StatsPage: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(uiColor: .systemGroupedBackground))
-            .safeAreaBar(edge: .top) { Header("Statistik") }
+            .safeAreaBar(edge: .top) { Header(L("Statistik")) }
             .navigationTitle("Statistik").toolbarVisibility(.hidden, for: .navigationBar)
         }
         .task(id: library.quietRevision) { if library.session == nil { await load() } }
@@ -36,9 +36,9 @@ struct StatsPage: View {
                 Picker("Zeitraum", selection: $days) { Text("30 Tage").tag(30); Text("90 Tage").tag(90); Text("Jahr").tag(365) }.pickerStyle(.segmented)
                 box { hero(stats) }
                 HStack(spacing: 12) {
-                    tile(stats.retention.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "–", "Behalten")
-                    tile(Self.short(stats.minutes), "Lernzeit")
-                    tile((Double(stats.answers) / Double(days)).formatted(.number.precision(.fractionLength(0...1))), "Pro Tag")
+                    tile(stats.retention.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "–", L("Behalten"))
+                    tile(Self.short(stats.minutes), L("Lernzeit"))
+                    tile((Double(stats.answers) / Double(days)).formatted(.number.precision(.fractionLength(0...1))), L("Pro Tag"))
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 box { ActivityGrid(graphs: graphs) }
@@ -53,9 +53,9 @@ struct StatsPage: View {
     }
     /// Kurz genug für eine Kachel: „79 Min“, „5,4 Std“, „128 Std“.
     private static func short(_ minutes: Int) -> String {
-        guard minutes >= 120 else { return "\(minutes) Min" }
+        guard minutes >= 120 else { return L("\(minutes) Min") }
         let hours = Double(minutes) / 60
-        return hours.formatted(.number.precision(.fractionLength(hours < 100 ? 0...1 : 0...0))) + " Std"
+        return hours.formatted(.number.precision(.fractionLength(hours < 100 ? 0...1 : 0...0))) + L(" Std")
     }
     private func tile(_ value: String, _ name: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -73,8 +73,8 @@ struct StatsPage: View {
         picked.flatMap { day in stats.buckets.min { abs($0.date.timeIntervalSince(day)) < abs($1.date.timeIntervalSince(day)) } }
     }
     private func headline(_ stats: StudyStats) -> (value: String, label: String) {
-        guard let bucket = bucket(stats) else { return (stats.answers.formatted(), days == 365 ? "Antworten in einem Jahr" : "Antworten in \(days) Tagen") }
-        return (bucket.total.formatted(), days > 90 ? "Woche bis \(bucket.date.formatted(.dateTime.day().month(.wide)))" : bucket.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+        guard let bucket = bucket(stats) else { return (stats.answers.formatted(), days == 365 ? L("Antworten in einem Jahr") : L("Antworten in \(days) Tagen")) }
+        return (bucket.total.formatted(), days > 90 ? L("Woche bis \(bucket.date.formatted(.dateTime.day().month(.wide)))") : bucket.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
     }
 
     private func hero(_ stats: StudyStats) -> some View {
@@ -85,7 +85,7 @@ struct StatsPage: View {
                 Text(head.label).font(.subheadline).foregroundStyle(.secondary)
             }
             chart(stats)
-            HStack(spacing: 14) { legend("Neu gelernt", Theme.new); legend("Wiederholt", Theme.due); legend("Nach Fehler", Theme.learn) }
+            HStack(spacing: 14) { legend(L("Neu gelernt"), Theme.new); legend(L("Wiederholt"), Theme.due); legend(L("Nach Fehler"), Theme.learn) }
         }
     }
     private func legend(_ name: String, _ color: Color) -> some View {
@@ -94,7 +94,7 @@ struct StatsPage: View {
     private func chart(_ stats: StudyStats) -> some View {
         let unit: Calendar.Component = days > 90 ? .weekOfYear : .day, focus = bucket(stats)?.date
         return Chart(stats.buckets) { bucket in
-            ForEach([("Wiederholt", bucket.review, Theme.due), ("Neu gelernt", bucket.new, Theme.new), ("Nach Fehler", bucket.again, Theme.learn)], id: \.0) { name, value, color in
+            ForEach([(L("Wiederholt"), bucket.review, Theme.due), (L("Neu gelernt"), bucket.new, Theme.new), (L("Nach Fehler"), bucket.again, Theme.learn)], id: \.0) { name, value, color in
                 BarMark(x: .value("Tag", bucket.date, unit: unit), y: .value("Antworten", value)).foregroundStyle(color.opacity(focus == nil || focus == bucket.date ? 1 : 0.35)).accessibilityLabel(name)
             }
         }

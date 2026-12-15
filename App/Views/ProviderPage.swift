@@ -14,7 +14,7 @@ struct AgentPage: View {
                 Spacer()
                 if store.checking { ProgressView().controlSize(.small) }
                 else if let date = store.status.values.map(\.checked).max() { Text("Geprüft um \(date.formatted(date: .omitted, time: .shortened))").font(.system(size: 12.5)).foregroundStyle(.secondary) }
-                IconButton(.retry, "Erneut prüfen", size: 15) { Task { await store.check() } }.disabled(store.checking)
+                IconButton(.retry, L("Erneut prüfen"), size: 15) { Task { await store.check() } }.disabled(store.checking)
             }
             ViewThatFits(in: .horizontal) {
                 Panel(radius: 16) {
@@ -63,22 +63,22 @@ private struct ProviderDetail: View {
             .padding(.horizontal, 16).frame(height: 62)
             Hairline()
             if status.path == nil {
-                step("Installieren", provider.install) { store.openTerminal(provider.install, for: provider) }
+                step(L("Installieren"), provider.install) { store.openTerminal(provider.install, for: provider) }
             } else if status.login == .no {
-                step("Anmelden", provider.login) { store.openTerminal(command(provider.login, status), for: provider) }
+                step(L("Anmelden"), provider.login) { store.openTerminal(command(provider.login, status), for: provider) }
             } else {
-                FormRow(title: "Konto") {
-                    if case .yes(let plan) = status.login { Text(plan.isEmpty ? "Angemeldet" : plan).font(.system(size: 13.5)).foregroundStyle(.secondary) }
-                    IconMenu(.more, "Konto", size: 16) {
-                        MenuEntry.item("Programm aktualisieren", glyph: .retry) { store.openTerminal(command("\(provider.command) update", status), for: provider) }
-                        MenuEntry.item("Konto wechseln", glyph: .user) { store.openTerminal(command(provider.login, status), for: provider) }
-                        MenuEntry.item("Abmelden", destructive: true, glyph: .login) {
-                            library.confirmation = .init(title: "Bei \(provider.name) abmelden?", detail: "Das gilt auch im Terminal und in anderen Programmen, die \(provider.command) benutzen.", button: "Abmelden") { Task { await store.signOut(provider) } }
+                FormRow(title: L("Konto")) {
+                    if case .yes(let plan) = status.login { Text(plan.isEmpty ? L("Angemeldet") : plan).font(.system(size: 13.5)).foregroundStyle(.secondary) }
+                    IconMenu(.more, L("Konto"), size: 16) {
+                        MenuEntry.item(L("Programm aktualisieren"), glyph: .retry) { store.openTerminal(command("\(provider.command) update", status), for: provider) }
+                        MenuEntry.item(L("Konto wechseln"), glyph: .user) { store.openTerminal(command(provider.login, status), for: provider) }
+                        MenuEntry.item(L("Abmelden"), destructive: true, glyph: .login) {
+                            library.confirmation = .init(title: L("Bei \(provider.name) abmelden?"), detail: L("Das gilt auch im Terminal und in anderen Programmen, die \(provider.command) benutzen."), button: L("Abmelden")) { Task { await store.signOut(provider) } }
                         }
                     }
                 }
                 Hairline().padding(.leading, 16)
-                FormRow(title: "Modell") {
+                FormRow(title: L("Modell")) {
                     ChoiceButton(title: store.model(for: provider).name) { for model in store.models(of: provider) { MenuEntry.item(model.name, checked: model.id == store.model(for: provider).id) { store.set(model, for: provider) } } }
                 }
                 let windows = store.usage[provider.id]?.windows ?? []
@@ -96,8 +96,8 @@ private struct ProviderDetail: View {
             Hairline().padding(.leading, 16)
             HStack(spacing: 8) {
                 Text("Pfad").font(.system(size: 13.5))
-                TextField(status.path.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "Automatisch", text: $path).textFieldStyle(.plain).font(.system(size: 13)).multilineTextAlignment(.trailing).onSubmit(save)
-                IconButton(.more, "Programm wählen", size: 15) {
+                TextField(status.path.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? L("Automatisch"), text: $path).textFieldStyle(.plain).font(.system(size: 13)).multilineTextAlignment(.trailing).onSubmit(save)
+                IconButton(.more, L("Programm wählen"), size: 15) {
                     let panel = NSOpenPanel(); panel.showsHiddenFiles = true; panel.canChooseDirectories = false
                     if panel.runModal() == .OK, let url = panel.url { path = url.path(percentEncoded: false); save() }
                 }

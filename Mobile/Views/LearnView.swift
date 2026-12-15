@@ -75,7 +75,7 @@ struct LearnView: View {
     /// nur ihre Breite ändert sich. Zwei Ansichten im Wechsel würden springen.
     private var bar: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HeaderTitle(text: !hasCards ? "Karto" : library.totalReady == 0 ? "Geschafft" : library.totalReady.asCards)
+            HeaderTitle(text: !hasCards ? "Karto" : library.totalReady == 0 ? L("Geschafft") : library.totalReady.asCards)
                 .padding(.trailing, hasCards ? 2 * (Self.knob + Self.gap) : Self.knob + Self.gap)
                 .modifier(Pinned()).modifier(Fade(shown: !searching))
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -89,7 +89,7 @@ struct LearnView: View {
                     }
                 }
             // Bleibt beim Suchen unsichtbar stehen. Ändert sich die Höhe der Leiste, rutscht die Liste beim Zurückkehren kurz darunter.
-            if minutes > 0 { HeaderSubtitle(text: "Etwa \(minutes.asMinutes)").modifier(Pinned()).modifier(Fade(shown: !searching)) }
+            if minutes > 0 { HeaderSubtitle(text: L("Etwa \(minutes.asMinutes)")).modifier(Pinned()).modifier(Fade(shown: !searching)) }
         }
         .modifier(HeaderSpace())
     }
@@ -164,7 +164,7 @@ struct LearnView: View {
             } header: {
                 Wallet(decks: front, pull: pull) { path.append(.deck($0)) }.textCase(nil).foregroundStyle(.primary).listRowInsets(.init(top: 0, leading: 0, bottom: 12, trailing: 0))
             }
-            if !others.isEmpty { Section(front.isEmpty ? "Stapel" : "Weitere Stapel") { DeckRows(decks: others, open: open, toggle: toggle) { path.append(.deck($0)) } } }
+            if !others.isEmpty { Section(front.isEmpty ? Word.decks : L("Weitere Stapel")) { DeckRows(decks: others, open: open, toggle: toggle) { path.append(.deck($0)) } } }
             if !library.archive.isEmpty {
                 Section {
                     Button { path.append(.archive) } label: {
@@ -197,11 +197,11 @@ struct LearnView: View {
 
     private var empty: some View {
         ContentUnavailableView {
-            Label("Noch keine Karten", glyph: .cards)
+            Label(L("Noch keine Karten"), glyph: .cards)
         } description: {
             Text("Exportiere in Karto oder Anki einen Stapel oder die ganze Sammlung und öffne die Datei hier.")
         } actions: {
-            MainButton("Datei auswählen") { flow.picking = true }.frame(maxWidth: 260)
+            MainButton(L("Datei auswählen")) { flow.picking = true }.frame(maxWidth: 260)
             Button("Beispiel laden") { Samples.install(in: library) }.buttonStyle(.glass).controlSize(.large)
         }
     }
@@ -305,7 +305,7 @@ struct DeckRows: View {
             .padding(.leading, CGFloat(depth) * 18)
             .listRowInsets(.init(top: 5, leading: indented ? 6 : 16, bottom: 5, trailing: 16))
             .swipeActions(edge: .leading) {
-                if deck.ready > 0, !library.isArchived(deck) { Button { library.study(deck.id) } label: { Label("Lernen", glyph: .play) }.tint(Theme.due) }
+                if deck.ready > 0, !library.isArchived(deck) { Button { library.study(deck.id) } label: { Label(L("Lernen"), glyph: .play) }.tint(Theme.due) }
             }
             .swipeActions(edge: .trailing) { ArchiveButton(deck: deck).tint(.gray) }
             .contextMenu { ArchiveButton(deck: deck) }
@@ -341,13 +341,13 @@ struct DeckPage: View {
             .toolbar {
                 Menu {
                     if !library.isArchived(deck) {
-                        Button { sheet = .more } label: { Label("Mehr lernen", glyph: .flash) }.disabled(deck.total == 0)
-                        if !deck.filtered { Button { sheet = .limits } label: { Label("Tageslimits", glyph: .target) } }
+                        Button { sheet = .more } label: { Label(L("Mehr lernen"), glyph: .flash) }.disabled(deck.total == 0)
+                        if !deck.filtered { Button { sheet = .limits } label: { Label(L("Tageslimits"), glyph: .target) } }
                     }
                     ArchiveButton(deck: deck, done: leave)
                     Divider()
-                    Button(role: .destructive) { asksDelete = true } label: { Label("Stapel löschen", glyph: .delete) }.tint(.red)
-                } label: { Label("Mehr", glyph: .more) }
+                    Button(role: .destructive) { asksDelete = true } label: { Label(L("Stapel löschen"), glyph: .delete) }.tint(.red)
+                } label: { Label(L("Mehr"), glyph: .more) }
             }
             .sheet(item: $sheet) { sheet in
                 Group { switch sheet { case .more: MoreSheet(deckID: deckID); case .limits: LimitSheet(deck: deck); case .exam: ExamSheet(deck: deck, seconds: seconds) } }.scrollIndicators(.hidden)
@@ -357,7 +357,7 @@ struct DeckPage: View {
                 Button("Löschen", role: .destructive) { leave(); library.deleteDeck(deckID) }
                 Button("Abbrechen", role: .cancel) {}
             } message: {
-                Text(deck.filtered ? "Die Karten kehren in ihre Stapel zurück." : "\(deck.total.asCards) samt Lernstand \(deck.total == 1 ? "wird" : "werden") gelöscht.")
+                Text(deck.filtered ? "Die Karten kehren in ihre Stapel zurück." : "\(deck.total.asCards) samt Lernstand \(deck.total == 1 ? L("wird") : L("werden")) gelöscht.")
             }
             .task(id: library.quietRevision) {
                 guard library.session == nil else { return }
@@ -384,7 +384,7 @@ struct DeckPage: View {
                 Icon(.time, size: 24).foregroundStyle(.secondary)
                 Text("Lernzeit")
                 Spacer(minLength: 4)
-                Text(time.limit == 0 ? "Ohne Zeitlimit" : time.started ? "Noch \(time.clock)" : time.limit.asMinutes).monospacedDigit().foregroundStyle(.secondary)
+                Text(time.limit == 0 ? L("Ohne Zeitlimit") : time.started ? L("Noch \(time.clock)") : time.limit.asMinutes).monospacedDigit().foregroundStyle(.secondary)
             }
             .contentShape(.rect)
         }
@@ -400,10 +400,10 @@ struct DeckPage: View {
                 Text(subtitle(deck)).foregroundStyle(.secondary)
             }
             if library.isArchived(deck) {
-                MainButton("Wiederherstellen") { leave(); library.toggleArchive(deck) }
+                MainButton(L("Wiederherstellen")) { leave(); library.toggleArchive(deck) }
             } else if deck.ready > 0 {
                 Figures(new: deck.new, learn: deck.learn, due: deck.due)
-                MainButton("Jetzt lernen") { library.study(deck.id) }
+                MainButton(L("Jetzt lernen")) { library.study(deck.id) }
             } else if deck.total > 0 {
                 Button { sheet = .more } label: { Text("Mehr lernen").frame(maxWidth: .infinity) }.buttonStyle(.glass).controlSize(.large)
             }
@@ -411,10 +411,10 @@ struct DeckPage: View {
         .padding(.vertical, 8)
     }
     private func subtitle(_ deck: Deck) -> String {
-        if library.isArchived(deck) { return "Im Archiv, \(deck.total.asCards)" }
-        if deck.total == 0 { return "Noch keine Karten" }
-        if deck.ready > 0 { return "\(deck.ready.asCards), etwa \(StudyStats.minutes(new: deck.new, learn: deck.learn, due: deck.due, seconds: seconds).asMinutes)" }
-        guard let next = graphs?.futureDue.futureDue.filter({ $0.key > 0 && $0.value > 0 }).min(by: { $0.key < $1.key }) else { return "Für heute geschafft" }
-        return "Für heute geschafft, \(next.key == 1 ? "morgen" : "in \(next.key) Tagen") \(next.value == 1 ? "kommt" : "kommen") \(Int(next.value).asCards)"
+        if library.isArchived(deck) { return L("Im Archiv, \(deck.total.asCards)") }
+        if deck.total == 0 { return L("Noch keine Karten") }
+        if deck.ready > 0 { return L("\(deck.ready.asCards), etwa \(StudyStats.minutes(new: deck.new, learn: deck.learn, due: deck.due, seconds: seconds).asMinutes)") }
+        guard let next = graphs?.futureDue.futureDue.filter({ $0.key > 0 && $0.value > 0 }).min(by: { $0.key < $1.key }) else { return L("Für heute geschafft") }
+        return L("Für heute geschafft, \(next.key == 1 ? L("morgen") : L("in \(next.key) Tagen")) \(next.value == 1 ? L("kommt") : L("kommen")) \(Int(next.value).asCards)")
     }
 }

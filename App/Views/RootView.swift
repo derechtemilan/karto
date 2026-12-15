@@ -56,7 +56,7 @@ struct RootView: View {
         } else {
             switch library.route {
             case .today: TodayView()
-            case .cards: CardsView(scope: library.activeScope, title: "Alle Karten").id("cards")
+            case .cards: CardsView(scope: library.activeScope, title: L("Alle Karten")).id("cards")
             case .stats: StatsView()
             case .settings: SettingsView()
             case .deck(let id): DeckView(deckID: id).id(id)
@@ -115,7 +115,7 @@ struct DeckNameSheet: View {
     @State private var name = ""
     @FocusState private var focused: Bool
     var body: some View {
-        SheetFrame(title: "Neuer Stapel", width: 380) {
+        SheetFrame(title: L("Neuer Stapel"), width: 380) {
             TextField("Name", text: $name).focused($focused).field().padding(.horizontal, 22).onSubmit(save).onAppear { focused = true }
         } footer: {
             Button("Abbrechen") { dismiss() }.buttonStyle(QuietButtonStyle())

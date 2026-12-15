@@ -23,7 +23,7 @@ struct ArchiveButton: View {
         // Auswahlstapel leiht sich Anki nur aus anderen Stapeln, die lassen sich nicht archivieren.
         if !deck.filtered {
             let archived = library.isArchived(deck)
-            Button { done(); library.toggleArchive(deck) } label: { Label(archived ? "Wiederherstellen" : "Archivieren", glyph: archived ? .undo : .archive) }
+            Button { done(); library.toggleArchive(deck) } label: { Label(archived ? L("Wiederherstellen") : L("Archivieren"), glyph: archived ? .undo : .archive) }
         }
     }
 }

@@ -11,7 +11,7 @@ import UIKit
 enum CloudProvider: String, CaseIterable, Identifiable, Sendable {
     case iCloud = "icloud", googleDrive = "drive"
     var id: String { rawValue }
-    var name: String { switch self { case .iCloud: "iCloud"; case .googleDrive: "Google Drive" } }
+    var name: String { switch self { case .iCloud: "iCloud"; case .googleDrive: L("Google Drive") } }
 }
 
 struct CloudItem: Sendable {
@@ -31,10 +31,10 @@ enum CloudError: LocalizedError {
     case noICloud, notConnected, missing(String), server(Int, String)
     var errorDescription: String? {
         switch self {
-        case .noICloud: "iCloud ist auf diesem Gerät nicht verfügbar"
-        case .notConnected: "Google Drive ist nicht verbunden"
-        case .missing(let name): "\(name) fehlt in der Cloud"
-        case .server(let status, let text): "Google Drive antwortet nicht (\(status))\(text.isEmpty ? "" : ": \(text)")"
+        case .noICloud: L("iCloud ist auf diesem Gerät nicht verfügbar")
+        case .notConnected: L("Google Drive ist nicht verbunden")
+        case .missing(let name): L("\(name) fehlt in der Cloud")
+        case .server(let status, let text): L("Google Drive antwortet nicht (\(status))\(text.isEmpty ? "" : ": \(text)")")
         }
     }
 }

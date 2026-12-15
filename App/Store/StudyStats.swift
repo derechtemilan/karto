@@ -55,7 +55,7 @@ extension Anki_Stats_GraphsResponse {
 }
 
 extension Int {
-    var asMinutes: String { self == 1 ? "1 Minute" : "\(self) Minuten" }
-    var asCards: String { self == 1 ? "1 Karte" : "\(formatted()) Karten" }
-    var asDuration: String { self >= 120 ? "\(self / 60) Std \(self % 60) Min" : "\(self) Min" }
+    var asMinutes: String { self == 1 ? L("1 Minute") : L("\(self) Minuten") }
+    var asCards: String { self == 1 ? L("1 Karte") : L("\(formatted()) Karten") }
+    var asDuration: String { self >= 120 ? L("\(self / 60) Std \(self % 60) Min") : L("\(self) Min") }
 }

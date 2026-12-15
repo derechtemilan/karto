@@ -8,13 +8,13 @@ struct CustomStudySheet: View {
     @State private var mode: StudyMode = .new
     @State private var amount = 10
     var body: some View {
-        SheetFrame(title: "Mehr lernen", width: 400) {
+        SheetFrame(title: L("Mehr lernen"), width: 400) {
             VStack(spacing: 14) {
-                OptionList(options: StudyMode.allCases.map { ($0, $0.rawValue) }, selection: $mode).padding(.horizontal, -8).onChange(of: mode) { amount = mode.start }
+                OptionList(options: StudyMode.allCases.map { ($0, $0.name) }, selection: $mode).padding(.horizontal, -8).onChange(of: mode) { amount = mode.start }
                 HStack(spacing: 10) {
                     Text(mode.question).font(.system(size: 13.5)).foregroundStyle(.secondary)
                     Spacer()
-                    NumberField(name: "Anzahl", value: $amount)
+                    NumberField(name: L("Anzahl"), value: $amount)
                     Text(mode.unit(for: amount)).font(.system(size: 13.5)).frame(width: 46, alignment: .leading)
                 }
                 .padding(.top, 2)
@@ -38,7 +38,7 @@ struct DeckTextSheet: View {
     let deckID: Int64
     @State private var text = ""
     var body: some View {
-        SheetFrame(title: "Beschreibung", width: 460) {
+        SheetFrame(title: L("Beschreibung"), width: 460) {
             TextEditor(text: $text).font(.system(size: 13.5)).scrollContentBackground(.hidden).padding(10).frame(height: 130)
                 .background(.primary.opacity(0.05), in: .rect(cornerRadius: 10)).padding(.horizontal, 22)
         } footer: {

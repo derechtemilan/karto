@@ -14,7 +14,7 @@ struct AnkiView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageBar(title: "Anki übernehmen") { IconButton(.back, "Zurück", keys: "Esc") { library.back() } } actions: { EmptyView() }
+            PageBar(title: L("Anki übernehmen")) { IconButton(.back, L("Zurück"), keys: "Esc") { library.back() } } actions: { EmptyView() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     if let done { finished(done) } else if profile == nil { none } else { form }
@@ -40,7 +40,7 @@ struct AnkiView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(profile?.name ?? "").font(.system(size: 24, weight: .semibold))
-                if profiles.count > 1 { ChoiceButton(title: "Wechseln") { for item in profiles { MenuEntry.item(item.name, checked: item == profile) { profile = item } } } }
+                if profiles.count > 1 { ChoiceButton(title: L("Wechseln")) { for item in profiles { MenuEntry.item(item.name, checked: item == profile) { profile = item } } } }
             }
             if let contents { Text("\(contents.decks.formatted()) Stapel, \(contents.cards.asCards), \(contents.reviews.formatted()) Antworten").font(.system(size: 14)).foregroundStyle(.secondary) }
             else if let failure { Text(failure).font(.system(size: 14)).foregroundStyle(Theme.warning) }
@@ -49,16 +49,16 @@ struct AnkiView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Mitnehmen").font(.system(size: 14, weight: .medium)).padding(.leading, 2)
             RowPanel {
-                FormRow(title: "Karten, Stapel und Medien") { Text("Immer").font(.system(size: 13.5)).foregroundStyle(.secondary) }
-                toggle("Lernstand", "Wann jede Karte wieder dran ist", $options.progress)
-                toggle("Statistik", "Alle bisherigen Antworten, damit Analyse und Serie stimmen", $options.statistics)
-                toggle("Einstellungen", "Stapeloptionen, FSRS und Tagesbeginn", $options.settings)
+                FormRow(title: L("Karten, Stapel und Medien")) { Text("Immer").font(.system(size: 13.5)).foregroundStyle(.secondary) }
+                toggle(L("Lernstand"), L("Wann jede Karte wieder dran ist"), $options.progress)
+                toggle(L("Statistik"), L("Alle bisherigen Antworten, damit Analyse und Serie stimmen"), $options.statistics)
+                toggle(L("Einstellungen"), L("Stapeloptionen, FSRS und Tagesbeginn"), $options.settings)
             }
             Text("Add-ons, Ankis Aussehen und dein AnkiWeb-Konto bleiben in Anki.").font(.system(size: 12.5)).foregroundStyle(.secondary).padding(.leading, 2)
         }
         VStack(alignment: .leading, spacing: 10) {
             Text("Deine Karten in Karto").font(.system(size: 14, weight: .medium)).padding(.leading, 2)
-            Panel(radius: 14) { OptionList(options: [(AnkiOptions.Mode.merge, "Behalten und ergänzen"), (.replace, "Durch Anki ersetzen")], selection: $options.mode).padding(5) }
+            Panel(radius: 14) { OptionList(options: [(AnkiOptions.Mode.merge, L("Behalten und ergänzen")), (.replace, L("Durch Anki ersetzen"))], selection: $options.mode).padding(5) }
         }
         HStack(spacing: 10) {
             if !blockers.isEmpty {
@@ -67,7 +67,7 @@ struct AnkiView: View {
             }
             Spacer()
             Button("Andere Datei") { library.pickImport() }.buttonStyle(QuietButtonStyle())
-            Button("Übernehmen") { ask() }.buttonStyle(PrimaryButtonStyle()).disabled(contents == nil || !blockers.isEmpty || library.busy != nil)
+            Button(String(localized: "anki.uebernehmen", defaultValue: "Übernehmen")) { ask() }.buttonStyle(PrimaryButtonStyle()).disabled(contents == nil || !blockers.isEmpty || library.busy != nil)
         }
     }
     private func toggle(_ title: String, _ help: String, _ value: Binding<Bool>) -> some View {
@@ -97,7 +97,7 @@ struct AnkiView: View {
     private func quit() { for pid in blockers { NSRunningApplication(processIdentifier: pid)?.terminate() } }
     private func ask() {
         guard options.mode == .replace, library.flatDecks.contains(where: { $0.total > 0 }) else { return start() }
-        library.confirmation = .init(title: "Karten in Karto ersetzen?", detail: "Deine jetzige Sammlung kommt vorher in den Ordner Sicherungen.", button: "Ersetzen") { start() }
+        library.confirmation = .init(title: L("Karten in Karto ersetzen?"), detail: L("Deine jetzige Sammlung kommt vorher in den Ordner Sicherungen."), button: L("Ersetzen")) { start() }
     }
     private func start() {
         guard let profile, let contents else { return }

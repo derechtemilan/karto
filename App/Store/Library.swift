@@ -127,7 +127,7 @@ final class Library {
     init(root custom: URL? = nil) throws {
         let env = ProcessInfo.processInfo.environment["KARTO_HOME"]
         root = custom ?? env.map { URL(filePath: $0) } ?? URL.applicationSupportDirectory.appending(path: "Karto")
-        client = try AnkiCoreBackendClient(preferredLangs: ["de", "en"])
+        client = try AnkiCoreBackendClient(preferredLangs: Language.anki)
         #if os(macOS)
         agent = AgentStore(folder: root)
         shelf = Shelf(folder: root.appending(path: "Ablage"))
@@ -265,7 +265,7 @@ final class Library {
     func undo() {
         guard !undoLabel.isEmpty else { return }
         let label = undoLabel
-        perform("Rückgängig: \(label)") { _ = try $0.undo() }
+        perform(L("Rückgängig: \(label)")) { _ = try $0.undo() }
         session?.undone()
     }
     func redo() {
@@ -301,7 +301,7 @@ final class Library {
         perform { var r = Anki_Decks_RenameDeckRequest(); r.deckID = id; r.newName = name; _ = try $0.renameDeck(r) }
     }
     func deleteDeck(_ id: Int64) {
-        perform("Stapel gelöscht") { var r = Anki_Decks_DeckIds(); r.dids = [id]; _ = try $0.removeDecks(r) }
+        perform(L("Stapel gelöscht")) { var r = Anki_Decks_DeckIds(); r.dids = [id]; _ = try $0.removeDecks(r) }
     }
     func moveDeck(_ id: Int64, under parent: Int64) {
         guard id != parent else { return }
@@ -342,23 +342,23 @@ final class Library {
         perform { var r = Anki_Cards_SetFlagRequest(); r.cardIds = ids; r.flag = UInt32(flag); _ = try $0.setFlag(r) }
     }
     func move(_ ids: [Int64], to deck: Int64) {
-        perform("\(ids.count) verschoben") { var r = Anki_Cards_SetDeckRequest(); r.cardIds = ids; r.deckID = deck; _ = try $0.setDeck(r) }
+        perform(L("\(ids.count) verschoben")) { var r = Anki_Cards_SetDeckRequest(); r.cardIds = ids; r.deckID = deck; _ = try $0.setDeck(r) }
     }
     func delete(cards ids: [Int64]) {
-        perform("Gelöscht") { var r = Anki_Notes_RemoveNotesRequest(); r.cardIds = ids; _ = try $0.removeNotes(r) }
+        perform(L("Gelöscht")) { var r = Anki_Notes_RemoveNotesRequest(); r.cardIds = ids; _ = try $0.removeNotes(r) }
         #if os(macOS)
         selection.subtract(ids)
         #endif
     }
     func reset(_ ids: [Int64]) {
-        perform("Zurückgesetzt") {
+        perform(L("Zurückgesetzt")) {
             var r = Anki_Scheduler_ScheduleCardsAsNewRequest()
             r.cardIds = ids; r.log = true; r.restorePosition = true
             _ = try $0.scheduleCardsAsNew(r)
         }
     }
     func setDue(_ ids: [Int64], days: String) {
-        perform("Fälligkeit gesetzt") { var r = Anki_Scheduler_SetDueDateRequest(); r.cardIds = ids; r.days = days; _ = try $0.setDueDate(r) }
+        perform(L("Fälligkeit gesetzt")) { var r = Anki_Scheduler_SetDueDateRequest(); r.cardIds = ids; r.days = days; _ = try $0.setDueDate(r) }
     }
     func tag(_ ids: [Int64], _ tags: String, remove: Bool = false) {
         let notes = noteIDs(for: ids)
@@ -380,7 +380,7 @@ final class Library {
         let text = masks.enumerated().map { i, r in
             "{{c\(i + 1)::image-occlusion:rect:left=\(f(r.minX)):top=\(f(r.minY)):width=\(f(r.width)):height=\(f(r.height))\(hideAll ? ":oi=1" : "")}}<br>"
         }.joined(separator: "\n")
-        return perform("Karten erstellt") { client in
+        return perform(L("Karten erstellt")) { client in
             func find() throws -> Int64? {
                 try client.getNotetypeNames().entries.first { entry in
                     var id = Anki_Notetypes_NotetypeId(); id.ntid = entry.id
@@ -417,7 +417,7 @@ final class Library {
             r.mediaDb = root.appending(path: "collection.media.db2").path
             return r
         }()
-        busy = "Sammlung wird ersetzt"
+        busy = L("Sammlung wird ersetzt")
         defer { busy = nil }
         await Sync.shared.settle()
         do {

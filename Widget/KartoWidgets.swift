@@ -65,6 +65,6 @@ private struct Filled<Content: View>: View {
 extension WidgetSnapshot {
     /// Für die Vorschau in der Widget-Auswahl.
     static let sample = WidgetSnapshot(
-        days: [.init(start: Calendar.current.startOfDay(for: .now), new: 20, learn: 4, due: 17, minutes: 9, decks: [.init(name: "Spanisch", left: 23), .init(name: "Biologie", left: 12), .init(name: "Hauptstädte", left: 6)])],
+        days: [.init(start: Calendar.current.startOfDay(for: .now), new: 20, learn: 4, due: 17, minutes: 9, decks: [.init(name: L("Spanisch"), left: 23), .init(name: L("Biologie"), left: 12), .init(name: L("Hauptstädte"), left: 6)])],
         answers: (0..<200).map { day in day % 11 == 7 || day > 160 ? 0 : 12 + (day * 37) % 41 }, retention: 0.92)
 }

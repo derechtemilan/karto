@@ -11,7 +11,7 @@ struct NoteTypesSheet: View {
     @State private var template = 0
 
     var body: some View {
-        SheetFrame(title: "Notiztypen", width: 980) {
+        SheetFrame(title: L("Notiztypen"), width: 980) {
             HStack(spacing: 0) {
                 ScrollView {
                     VStack(spacing: 1) {
@@ -38,8 +38,8 @@ struct NoteTypesSheet: View {
 
     private func askDelete() {
         guard let type, let id = selected else { return }
-        library.confirmation = .init(title: "\(type.name) löschen?", detail: "Alle Karten mit diesem Notiztyp werden mit gelöscht.", button: "Löschen") {
-            library.perform("Gelöscht") { var r = Anki_Notetypes_NotetypeId(); r.ntid = id; _ = try $0.removeNotetype(r) }
+        library.confirmation = .init(title: L("\(type.name) löschen?"), detail: L("Alle Karten mit diesem Notiztyp werden mit gelöscht."), button: L("Löschen")) {
+            library.perform(L("Gelöscht")) { var r = Anki_Notetypes_NotetypeId(); r.ntid = id; _ = try $0.removeNotetype(r) }
             selected = library.noteTypes.first?.id
         }
     }
@@ -51,7 +51,7 @@ struct NoteTypesSheet: View {
             HStack {
                 TextField("Name", text: bound.name).field().frame(width: 220)
                 Spacer()
-                Switcher(options: [(0, "Felder"), (1, "Vorderseite"), (2, "Rückseite"), (3, "Stil")], selection: $tab)
+                Switcher(options: [(0, L("Felder")), (1, L("Vorderseite")), (2, L("Rückseite")), (3, L("Stil"))], selection: $tab)
             }
             if tab == 0 { fields } else {
                 HStack(spacing: 14) {
@@ -73,15 +73,15 @@ struct NoteTypesSheet: View {
             ForEach(Array(bound.wrappedValue.fields.enumerated()), id: \.offset) { i, _ in
                 HStack {
                     TextField("Feld", text: bound.fields[i].name).textFieldStyle(.plain)
-                    Toggle("Behalten", isOn: bound.fields[i].config.sticky).toggleStyle(.checkbox)
-                    IconButton(.close, "Feld entfernen", size: 14) { type?.fields.remove(at: i) }
+                    Toggle(String(localized: "feld.behalten", defaultValue: "Behalten"), isOn: bound.fields[i].config.sticky).toggleStyle(.checkbox)
+                    IconButton(.close, L("Feld entfernen"), size: 14) { type?.fields.remove(at: i) }
                         .disabled(bound.wrappedValue.fields.count < 2 || bound.wrappedValue.fields[i].config.preventDeletion).accessibilityLabel("Entfernen")
                 }.frame(height: 28)
             }
             .onMove { type?.fields.move(fromOffsets: $0, toOffset: $1) }
             Button("Feld hinzufügen") {
                 var field = Anki_Notetypes_Notetype.Field()
-                field.name = "Feld \(bound.wrappedValue.fields.count + 1)"
+                field.name = L("Feld \(bound.wrappedValue.fields.count + 1)")
                 field.config.fontName = "Arial"; field.config.fontSize = 20
                 type?.fields.append(field)
             }.buttonStyle(QuietButtonStyle())
@@ -112,11 +112,11 @@ struct NoteTypesSheet: View {
     }
     private func save() {
         guard let type else { return }
-        if library.perform("Gesichert", { try $0.updateNotetype(type) }) != nil { load() }
+        if library.perform(L("Gesichert"), { try $0.updateNotetype(type) }) != nil { load() }
     }
     private func duplicate() {
         guard var copy = type else { return }
-        copy.id = 0; copy.name += " Kopie"
+        copy.id = 0; copy.name += L(" Kopie")
         for i in copy.fields.indices { copy.fields[i].clearOrd() }
         for i in copy.templates.indices { copy.templates[i].clearOrd() }
         if let id = library.perform(nil, { try $0.addNotetype(copy).id }) { selected = id }

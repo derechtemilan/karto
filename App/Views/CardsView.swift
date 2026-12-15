@@ -6,7 +6,7 @@ struct ManageView: View {
     @Environment(Library.self) private var library
     let deckID: Int64
     var body: some View {
-        if let deck = library.deck(deckID) { CardsView(scope: "deck:" + quoted(deck.path), title: "Karten", deck: deck) }
+        if let deck = library.deck(deckID) { CardsView(scope: "deck:" + quoted(deck.path), title: L("Karten"), deck: deck) }
     }
 }
 
@@ -31,8 +31,8 @@ struct CardsView: View {
     enum Detail: String, CaseIterable { case preview = "Vorschau", edit = "Bearbeiten", info = "Verlauf" }
 
     private static let tableWidth: CGFloat = 300, detailMinimum: CGFloat = 300
-    private static let sorts = [("noteCrt", "Erstellt"), ("noteFld", "Vorderseite"), ("cardDue", "Fällig"), ("cardIvl", "Intervall"),
-                                ("cardLapses", "Fehler"), ("difficulty", "Schwierigkeit"), ("cardMod", "Geändert")]
+    private static let sorts = [("noteCrt", L("Erstellt")), ("noteFld", L("Vorderseite")), ("cardDue", L("Fällig")), ("cardIvl", L("Intervall")),
+                                ("cardLapses", L("Fehler")), ("difficulty", L("Schwierigkeit")), ("cardMod", L("Geändert"))]
 
     private var fullQuery: String {
         let typed = query.trimmingCharacters(in: .whitespaces)
@@ -44,33 +44,33 @@ struct CardsView: View {
     @MenuBuilder private func sorting() -> [MenuEntry] {
         for (key, name) in Self.sorts { MenuEntry.item(name, checked: sort == key) { sort = key } }
         MenuEntry.divider
-        MenuEntry.item("Absteigend", checked: reverse) { reverse.toggle() }
+        MenuEntry.item(L("Absteigend"), checked: reverse) { reverse.toggle() }
     }
     @MenuBuilder private func filters() -> [MenuEntry] {
-        MenuEntry.item("Alle", checked: query.isEmpty) { query = "" }
+        MenuEntry.item(L("Alle"), checked: query.isEmpty) { query = "" }
         MenuEntry.divider
-        for (name, search) in [("Neu", "is:new"), ("Fällig", "is:due"), ("Heute gelernt", "rated:1"), ("Problemkarten", "tag:leech"), ("Markiert", "-flag:0"), ("Ausgesetzt", "is:suspended")] {
+        for (name, search) in [(L("Neu"), "is:new"), (L("Fällig"), "is:due"), (L("Heute gelernt"), "rated:1"), (L("Problemkarten"), "tag:leech"), (L("Markiert"), "-flag:0"), (L("Ausgesetzt"), "is:suspended")] {
             MenuEntry.item(name, checked: query == search) { query = search }
         }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            PageBar(title: title, detail: rows.isEmpty ? "" : rows.count == 1 ? "1 Karte" : "\(rows.count.formatted()) Karten") {
-                if let deck { IconButton(.back, "Zurück", keys: "Esc") { library.back() }; Breadcrumb(path: deck.path, whole: true) }
+            PageBar(title: title, detail: rows.isEmpty ? "" : rows.count == 1 ? L("1 Karte") : L("\(rows.count.formatted()) Karten")) {
+                if let deck { IconButton(.back, L("Zurück"), keys: "Esc") { library.back() }; Breadcrumb(path: deck.path, whole: true) }
             } actions: {
                 if !rows.isEmpty || !query.isEmpty {
-                    SearchField(prompt: "Suchen", text: $query).frame(minWidth: 110, maxWidth: 220).padding(.trailing, 4)
-                    IconMenu(.filter, "Filter") { filters() }
-                    IconMenu(.sort, "Sortieren") { sorting() }
-                    IconButton(.eye, showsDetail ? "Vorschau ausblenden" : "Vorschau zeigen", selected: showsDetail) { if showsDetail { detailOpen = false } else { openDetail() } }
+                    SearchField(prompt: L("Suchen"), text: $query).frame(minWidth: 110, maxWidth: 220).padding(.trailing, 4)
+                    IconMenu(.filter, L("Filter")) { filters() }
+                    IconMenu(.sort, L("Sortieren")) { sorting() }
+                    IconButton(.eye, showsDetail ? L("Vorschau ausblenden") : L("Vorschau zeigen"), selected: showsDetail) { if showsDetail { detailOpen = false } else { openDetail() } }
                 }
             }
             if rows.isEmpty && query.isEmpty {
                 if loaded {
-                    EmptyState(glyph: .cards, title: "Noch keine Karten") {
+                    EmptyState(glyph: .cards, title: L("Noch keine Karten")) {
                         Button("Mit Agent erstellen") {
-                            library.agent.draft = "Erstelle 10 Karten zu "; library.showAgent = true; library.composing += 1
+                            library.agent.draft = L("Erstelle 10 Karten zu "); library.showAgent = true; library.composing += 1
                         }.buttonStyle(QuietButtonStyle())
                         Button("Neue Karte") { library.compose(in: deck?.id) }.buttonStyle(PrimaryButtonStyle())
                     }
@@ -101,7 +101,7 @@ struct CardsView: View {
     }
 
     private func askDelete(_ ids: [Int64]) {
-        library.confirmation = .init(title: ids.count == 1 ? "Karte löschen?" : "\(ids.count) Karten löschen?", detail: "Alle Karten derselben Notizen werden mit gelöscht. Mit ⌘Z lässt sich das widerrufen.", button: "Löschen") { library.delete(cards: ids) }
+        library.confirmation = .init(title: ids.count == 1 ? L("Karte löschen?") : L("\(ids.count) Karten löschen?"), detail: L("Alle Karten derselben Notizen werden mit gelöscht. Mit ⌘Z lässt sich das widerrufen."), button: L("Löschen")) { library.delete(cards: ids) }
     }
 
     /// Macht bei Platzmangel den Agenten zu, damit die Vorschau sichtbar wird.
@@ -124,34 +124,34 @@ struct CardsView: View {
         return CardTable(library: library, ids: rows, revision: library.revision, selection: library.selection, showsDeck: showsDeck,
                          select: { library.selection = $0; library.picked = !$0.isEmpty }, open: { openDetail(); detail = .edit },
                          delete: { if !selected.isEmpty { askDelete(selected) } }, menu: { actions(selected) })
-            .overlay { if rows.isEmpty { EmptyState(glyph: .search, title: invalid ? "Suche nicht lesbar" : "Nichts gefunden") } }
+            .overlay { if rows.isEmpty { EmptyState(glyph: .search, title: invalid ? L("Suche nicht lesbar") : L("Nichts gefunden")) } }
     }
 
     @MenuBuilder private func actions(_ ids: [Int64]) -> [MenuEntry] {
-        MenuEntry.item("Bearbeiten", keys: "E", enabled: ids.count == 1, glyph: .edit) { openDetail(); detail = .edit }
-        MenuEntry.item("Mit Agent bearbeiten", keys: "A", glyph: .chat) { library.picked = true; library.showAgent = true; library.composing += 1 }
+        MenuEntry.item(L("Bearbeiten"), keys: "E", enabled: ids.count == 1, glyph: .edit) { openDetail(); detail = .edit }
+        MenuEntry.item(L("Mit Agent bearbeiten"), keys: "A", glyph: .chat) { library.picked = true; library.showAgent = true; library.composing += 1 }
         MenuEntry.divider
-        MenuEntry.item("Verschieben", keys: "V", glyph: .move) { Menus.shared.chooseDeck(selected: ids.first.flatMap { library.card($0)?.deckID } ?? -1) { library.move(ids, to: $0) } }
-        MenuEntry.menu("Markierung", glyph: .flag) { library.flagMenu(current: nil) { library.flag(ids, $0) } }
-        MenuEntry.item("Tag hinzufügen", keys: "T", glyph: .tag) { library.question = .init(title: "Tag hinzufügen", placeholder: "Tag") { library.tag(ids, $0) } }
-        MenuEntry.item("Tag entfernen", glyph: .close) { library.question = .init(title: "Tag entfernen", placeholder: "Tag") { library.tag(ids, $0, remove: true) } }
+        MenuEntry.item(L("Verschieben"), keys: "V", glyph: .move) { Menus.shared.chooseDeck(selected: ids.first.flatMap { library.card($0)?.deckID } ?? -1) { library.move(ids, to: $0) } }
+        MenuEntry.menu(L("Markierung"), glyph: .flag) { library.flagMenu(current: nil) { library.flag(ids, $0) } }
+        MenuEntry.item(L("Tag hinzufügen"), keys: "T", glyph: .tag) { library.question = .init(title: L("Tag hinzufügen"), placeholder: Word.tag) { library.tag(ids, $0) } }
+        MenuEntry.item(L("Tag entfernen"), glyph: .close) { library.question = .init(title: L("Tag entfernen"), placeholder: Word.tag) { library.tag(ids, $0, remove: true) } }
         MenuEntry.divider
-        MenuEntry.item("Fälligkeit setzen", keys: "F", glyph: .time) { library.question = .init(title: "Fällig in wie vielen Tagen?", placeholder: "3") { library.setDue(ids, days: $0) } }
-        MenuEntry.item("Aussetzen", keys: "S", glyph: .pause) { library.suspend(ids) }
-        MenuEntry.item("Fortsetzen", glyph: .play) { library.restore(ids) }
-        MenuEntry.item("Zurücksetzen", glyph: .undo) { library.reset(ids) }
+        MenuEntry.item(L("Fälligkeit setzen"), keys: "F", glyph: .time) { library.question = .init(title: L("Fällig in wie vielen Tagen?"), placeholder: "3") { library.setDue(ids, days: $0) } }
+        MenuEntry.item(L("Aussetzen"), keys: "S", glyph: .pause) { library.suspend(ids) }
+        MenuEntry.item(L("Fortsetzen"), glyph: .play) { library.restore(ids) }
+        MenuEntry.item(L("Zurücksetzen"), glyph: .undo) { library.reset(ids) }
         MenuEntry.divider
-        MenuEntry.item("Löschen", keys: "⌫", destructive: true, glyph: .delete) { askDelete(ids) }
+        MenuEntry.item(L("Löschen"), keys: "⌫", destructive: true, glyph: .delete) { askDelete(ids) }
     }
 
     @ViewBuilder private var inspector: some View {
         if library.selection.count > 1 {
-            EmptyState(glyph: .cards, title: "\(library.selection.count) ausgewählt") {
+            EmptyState(glyph: .cards, title: L("\(library.selection.count) ausgewählt")) {
                 MenuButton(selected: true, radius: 15) { actions(selected) } label: { Text("Aktionen").font(.system(size: 13, weight: .medium)).padding(.horizontal, 14).frame(height: 30) }
             }
         } else if let id = library.selection.first, let card = library.card(id) {
             VStack(spacing: 0) {
-                HStack { Switcher(options: Detail.allCases.map { ($0, $0.rawValue) }, selection: $detail); Spacer() }
+                HStack { Switcher(options: Detail.allCases.map { ($0, L(.init($0.rawValue))) }, selection: $detail); Spacer() }
                     .padding(.horizontal, 14).frame(height: 48)
                 switch detail {
                 case .preview:
@@ -177,17 +177,17 @@ private struct CardInfo: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 9) {
-                        line("Stapel", stats.deck.replacingOccurrences(of: "::", with: " / "))
-                        line("Typ", stats.notetype)
-                        line("Erstellt", date(stats.added))
-                        line("Wiederholungen", stats.reviews.formatted())
-                        line("Fehler", stats.lapses.formatted())
-                        if stats.interval > 0 { line("Intervall", "\(stats.interval) Tage") }
+                        line(L("Stapel"), stats.deck.replacingOccurrences(of: "::", with: " / "))
+                        line(L("Typ"), stats.notetype)
+                        line(L("Erstellt"), date(stats.added))
+                        line(L("Wiederholungen"), stats.reviews.formatted())
+                        line(L("Fehler"), stats.lapses.formatted())
+                        if stats.interval > 0 { line(L("Intervall"), L("\(stats.interval) Tage")) }
                         if stats.hasMemoryState {
-                            line("Stabilität", "\(Int(stats.memoryState.stability.rounded())) Tage")
-                            line("Schwierigkeit", Double((stats.memoryState.difficulty - 1) / 9).formatted(.percent.precision(.fractionLength(0))))
+                            line(L("Stabilität"), L("\(Int(stats.memoryState.stability.rounded())) Tage"))
+                            line(L("Schwierigkeit"), Double((stats.memoryState.difficulty - 1) / 9).formatted(.percent.precision(.fractionLength(0))))
                         }
-                        if stats.hasFsrsRetrievability { line("Abrufbarkeit", Double(stats.fsrsRetrievability).formatted(.percent.precision(.fractionLength(0)))) }
+                        if stats.hasFsrsRetrievability { line(L("Abrufbarkeit"), Double(stats.fsrsRetrievability).formatted(.percent.precision(.fractionLength(0)))) }
                     }
                     if !stats.revlog.isEmpty {
                         Hairline()

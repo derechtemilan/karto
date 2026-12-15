@@ -19,7 +19,7 @@ struct Sidebar: View {
         VStack(spacing: 0) {
             HStack {
                 Spacer()
-                IconButton(.sidebar, "Seitenleiste ausblenden", keys: "⌃⌘S", size: 18) { library.sidebarOpen = false }
+                IconButton(.sidebar, L("Seitenleiste ausblenden"), keys: "⌃⌘S", size: 18) { library.sidebarOpen = false }
             }
             .padding(.horizontal, 12).frame(height: Theme.bar).background { WindowDrag() }
 
@@ -48,19 +48,19 @@ struct Sidebar: View {
 
     @ViewBuilder private var main: some View {
         VStack(spacing: 2) {
-            SideRow(glyph: .today, title: "Heute", keys: "⌘1", selected: shows(.today)) { library.go(.today) }
-            SideRow(glyph: .cards, title: "Alle Karten", keys: "⌘2", selected: shows(.cards)) { library.go(.cards) }
-            SideRow(glyph: .stats, title: "Analyse", keys: "⌘3", selected: shows(.stats)) { library.go(.stats) }
-            SideRow(glyph: .add, title: "Neue Karte", keys: "⌘N", selected: shows(.compose)) { library.compose(in: library.currentDeckID) }.padding(.top, 10)
-            SideRow(glyph: .search, title: "Suchen", keys: "⌘K") { library.showPalette = true }
-            SideRow(glyph: .importFile, title: "Importieren", keys: "⇧⌘I", selected: shows(.anki)) { library.startImport() }
+            SideRow(glyph: .today, title: L("Heute"), keys: "⌘1", selected: shows(.today)) { library.go(.today) }
+            SideRow(glyph: .cards, title: L("Alle Karten"), keys: "⌘2", selected: shows(.cards)) { library.go(.cards) }
+            SideRow(glyph: .stats, title: L("Analyse"), keys: "⌘3", selected: shows(.stats)) { library.go(.stats) }
+            SideRow(glyph: .add, title: L("Neue Karte"), keys: "⌘N", selected: shows(.compose)) { library.compose(in: library.currentDeckID) }.padding(.top, 10)
+            SideRow(glyph: .search, title: L("Suchen"), keys: "⌘K") { library.showPalette = true }
+            SideRow(glyph: .importFile, title: L("Importieren"), keys: "⇧⌘I", selected: shows(.anki)) { library.startImport() }
         }
         .padding(.horizontal, 8)
 
         ScrollViewReader { scroll in ScrollView {
             LazyVStack(spacing: 2) {
-                SectionHead(title: "Stapel", open: $decksOpen) {
-                    IconButton(.add, "Neuer Stapel", keys: "⇧⌘N", size: 15) { library.sheet = .newDeck(parent: nil) }
+                SectionHead(title: Word.decks, open: $decksOpen) {
+                    IconButton(.add, L("Neuer Stapel"), keys: "⇧⌘N", size: 15) { library.sheet = .newDeck(parent: nil) }
                 }
                 if decksOpen {
                     ForEach(visible) { deck in
@@ -73,7 +73,7 @@ struct Sidebar: View {
                     }
                 }
                 if !library.tags.isEmpty {
-                    SectionHead(title: "Tags", open: $tagsOpen) { EmptyView() }
+                    SectionHead(title: L("Tags"), open: $tagsOpen) { EmptyView() }
                     if tagsOpen {
                         ForEach(library.tags, id: \.self) { tag in
                             SideRow(glyph: .tag, title: tag.replacingOccurrences(of: "::", with: " / "), selected: shows(.tag(tag))) { library.go(.tag(tag)) }
@@ -81,7 +81,7 @@ struct Sidebar: View {
                     }
                 }
                 if !library.archive.isEmpty {
-                    SectionHead(title: "Archiv", open: $archiveOpen) { EmptyView() }
+                    SectionHead(title: L("Archiv"), open: $archiveOpen) { EmptyView() }
                     if archiveOpen { ForEach(library.archive) { ArchiveRow(deck: $0, selected: shown($0), rows: { library.archive.map(\.id) }) } }
                 }
             }
@@ -118,9 +118,9 @@ struct Sidebar: View {
 
     private var settings: some View {
         VStack(spacing: 2) {
-            SideRow(glyph: .back, title: "Zurück", keys: "Esc") { library.back() }.padding(.bottom, 10)
+            SideRow(glyph: .back, title: L("Zurück"), keys: "Esc") { library.back() }.padding(.bottom, 10)
             ForEach(SettingsPage.allCases) { page in
-                SideRow(glyph: page.glyph, title: page.rawValue, selected: library.settingsPage == page) { library.settingsPage = page }
+                SideRow(glyph: page.glyph, title: page.name, selected: library.settingsPage == page) { library.settingsPage = page }
             }
             Spacer()
         }
@@ -133,9 +133,9 @@ extension Sidebar {
     fileprivate func options(_ id: Int64) -> some View {
         let fsrs = library.value(of: .fsrs) == "true"
         return VStack(spacing: 2) {
-            SideRow(glyph: .back, title: "Zurück", keys: "Esc") { library.back() }.padding(.bottom, 10)
+            SideRow(glyph: .back, title: L("Zurück"), keys: "Esc") { library.back() }.padding(.bottom, 10)
             ForEach(Setting.Section.allCases.filter { $0 != .general && !($0 == .advanced && fsrs) }) { section in
-                SideRow(glyph: section.glyph, title: section.rawValue) { library.optionsJump = section }
+                SideRow(glyph: section.glyph, title: section.name) { library.optionsJump = section }
             }
             Spacer()
         }
@@ -152,20 +152,20 @@ private struct ProfileRow: View {
     @AppStorage("appearance") private var appearance = "system"
     var body: some View {
         MenuButton(radius: 10) {
-            MenuEntry.item("Profil", glyph: .user) { library.sheet = .profile }
-            MenuEntry.item("Einstellungen", keys: ",", opensPage: true, glyph: .settings) { library.go(.settings) }
-            MenuEntry.menu("Darstellung", glyph: .palette) {
-                for (value, title) in [("system", "System"), ("light", "Hell"), ("dark", "Dunkel")] { MenuEntry.item(title, checked: appearance == value) { appearance = value } }
+            MenuEntry.item(L("Profil"), glyph: .user) { library.sheet = .profile }
+            MenuEntry.item(L("Einstellungen"), keys: ",", opensPage: true, glyph: .settings) { library.go(.settings) }
+            MenuEntry.menu(L("Darstellung"), glyph: .palette) {
+                for (value, title) in [("system", L("System")), ("light", L("Hell")), ("dark", L("Dunkel"))] { MenuEntry.item(title, checked: appearance == value) { appearance = value } }
             }
             MenuEntry.divider
-            MenuEntry.item("Anki übernehmen", glyph: .importFile) { library.go(.anki) }
-            MenuEntry.item("Jetzt sichern", glyph: .storage) { do { try library.backup(); library.toast = "Gesichert" } catch { library.errorMessage = error.localizedDescription } }
+            MenuEntry.item(L("Anki übernehmen"), glyph: .importFile) { library.go(.anki) }
+            MenuEntry.item(L("Jetzt sichern"), glyph: .storage) { do { try library.backup(); library.toast = L("Gesichert") } catch { library.errorMessage = error.localizedDescription } }
             MenuEntry.item(updater.title, enabled: updater.phase != .checking, glyph: .retry) { updater.open() }
             MenuEntry.divider
             if account.session == nil {
-                MenuEntry.item("Anmelden", glyph: .login) { library.sheet = .login }
+                MenuEntry.item(L("Anmelden"), glyph: .login) { library.sheet = .login }
             } else {
-                MenuEntry.item("Abmelden", glyph: .login) { Task { await account.signOut(); library.toast = "Abgemeldet" } }
+                MenuEntry.item(L("Abmelden"), glyph: .login) { Task { await account.signOut(); library.toast = L("Abgemeldet") } }
             }
         } label: {
             HStack(spacing: 10) {
@@ -184,7 +184,7 @@ private struct ProfileRow: View {
 }
 
 enum Profile {
-    static func name(_ own: String) -> String { own.isEmpty ? NSFullUserName().components(separatedBy: " ").first ?? "Profil" : own }
+    static func name(_ own: String) -> String { own.isEmpty ? NSFullUserName().components(separatedBy: " ").first ?? L("Profil") : own }
     static var picture: URL { URL.applicationSupportDirectory.appending(path: "Karto/profil.jpg") }
 }
 
@@ -210,7 +210,7 @@ struct ProfileSheet: View {
     @AppStorage("profilePicture") private var picture = 0
     @State private var text = ""
     var body: some View {
-        SheetFrame(title: "Profil", width: 380) {
+        SheetFrame(title: L("Profil"), width: 380) {
             VStack(spacing: 16) {
                 Avatar(size: 72)
                 HStack(spacing: 8) {
@@ -365,7 +365,7 @@ private struct DeckRow: View {
             guard !decks.isEmpty, decks.map(\.id) != [deck.id] else { return false }
             library.moveDecks(decks, under: deck.id); return true
         } isTargeted: { dropping = $0 }
-        .tipIf(limited ? "Das Tageslimit lässt heute \(deck.ready) von \(below) zu" : "")
+        .tipIf(limited ? L("Das Tageslimit lässt heute \(deck.ready) von \(below) zu") : "")
         .focusable(interactions: .activate)
         .onKeyPress(keys: [.return, .space]) { _ in open(); return .handled }
         .accessibilityElement(children: .contain).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
@@ -391,7 +391,7 @@ private struct ArchiveRow: View {
         HStack(spacing: 2) {
             Text(deck.name).font(.system(size: 14)).foregroundStyle(hover || selected ? AnyShapeStyle(Theme.ink) : AnyShapeStyle(.secondary)).lineLimit(1)
             Spacer(minLength: 4)
-            if hover { IconButton(.undo, "Wiederherstellen", size: 15) { library.unarchive(deck) }.padding(.trailing, -6) }
+            if hover { IconButton(.undo, L("Wiederherstellen"), size: 15) { library.unarchive(deck) }.padding(.trailing, -6) }
         }
         .padding(.horizontal, 10).frame(height: 32)
         .background(Theme.sideWash(hover: hover, selected: selected), in: .rect(cornerRadius: 8)).contentShape(.rect)
@@ -428,39 +428,39 @@ extension Library {
     func menu(for deck: Deck) -> [MenuEntry] { isArchived(deck) ? archiveMenu(for: deck) : activeMenu(for: deck) }
 
     @MenuBuilder private func archiveMenu(for deck: Deck) -> [MenuEntry] {
-        MenuEntry.item("Wiederherstellen", keys: "W", glyph: .undo) { self.unarchive(deck) }
-        MenuEntry.item("Karten verwalten", keys: "K", glyph: .manage) { self.go(.manage(deck.id)) }
-        MenuEntry.item("Exportieren", keys: "E", glyph: .exportFile) { self.sheet = .export(deck: deck.id) }
+        MenuEntry.item(L("Wiederherstellen"), keys: "W", glyph: .undo) { self.unarchive(deck) }
+        MenuEntry.item(L("Karten verwalten"), keys: "K", glyph: .manage) { self.go(.manage(deck.id)) }
+        MenuEntry.item(L("Exportieren"), keys: "E", glyph: .exportFile) { self.sheet = .export(deck: deck.id) }
         MenuEntry.divider
         deletion(of: deck)
     }
     private func deletion(of deck: Deck) -> MenuEntry {
-        .item("Löschen", keys: "⌫", destructive: true, glyph: .delete) {
-            self.confirmation = .init(title: "\(deck.name) löschen?", detail: "\(deck.total.asCards) werden mit gelöscht. Mit ⌘Z lässt sich das widerrufen.", button: "Löschen") { self.deleteDeck(deck.id) }
+        .item(L("Löschen"), keys: "⌫", destructive: true, glyph: .delete) {
+            self.confirmation = .init(title: L("\(deck.name) löschen?"), detail: L("\(deck.total.asCards) werden mit gelöscht. Mit ⌘Z lässt sich das widerrufen."), button: L("Löschen")) { self.deleteDeck(deck.id) }
         }
     }
 
     @MenuBuilder private func activeMenu(for deck: Deck) -> [MenuEntry] {
-        MenuEntry.item("Jetzt lernen", keys: "L", enabled: deck.ready > 0, glyph: .play) { self.study(deck.id) }
-        MenuEntry.item("Mehr lernen", keys: "M", enabled: deck.total > 0, glyph: .flash) { self.sheet = .customStudy(deck.id) }
-        MenuEntry.item("Karten verwalten", keys: "K", glyph: .manage) { self.go(.manage(deck.id)) }
+        MenuEntry.item(L("Jetzt lernen"), keys: "L", enabled: deck.ready > 0, glyph: .play) { self.study(deck.id) }
+        MenuEntry.item(L("Mehr lernen"), keys: "M", enabled: deck.total > 0, glyph: .flash) { self.sheet = .customStudy(deck.id) }
+        MenuEntry.item(L("Karten verwalten"), keys: "K", glyph: .manage) { self.go(.manage(deck.id)) }
         MenuEntry.divider
         if deck.filtered {
-            MenuEntry.item("Neu aufbauen", glyph: .retry) { self.perform { var r = DeckID(); r.did = deck.id; _ = try $0.rebuildFilteredDeck(r) } }
-            MenuEntry.item("Leeren", glyph: .broom) { self.perform { var r = DeckID(); r.did = deck.id; _ = try $0.emptyFilteredDeck(r) } }
+            MenuEntry.item(L("Neu aufbauen"), glyph: .retry) { self.perform { var r = DeckID(); r.did = deck.id; _ = try $0.rebuildFilteredDeck(r) } }
+            MenuEntry.item(L("Leeren"), glyph: .broom) { self.perform { var r = DeckID(); r.did = deck.id; _ = try $0.emptyFilteredDeck(r) } }
         } else {
-            MenuEntry.item("Neue Karte", keys: "N", glyph: .add) { self.compose(in: deck.id) }
-            MenuEntry.item("Neuer Unterstapel", keys: "U", glyph: .newDeck) { self.sheet = .newDeck(parent: deck.id) }
-            MenuEntry.item("Prüfung", keys: "P", enabled: deck.total > 0, glyph: .calendar) { self.sheet = .exam(self.examCovering(deck)?.deck ?? deck.id) }
-            MenuEntry.item("Stapeloptionen", keys: "O", glyph: .settings) { self.go(.options(deck.id)) }
+            MenuEntry.item(L("Neue Karte"), keys: "N", glyph: .add) { self.compose(in: deck.id) }
+            MenuEntry.item(L("Neuer Unterstapel"), keys: "U", glyph: .newDeck) { self.sheet = .newDeck(parent: deck.id) }
+            MenuEntry.item(L("Prüfung"), keys: "P", enabled: deck.total > 0, glyph: .calendar) { self.sheet = .exam(self.examCovering(deck)?.deck ?? deck.id) }
+            MenuEntry.item(L("Stapeloptionen"), keys: "O", glyph: .settings) { self.go(.options(deck.id)) }
         }
         MenuEntry.divider
-        MenuEntry.item("Umbenennen", keys: "R", glyph: .edit) { self.sidebarOpen = true; self.renaming = deck.id }
-        if !deck.filtered { MenuEntry.item("Beschreibung", keys: "B", glyph: .list) { self.sheet = .deckText(deck.id) } }
-        if deck.level > 1 { MenuEntry.item("Auf oberste Ebene", glyph: .up) { self.moveDeck(deck.id, under: 0) } }
-        MenuEntry.item("Exportieren", keys: "E", glyph: .exportFile) { self.sheet = .export(deck: deck.id) }
+        MenuEntry.item(L("Umbenennen"), keys: "R", glyph: .edit) { self.sidebarOpen = true; self.renaming = deck.id }
+        if !deck.filtered { MenuEntry.item(L("Beschreibung"), keys: "B", glyph: .list) { self.sheet = .deckText(deck.id) } }
+        if deck.level > 1 { MenuEntry.item(L("Auf oberste Ebene"), glyph: .up) { self.moveDeck(deck.id, under: 0) } }
+        MenuEntry.item(L("Exportieren"), keys: "E", glyph: .exportFile) { self.sheet = .export(deck: deck.id) }
         MenuEntry.divider
-        if !deck.filtered { MenuEntry.item("Archivieren", keys: "A", glyph: .archive) { self.archive(deck) } }
+        if !deck.filtered { MenuEntry.item(L("Archivieren"), keys: "A", glyph: .archive) { self.archive(deck) } }
         deletion(of: deck)
     }
 }

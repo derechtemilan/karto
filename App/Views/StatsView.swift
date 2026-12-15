@@ -17,9 +17,9 @@ struct StatsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageBar(title: "Analyse") {
-                DeckMenuButton(deck: $deck, all: "Alle Stapel").tip("Stapel filtern")
-                Switcher(options: [(30, "30 Tage"), (90, "90 Tage"), (365, "Jahr")], selection: $days).padding(.horizontal, 6)
+            PageBar(title: L("Analyse")) {
+                DeckMenuButton(deck: $deck, all: L("Alle Stapel")).tip(L("Stapel filtern"))
+                Switcher(options: [(30, L("30 Tage")), (90, L("90 Tage")), (365, L("Jahr"))], selection: $days).padding(.horizontal, 6)
             }
             ScrollView {
                 if let graphs {
@@ -57,7 +57,7 @@ struct StatsView: View {
                 result.append(Part(name: child.name, color: Theme.series[i], graphs: try await fetch("deck:" + quoted(child.path))))
             }
             if children.count > 6 {
-                result.append(Part(name: "Andere", color: .gray, graphs: try await fetch("(" + children.dropFirst(5).map { "deck:" + quoted($0.path) }.joined(separator: " or ") + ")")))
+                result.append(Part(name: L("Andere"), color: .gray, graphs: try await fetch("(" + children.dropFirst(5).map { "deck:" + quoted($0.path) }.joined(separator: " or ") + ")")))
             }
             parts = result
         } catch is CancellationError {} catch { library.errorMessage = error.localizedDescription }
@@ -69,9 +69,9 @@ struct StatsView: View {
         if grouping == .deck, parts.count > 1 {
             return parts.map { part in AnswerSeries(name: part.name, color: part.color, values: StudyStats(part.graphs, days: days).buckets.map(\.total)) }
         }
-        return [.init(name: "Neu gelernt", color: Theme.new, values: stats.buckets.map(\.new)),
-                .init(name: "Wiederholt", color: Theme.due, values: stats.buckets.map(\.review)),
-                .init(name: "Nach Fehler", color: Theme.learn, values: stats.buckets.map(\.again))]
+        return [.init(name: L("Neu gelernt"), color: Theme.new, values: stats.buckets.map(\.new)),
+                .init(name: L("Wiederholt"), color: Theme.due, values: stats.buckets.map(\.review)),
+                .init(name: L("Nach Fehler"), color: Theme.learn, values: stats.buckets.map(\.again))]
     }
 
     private func main(_ stats: StudyStats) -> some View {
@@ -84,7 +84,7 @@ struct StatsView: View {
                         Text(subtitle(stats)).font(.system(size: 13)).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if parts.count > 1 { Switcher(options: [(Grouping.kind, "Nach Art"), (.deck, "Nach Stapel")], selection: $grouping) }
+                    if parts.count > 1 { Switcher(options: [(Grouping.kind, L("Nach Art")), (.deck, L("Nach Stapel"))], selection: $grouping) }
                 }
                 ShareBar(parts: series.map { ($0.name, $0.total, $0.color) })
                 AnswerChart(dates: stats.buckets.map(\.date), series: series, weekly: days > 90).frame(height: 190)
@@ -93,23 +93,23 @@ struct StatsView: View {
         }
     }
     private func subtitle(_ stats: StudyStats) -> String {
-        let span = days == 365 ? "Antworten in einem Jahr" : "Antworten in \(days) Tagen"
+        let span = days == 365 ? L("Antworten in einem Jahr") : L("Antworten in \(days) Tagen")
         guard let before = stats.before, before >= 20 else { return span }
         let change = Double(stats.answers - before) / Double(before)
-        if abs(change) < 0.01 { return span + ", so viele wie davor" }
-        return span + ", \(abs(change).formatted(.percent.precision(.fractionLength(0)))) \(change > 0 ? "mehr" : "weniger") als davor"
+        if abs(change) < 0.01 { return span + L(", so viele wie davor") }
+        return span + L(", \(abs(change).formatted(.percent.precision(.fractionLength(0)))) \(change > 0 ? L("mehr") : L("weniger")) als davor")
     }
 
     private func figures(_ stats: StudyStats) -> some View {
         Panel(radius: 16) {
             HStack(spacing: 0) {
-                figure(stats.retention.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "–", "Behalten")
+                figure(stats.retention.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "–", L("Behalten"))
                 Hairline(vertical: true)
-                figure(stats.minutes.asDuration, "Lernzeit")
+                figure(stats.minutes.asDuration, L("Lernzeit"))
                 Hairline(vertical: true)
-                figure((Double(stats.answers) / Double(days)).formatted(.number.precision(.fractionLength(0...1))), "Pro Tag")
+                figure((Double(stats.answers) / Double(days)).formatted(.number.precision(.fractionLength(0...1))), L("Pro Tag"))
                 Hairline(vertical: true)
-                figure("\(Int(stats.secondsPerAnswer.rounded())) s", "Pro Antwort")
+                figure("\(Int(stats.secondsPerAnswer.rounded())) s", L("Pro Antwort"))
             }
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -138,33 +138,33 @@ struct StatsView: View {
         let today = Calendar.current.startOfDay(for: .now)
         let bars = (0..<30).map { i in
             let date = Calendar.current.date(byAdding: .day, value: i, to: today)!
-            return SmallBars.Bar(label: date.formatted(.dateTime.day().month(.abbreviated)), name: i == 0 ? "Heute" : date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)), value: Int(g.futureDue.futureDue[Int32(i)] ?? 0))
+            return SmallBars.Bar(label: date.formatted(.dateTime.day().month(.abbreviated)), name: i == 0 ? L("Heute") : date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)), value: Int(g.futureDue.futureDue[Int32(i)] ?? 0))
         }
-        return block("Fällig in den nächsten 30 Tagen") { SmallBars(bars: bars, unit: ("Karte", "Karten"), marks: [0, 7, 14, 21, 28]) }
+        return block(L("Fällig in den nächsten 30 Tagen")) { SmallBars(bars: bars, unit: (Word.card(1), Word.card(2)), marks: [0, 7, 14, 21, 28]) }
     }
     private func stock(_ g: Anki_Stats_GraphsResponse) -> some View {
         let c = g.cardCounts.excludingInactive
-        return block("Kartenbestand") {
+        return block(L("Kartenbestand")) {
             VStack(alignment: .leading) {
-                ShareBar(parts: [("Neu", Int(c.newCards), Theme.new), ("Lernen", Int(c.learn + c.relearn), Theme.learn), ("Jung", Int(c.young), Theme.due.opacity(0.5)),
-                                 ("Reif", Int(c.mature), Theme.due), ("Pausiert", Int(c.suspended + c.buried), .gray.opacity(0.6))], compact: true)
+                ShareBar(parts: [(L("Neu"), Int(c.newCards), Theme.new), (Word.learning, Int(c.learn + c.relearn), Theme.learn), (L("Jung"), Int(c.young), Theme.due.opacity(0.5)),
+                                 (L("Reif"), Int(c.mature), Theme.due), (L("Pausiert"), Int(c.suspended + c.buried), .gray.opacity(0.6))], compact: true)
                 Spacer(minLength: 0)
             }
         }
     }
     private func hours(_ g: Anki_Stats_GraphsResponse) -> some View {
         let source = days == 30 ? g.hours.oneMonth : days == 90 ? g.hours.threeMonths : g.hours.oneYear
-        let bars = (0..<24).map { SmallBars.Bar(label: "\($0)", name: "\($0) bis \($0 + 1) Uhr", value: Int(source[safe: $0]?.total ?? 0)) }
-        return block("Tageszeit") { SmallBars(bars: bars, unit: ("Antwort", "Antworten"), marks: [0, 6, 12, 18]) }
+        let bars = (0..<24).map { SmallBars.Bar(label: "\($0)", name: L("\($0) bis \($0 + 1) Uhr"), value: Int(source[safe: $0]?.total ?? 0)) }
+        return block(L("Tageszeit")) { SmallBars(bars: bars, unit: (L("Antwort"), L("Antworten")), marks: [0, 6, 12, 18]) }
     }
     private func intervals(_ g: Anki_Stats_GraphsResponse) -> some View {
-        let limits = [(1, "1 T", "Bis 1 Tag"), (7, "1 W", "Bis 1 Woche"), (30, "1 M", "Bis 1 Monat"), (90, "3 M", "Bis 3 Monate"), (180, "6 M", "Bis 6 Monate"), (365, "1 J", "Bis 1 Jahr"), (Int.max, "> 1 J", "Über 1 Jahr")]
+        let limits = [(1, "1 T", L("Bis 1 Tag")), (7, "1 W", L("Bis 1 Woche")), (30, "1 M", L("Bis 1 Monat")), (90, "3 M", L("Bis 3 Monate")), (180, "6 M", L("Bis 6 Monate")), (365, "1 J", L("Bis 1 Jahr")), (Int.max, "> 1 J", L("Über 1 Jahr"))]
         var lower = 0
         let bars = limits.map { limit, label, name -> SmallBars.Bar in
             defer { lower = limit }
             return .init(label: label, name: name, value: g.intervals.intervals.reduce(0) { Int($1.key) > lower && Int($1.key) <= limit ? $0 + Int($1.value) : $0 })
         }
-        return block("Abstand bis zur nächsten Wiederholung") { SmallBars(bars: bars, unit: ("Karte", "Karten"), marks: Array(0..<7)) }
+        return block(L("Abstand bis zur nächsten Wiederholung")) { SmallBars(bars: bars, unit: (Word.card(1), Word.card(2)), marks: Array(0..<7)) }
     }
 }
 
@@ -259,7 +259,7 @@ private struct AnswerChart: View {
 
     private func readout(_ i: Int) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(weekly ? "Woche bis \(dates[i].formatted(.dateTime.day().month(.abbreviated)))" : dates[i].formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))).foregroundStyle(.secondary)
+            Text(weekly ? L("Woche bis \(dates[i].formatted(.dateTime.day().month(.abbreviated)))") : dates[i].formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))).foregroundStyle(.secondary)
             ForEach(series.filter { $0.total > 0 }.reversed()) { item in
                 HStack(spacing: 6) {
                     Capsule().fill(item.color).frame(width: 9, height: 2)

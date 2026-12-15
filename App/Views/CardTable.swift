@@ -42,7 +42,7 @@ struct CardTable: NSViewRepresentable {
             table.target = self; table.doubleAction = #selector(doubleClick)
             table.onOpen = { [weak self] in self?.parent.open() }
             table.onDelete = { [weak self] in self?.parent.delete() }
-            table.setAccessibilityLabel("Karten")
+            table.setAccessibilityLabel(L("Karten"))
             table.resting = { [weak self] in self?.parent.library.keysBusy == true }
             let scroll = Scroll()
             scroll.documentView = table; scroll.drawsBackground = false; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true
@@ -102,15 +102,15 @@ struct CardTable: NSViewRepresentable {
             return line
         }
         private func due(_ card: Anki_Cards_Card) -> String {
-            if card.queue == -1 { return "Ausgesetzt" }
-            if card.queue < -1 { return "Morgen" }
-            if card.ctype == 0 { return "Neu" }
-            if card.queue == 1 { return "Heute" }
+            if card.queue == -1 { return L("Ausgesetzt") }
+            if card.queue < -1 { return L("Morgen") }
+            if card.ctype == 0 { return L("Neu") }
+            if card.queue == 1 { return L("Heute") }
             if today == nil { today = (try? parent.library.client.schedTimingToday()).map { Int($0.daysElapsed) } }
             guard let today else { return "" }
             let days = Int(card.originalDeckID != 0 ? card.originalDue : card.due) - today
-            if days <= 0 { return "Heute" }
-            if days == 1 { return "Morgen" }
+            if days <= 0 { return L("Heute") }
+            if days == 1 { return L("Morgen") }
             let date = Calendar.current.date(byAdding: .day, value: days, to: .now)!
             return date.formatted(days < 300 ? .dateTime.day().month(.abbreviated) : .dateTime.month(.abbreviated).year())
         }

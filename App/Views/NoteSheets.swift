@@ -17,7 +17,7 @@ struct TagField: View {
                         .font(.callout).padding(.horizontal, 8).frame(height: 24).background(.primary.opacity(0.07), in: .capsule)
                 }.buttonStyle(.plain).accessibilityLabel("\(tag) entfernen")
             }
-            TextField("Tag", text: $draft).textFieldStyle(.plain).frame(minWidth: 80)
+            TextField(Word.tag, text: $draft).textFieldStyle(.plain).frame(minWidth: 80)
                 .onSubmit { add(draft) }
                 .onChange(of: draft) { if draft.hasSuffix(" ") || draft.hasSuffix(",") { add(draft) } }
             ForEach(matches, id: \.self) { tag in Button(tag) { add(tag) }.buttonStyle(.link) }
@@ -118,7 +118,7 @@ struct EditNoteSheet: View {
     @Environment(\.closeSheet) private var dismiss
     let noteID: Int64
     var body: some View {
-        SheetFrame(title: "Karte bearbeiten", width: 640) {
+        SheetFrame(title: L("Karte bearbeiten"), width: 640) {
             NoteEditor(noteID: noteID).frame(height: 440)
         } footer: {
             Button("Fertig") { dismiss() }.keyboardShortcut(.return).buttonStyle(PrimaryButtonStyle()).tip("Fertig", "⌘⏎")

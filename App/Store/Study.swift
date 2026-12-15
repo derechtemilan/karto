@@ -25,10 +25,11 @@ enum Steps {
 enum StudyMode: String, CaseIterable, Identifiable {
     case new = "Mehr neue Karten", review = "Mehr Wiederholungen", forgot = "Vergessene Karten", ahead = "Vorauslernen", all = "Alle Karten üben"
     var id: String { rawValue }
-    var unit: String { switch self { case .new, .review, .all: "Karten"; case .forgot, .ahead: "Tage" } }
-    var question: String { switch self { case .new, .review: "Heute zusätzlich"; case .forgot: "Aus den letzten"; case .ahead: "Fällig in den nächsten"; case .all: "Höchstens" } }
+    var name: String { L(.init(rawValue)) }
+    var unit: String { switch self { case .new, .review, .all: Word.card(2); case .forgot, .ahead: Word.day(2) } }
+    var question: String { switch self { case .new, .review: L("Heute zusätzlich"); case .forgot: L("Aus den letzten"); case .ahead: L("Fällig in den nächsten"); case .all: L("Höchstens") } }
     var start: Int { switch self { case .new: 10; case .review: 50; case .all: 100; case .forgot, .ahead: 1 } }
-    func unit(for amount: Int) -> String { amount == 1 ? (unit == "Tage" ? "Tag" : "Karte") : unit }
+    func unit(for amount: Int) -> String { self == .forgot || self == .ahead ? Word.day(amount) : Word.card(amount) }
 }
 
 extension Library {

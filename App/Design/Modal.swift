@@ -39,7 +39,7 @@ struct ModalLayer: View {
             }
             if let message = library.errorMessage {
                 panel(close: { library.errorMessage = nil }) {
-                    SheetFrame(title: "Das hat nicht geklappt", width: 400) {
+                    SheetFrame(title: L("Das hat nicht geklappt"), width: 400) {
                         Text(message).font(.system(size: 13)).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 22)
                     } footer: { Button("OK") { library.errorMessage = nil }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction) }
                 }

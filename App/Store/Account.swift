@@ -127,7 +127,7 @@ final class Account {
         busy = true; problem = nil; defer { busy = false }
         do { try await work() }
         catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {}
-        catch is URLError { problem = "Keine Verbindung zum Server" }
+        catch is URLError { problem = L("Keine Verbindung zum Server") }
         catch { problem = error.localizedDescription }
     }
 
@@ -170,14 +170,14 @@ final class Account {
         var isOutage: Bool { if case .server(let status) = self { !(400..<500).contains(status) } else { false } }
         var errorDescription: String? {
             switch self {
-            case .signedOut, .ended: "Bitte neu anmelden"
-            case .wrongPassword: "E-Mail oder Passwort stimmt nicht"
-            case .weakPassword: "Das Passwort braucht mindestens \(Account.shortest) Zeichen"
-            case .taken: "Für diese Adresse gibt es schon ein Konto"
-            case .unconfirmed: "Diese Adresse ist noch nicht bestätigt"
-            case .tooMany: "Zu viele Versuche. Bitte etwas warten"
-            case .notAllowed: "Diese Adresse kann sich nicht anmelden"
-            case .server(let status): "Anmeldung nicht möglich (\(status))"
+            case .signedOut, .ended: L("Bitte neu anmelden")
+            case .wrongPassword: L("E-Mail oder Passwort stimmt nicht")
+            case .weakPassword: L("Das Passwort braucht mindestens \(Account.shortest) Zeichen")
+            case .taken: L("Für diese Adresse gibt es schon ein Konto")
+            case .unconfirmed: L("Diese Adresse ist noch nicht bestätigt")
+            case .tooMany: L("Zu viele Versuche. Bitte etwas warten")
+            case .notAllowed: L("Diese Adresse kann sich nicht anmelden")
+            case .server(let status): L("Anmeldung nicht möglich (\(status))")
             }
         }
     }

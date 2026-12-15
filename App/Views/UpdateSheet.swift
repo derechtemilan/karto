@@ -7,7 +7,7 @@ struct UpdateSheet: View {
     @State private var height: CGFloat = 0
 
     var body: some View {
-        SheetFrame(title: "Karto \(updater.release?.version ?? "")", width: 420) {
+        SheetFrame(title: L("Karto \(updater.release?.version ?? "")"), width: 420) {
             VStack(alignment: .leading, spacing: 16) {
                 if let notes = updater.release?.notes, !notes.isEmpty {
                     ScrollView { Markdown(text: notes).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 } }

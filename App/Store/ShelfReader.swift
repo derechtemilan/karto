@@ -16,18 +16,18 @@ enum ShelfReader {
         case "pdf": pages = try pdf(url)
         case "pptx": pages = try slides(url)
         case _ where images.contains(ext):
-            guard let image = NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { throw problem("lässt sich nicht öffnen", url) }
+            guard let image = NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { throw problem(L("lässt sich nicht öffnen"), url) }
             pages = [try recognize(image)]
         case _ where documents.contains(ext):
-            guard let text = try? NSAttributedString(url: url, options: [:], documentAttributes: nil).string else { throw problem("lässt sich nicht öffnen", url) }
+            guard let text = try? NSAttributedString(url: url, options: [:], documentAttributes: nil).string else { throw problem(L("lässt sich nicht öffnen"), url) }
             pages = sections(text)
         case _ where texts.contains(ext):
-            guard let text = (try? String(contentsOf: url, encoding: .utf8)) ?? (try? String(contentsOf: url, encoding: .isoLatin1)) else { throw problem("ist keine Textdatei", url) }
+            guard let text = (try? String(contentsOf: url, encoding: .utf8)) ?? (try? String(contentsOf: url, encoding: .isoLatin1)) else { throw problem(L("ist keine Textdatei"), url) }
             pages = sections(ext.hasPrefix("htm") ? text.plain : text)
-        default: throw problem("hat ein Format, das Karto nicht lesen kann", url)
+        default: throw problem(L("hat ein Format, das Karto nicht lesen kann"), url)
         }
         let clean = pages.map { $0.replacingOccurrences(of: "\u{0}", with: "").trimmingCharacters(in: .whitespacesAndNewlines) }
-        guard images.contains(ext) || clean.contains(where: { !$0.isEmpty }) else { throw problem("enthält keinen lesbaren Text", url) }
+        guard images.contains(ext) || clean.contains(where: { !$0.isEmpty }) else { throw problem(L("enthält keinen lesbaren Text"), url) }
         return clean
     }
     private static func problem(_ text: String, _ url: URL) -> AgentError { .failed("\(url.lastPathComponent) \(text)") }
@@ -35,8 +35,8 @@ enum ShelfReader {
     // MARK: PDF und Bilder
 
     private static func pdf(_ url: URL) throws -> [String] {
-        guard let document = PDFDocument(url: url) else { throw problem("lässt sich nicht öffnen", url) }
-        guard !document.isLocked else { throw problem("ist mit einem Passwort geschützt", url) }
+        guard let document = PDFDocument(url: url) else { throw problem(L("lässt sich nicht öffnen"), url) }
+        guard !document.isLocked else { throw problem(L("ist mit einem Passwort geschützt"), url) }
         return try (0..<document.pageCount).map { index in
             try Task.checkCancellation()
             return try autoreleasepool {
@@ -77,7 +77,7 @@ enum ShelfReader {
         try unzip.run(); unzip.waitUntilExit()
 
         let root = folder.appending(path: "ppt")
-        guard let show = xml(root.appending(path: "presentation.xml")) else { throw problem("lässt sich nicht öffnen", url) }
+        guard let show = xml(root.appending(path: "presentation.xml")) else { throw problem(L("lässt sich nicht öffnen"), url) }
         let targets = links(root.appending(path: "_rels/presentation.xml.rels"))
         let order = nodes(show, "//*[local-name()='sldId']").compactMap { node in node.attributes?.first { $0.name?.hasSuffix(":id") == true }?.stringValue }
         return order.compactMap { targets[$0]?.target }.map { target in
@@ -147,7 +147,8 @@ struct ShelfSearch: Sendable {
     aber alle allem allen aller alles als also auch auf aus bei bin bis bitte das dass dein deine dem den der des dich die dies diese dieser dieses dir doch dort durch ein eine einem einen einer eines \
     erklare erstelle etwas fur gibt habe haben hat hier ich ihr ihre immer ist jede kann karte karten kein keine konnen mach mache man mehr mein meine meinen mir mit muss nach nicht noch nur oder ohne \
     sehr sein seine sich sie sind soll sollen stapel uber und uns unter vom von vor war warum was weil welche welcher welches wenn wer werden wie wird wir wozu zeig zum zur zwischen \
-    the and for are with that this from what how why you your
+    the and for are with that this from what how why you your about again all any can card cards check compare create deck decks does each explain give has have how into its make many \
+    more most not only our out please should show some than them then there these they those tell was were when where which who will would write document documents file files
     """.split { $0.isWhitespace }.map(String.init))
 
     /// Die besten Seiten, die passendste zuerst. Seiten ohne Treffer fehlen.

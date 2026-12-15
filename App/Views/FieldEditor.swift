@@ -33,7 +33,7 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
         let data = (try? JSONSerialization.data(withJSONObject: ["names": names, "values": values])) ?? Data()
         let json = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "</", with: "<\\/")
         scheme.page = """
-        <!doctype html><html lang="de"><head><meta charset="utf-8">
+        <!doctype html><html lang="\(Language.current)"><head><meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'self' data:; img-src * data:; style-src 'unsafe-inline'; script-src 'nonce-\(nonce)'; connect-src 'none'">
         <style>\(Self.css)\(large ? Self.largeCSS : "")</style></head><body><script nonce="\(nonce)">const data=\(json);\(Self.js)</script></body></html>
         """
@@ -124,13 +124,13 @@ struct FormatBar: View {
     var cloze = false
     var body: some View {
         HStack(spacing: 0) {
-            tool(.bold, "Fett", "⌘B", "b") { controller.command("bold") }
-            tool(.italic, "Kursiv", "⌘I", "i") { controller.command("italic") }
-            tool(.underline, "Unterstrichen", "⌘U", "u") { controller.command("underline") }
-            tool(.list, "Liste") { controller.command("insertUnorderedList") }
-            tool(.formula, "Formel", "⌘M", "m") { controller.command("math") }
-            tool(.picture, "Bild oder Ton") { controller.insertMedia() }
-            if cloze { tool(.cloze, "Lücke", "⇧⌘C", "c", [.command, .shift]) { controller.command("cloze") } }
+            tool(.bold, L("Fett"), "⌘B", "b") { controller.command("bold") }
+            tool(.italic, L("Kursiv"), "⌘I", "i") { controller.command("italic") }
+            tool(.underline, L("Unterstrichen"), "⌘U", "u") { controller.command("underline") }
+            tool(.list, L("Liste")) { controller.command("insertUnorderedList") }
+            tool(.formula, L("Formel"), "⌘M", "m") { controller.command("math") }
+            tool(.picture, L("Bild oder Ton")) { controller.insertMedia() }
+            if cloze { tool(.cloze, L("Lücke"), "⇧⌘C", "c", [.command, .shift]) { controller.command("cloze") } }
         }
     }
     private func tool(_ glyph: Glyph, _ name: String, _ keys: String = "", _ key: KeyEquivalent? = nil, _ modifiers: EventModifiers = .command, action: @escaping () -> Void) -> some View {

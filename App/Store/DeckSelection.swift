@@ -42,24 +42,24 @@ extension Library {
 
     func moveDecks(_ decks: [Deck], under parent: Int64) {
         let tops = Self.tops(decks), target = deck(parent)?.path
-        guard !tops.contains(where: { $0.id == parent || target?.hasPrefix($0.path + "::") == true }) else { toast = "Ein Stapel passt nicht in sich selbst"; return }
-        let done: Void? = perform(tops.count == 1 ? nil : "\(tops.count) Stapel verschoben", { var r = Anki_Decks_ReparentDecksRequest(); r.deckIds = tops.map(\.id); r.newParent = parent; _ = try $0.reparentDecks(r) })
+        guard !tops.contains(where: { $0.id == parent || target?.hasPrefix($0.path + "::") == true }) else { toast = L("Ein Stapel passt nicht in sich selbst"); return }
+        let done: Void? = perform(tops.count == 1 ? nil : L("\(tops.count) Stapel verschoben"), { var r = Anki_Decks_ReparentDecksRequest(); r.deckIds = tops.map(\.id); r.newParent = parent; _ = try $0.reparentDecks(r) })
         if done != nil { clearMarks() }
     }
     func deleteDecks(_ decks: [Deck]) {
         let tops = Self.tops(decks)
-        let done: Void? = perform("\(tops.count) Stapel gelöscht", { var r = Anki_Decks_DeckIds(); r.dids = tops.map(\.id); _ = try $0.removeDecks(r) })
+        let done: Void? = perform(L("\(tops.count) Stapel gelöscht"), { var r = Anki_Decks_DeckIds(); r.dids = tops.map(\.id); _ = try $0.removeDecks(r) })
         if done != nil { clearMarks() }
     }
     func archiveDecks(_ decks: [Deck]) {
         let tops = Self.tops(decks.filter { !$0.filtered })
-        together("\(tops.count) Stapel archiviert", tops) { if let deck = deck($0.id) { archive(deck) } }
+        together(L("\(tops.count) Stapel archiviert"), tops) { if let deck = deck($0.id) { archive(deck) } }
     }
     func unarchiveDecks(_ decks: [Deck]) {
-        together("\(decks.count) Stapel wiederhergestellt", decks) { if let deck = deck($0.id) { unarchive(deck) } }
+        together(L("\(decks.count) Stapel wiederhergestellt"), decks) { if let deck = deck($0.id) { unarchive(deck) } }
     }
     func setPreset(_ preset: Int64, name: String, for decks: [Deck]) {
-        together("\(name) für \(decks.count) Stapel", decks.filter { !$0.filtered }) { deck in
+        together(L("\(name) für \(decks.count) Stapel"), decks.filter { !$0.filtered }) { deck in
             var key = DeckID(); key.did = deck.id
             var item = try client.getDeck(key)
             guard case .normal(var normal)? = item.kind, normal.configID != preset else { return }
@@ -77,26 +77,26 @@ extension Library {
     @MenuBuilder func menuForMarked() -> [MenuEntry] {
         let all = markedDecks
         if all.allSatisfy(isArchived) {
-            MenuEntry.item("\(all.count) wiederherstellen", keys: "W", glyph: .undo) { self.unarchiveDecks(all) }
+            MenuEntry.item(L("\(all.count) wiederherstellen"), keys: "W", glyph: .undo) { self.unarchiveDecks(all) }
         } else {
             let normal = all.filter { !$0.filtered }
-            MenuEntry.item("\(all.count) verschieben", keys: "V", glyph: .move) {
-                Menus.shared.chooseDeck(all: "Oberste Ebene") { self.moveDecks(all, under: $0) }
+            MenuEntry.item(L("\(all.count) verschieben"), keys: "V", glyph: .move) {
+                Menus.shared.chooseDeck(all: L("Oberste Ebene")) { self.moveDecks(all, under: $0) }
             }
             if let first = normal.first, let data = try? presets(for: first.id) {
                 let used = Set(normal.map { presetID(of: $0.id) })
-                MenuEntry.menu("Profil für \(normal.count) festlegen", glyph: .settings) {
+                MenuEntry.menu(L("Profil für \(normal.count) festlegen"), glyph: .settings) {
                     for preset in data.allConfig.map(\.config).sorted(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) {
                         MenuEntry.item(preset.name, checked: used == [preset.id]) { self.setPreset(preset.id, name: preset.name, for: normal) }
                     }
                 }
             }
             MenuEntry.divider
-            MenuEntry.item("\(normal.count) archivieren", keys: "A", enabled: !normal.isEmpty, glyph: .archive) { self.archiveDecks(normal) }
+            MenuEntry.item(L("\(normal.count) archivieren"), keys: "A", enabled: !normal.isEmpty, glyph: .archive) { self.archiveDecks(normal) }
         }
-        MenuEntry.item("\(all.count) löschen", keys: "⌫", destructive: true, glyph: .delete) {
+        MenuEntry.item(L("\(all.count) löschen"), keys: "⌫", destructive: true, glyph: .delete) {
             let cards = Self.tops(all).reduce(0) { $0 + $1.total }
-            self.confirmation = .init(title: "\(all.count) Stapel löschen?", detail: "\(cards.asCards) \(cards == 1 ? "wird" : "werden") mit gelöscht. Mit ⌘Z lässt sich das widerrufen.", button: "Löschen") { self.deleteDecks(all) }
+            self.confirmation = .init(title: L("\(all.count) Stapel löschen?"), detail: L("\(cards.asCards) \(cards == 1 ? L("wird") : L("werden")) mit gelöscht. Mit ⌘Z lässt sich das widerrufen."), button: L("Löschen")) { self.deleteDecks(all) }
         }
     }
 }

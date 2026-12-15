@@ -8,12 +8,12 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var library = library
         VStack(spacing: 0) {
-            PageBar(title: library.settingsPage.rawValue) {
+            PageBar(title: library.settingsPage.name) {
                 Text("Einstellungen").font(.system(size: 13.5)).foregroundStyle(.secondary).padding(.leading, 8)
                 Text("/").foregroundStyle(.tertiary).padding(.leading, 4)
             } actions: {
                 if !library.sidebarOpen {
-                    MenuButton { for page in SettingsPage.allCases { MenuEntry.item(page.rawValue, checked: page == library.settingsPage, glyph: page.glyph) { library.settingsPage = page } } } label: {
+                    MenuButton { for page in SettingsPage.allCases { MenuEntry.item(page.name, checked: page == library.settingsPage, glyph: page.glyph) { library.settingsPage = page } } } label: {
                         HStack(spacing: 4) { Text("Bereich").font(.system(size: 13)); Icon(.down, size: 15).foregroundStyle(.secondary) }.padding(.horizontal, 9).frame(height: 30)
                     }
                 }
@@ -71,7 +71,7 @@ private struct AppearancePage: View {
     @AppStorage("appearance") private var appearance = "system"
     var body: some View {
         Block {
-            FormRow(title: "Modus") { Switcher(options: [("system", "System"), ("light", "Hell"), ("dark", "Dunkel")], selection: $appearance) }
+            FormRow(title: L("Modus")) { Switcher(options: [("system", L("System")), ("light", L("Hell")), ("dark", L("Dunkel"))], selection: $appearance) }
         }
     }
 }
@@ -79,7 +79,7 @@ private struct AppearancePage: View {
 private struct LearningPage: View {
     @Environment(Library.self) private var library
     var body: some View {
-        Block(title: "Allgemein") { LiveRow(setting: .fsrs); LiveRow(setting: .dayStart); LiveRow(setting: .learnAhead) }
+        Block(title: L("Allgemein")) { LiveRow(setting: .fsrs); LiveRow(setting: .dayStart); LiveRow(setting: .learnAhead) }
         VStack(alignment: .leading, spacing: 10) {
             Text("Stapeloptionen").font(.system(size: 14, weight: .medium)).padding(.leading, 2)
             Panel(radius: 14) {
@@ -104,12 +104,12 @@ private struct AccountPage: View {
     var body: some View {
         Block {
             if let session = account.session {
-                FormRow(title: "Angemeldet als") {
+                FormRow(title: L("Angemeldet als")) {
                     Text(session.user.email ?? "").font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1).textSelection(.enabled)
                     Button("Abmelden") { Task { await account.signOut() } }.buttonStyle(QuietButtonStyle()).disabled(account.busy)
                 }
             } else {
-                FormRow(title: "Nicht angemeldet") { Button("Anmelden") { library.sheet = .login }.buttonStyle(PrimaryButtonStyle()) }
+                FormRow(title: L("Nicht angemeldet")) { Button("Anmelden") { library.sheet = .login }.buttonStyle(PrimaryButtonStyle()) }
             }
         }
     }
@@ -119,21 +119,21 @@ private struct DataPage: View {
     @Environment(Library.self) private var library
     @State private var status = ""
     var body: some View {
-        Block(title: "Sicherung") {
-            FormRow(title: "Sammlung sichern") { Button("Jetzt sichern") { do { try library.backup(); library.toast = "Gesichert" } catch { library.errorMessage = error.localizedDescription } }.buttonStyle(QuietButtonStyle()) }
-            FormRow(title: "Sicherungen") { Button("Im Finder zeigen") { NSWorkspace.shared.open(library.backupFolder) }.buttonStyle(QuietButtonStyle()) }
+        Block(title: L("Sicherung")) {
+            FormRow(title: L("Sammlung sichern")) { Button("Jetzt sichern") { do { try library.backup(); library.toast = L("Gesichert") } catch { library.errorMessage = error.localizedDescription } }.buttonStyle(QuietButtonStyle()) }
+            FormRow(title: L("Sicherungen")) { Button("Im Finder zeigen") { NSWorkspace.shared.open(library.backupFolder) }.buttonStyle(QuietButtonStyle()) }
         }
-        Block(title: "Austausch") {
-            FormRow(title: "Stapel oder Sammlung laden") { Button("Importieren") { library.pickImport() }.buttonStyle(QuietButtonStyle()) }
-            FormRow(title: "Stapel oder Sammlung weitergeben") { Button("Exportieren") { library.sheet = .export(deck: nil) }.buttonStyle(QuietButtonStyle()) }
+        Block(title: L("Austausch")) {
+            FormRow(title: L("Stapel oder Sammlung laden")) { Button("Importieren") { library.pickImport() }.buttonStyle(QuietButtonStyle()) }
+            FormRow(title: L("Stapel oder Sammlung weitergeben")) { Button("Exportieren") { library.sheet = .export(deck: nil) }.buttonStyle(QuietButtonStyle()) }
         }
-        Block(title: "Wartung") {
-            FormRow(title: "Notiztypen") { Button("Bearbeiten") { library.sheet = .noteTypes }.buttonStyle(QuietButtonStyle()) }
-            FormRow(title: "Datenbank") {
+        Block(title: L("Wartung")) {
+            FormRow(title: L("Notiztypen")) { Button("Bearbeiten") { library.sheet = .noteTypes }.buttonStyle(QuietButtonStyle()) }
+            FormRow(title: L("Datenbank")) {
                 if !status.isEmpty { Text(status).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(3) }
                 Button("Prüfen") {
                     let problems = library.perform { try $0.checkDatabase().problems }
-                    if let problems { status = problems.isEmpty ? "Alles in Ordnung" : problems.joined(separator: " ") }
+                    if let problems { status = problems.isEmpty ? L("Alles in Ordnung") : problems.joined(separator: " ") }
                 }.buttonStyle(QuietButtonStyle())
             }
         }

@@ -16,15 +16,15 @@ struct Attachment: Identifiable {
         let ext = url.pathExtension.lowercased()
         if ext == "pdf" {
             text = (PDFDocument(url: url)?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if text.isEmpty { throw AgentError.failed("\(name) enthält keinen lesbaren Text") }
+            if text.isEmpty { throw AgentError.failed(L("\(name) enthält keinen lesbaren Text")) }
         } else if ["png", "jpg", "jpeg", "gif", "webp", "heic", "tiff"].contains(ext) {
-            guard let source = NSImage(contentsOf: url), let data = Self.jpeg(source) else { throw AgentError.failed("\(name) lässt sich nicht öffnen") }
+            guard let source = NSImage(contentsOf: url), let data = Self.jpeg(source) else { throw AgentError.failed(L("\(name) lässt sich nicht öffnen")) }
             image = data
         } else {
-            guard let content = try? String(contentsOf: url, encoding: .utf8) else { throw AgentError.failed("\(name) ist keine Textdatei") }
+            guard let content = try? String(contentsOf: url, encoding: .utf8) else { throw AgentError.failed(L("\(name) ist keine Textdatei")) }
             text = content
         }
-        if text.count > 200_000 { throw AgentError.failed("\(name) ist zu lang") }
+        if text.count > 200_000 { throw AgentError.failed(L("\(name) ist zu lang")) }
     }
 
     private static func jpeg(_ image: NSImage) -> Data? {
@@ -179,7 +179,7 @@ final class AgentStore {
     func openTerminal(_ command: String, for provider: Provider) {
         let file = FileManager.default.temporaryDirectory.appending(path: "Karto \(provider.name).command")
         do {
-            try "#!/bin/zsh -l\nclear\necho '\(command)'\necho\n\(command)\necho\necho 'Fertig. Dieses Fenster kann zu.'\n".write(to: file, atomically: true, encoding: .utf8)
+            try "#!/bin/zsh -l\nclear\necho '\(command)'\necho\n\(command)\necho\necho '\(L("Fertig. Dieses Fenster kann zu."))'\n".write(to: file, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
             NSWorkspace.shared.open(file)
         } catch { return }
@@ -272,7 +272,7 @@ final class AgentStore {
             if provider.id == "claude", let name = Self.versionName(output.model) { defaults.set(name, forKey: "agent.claude.name.\(model.id)"); entry.model = name }
             if provider.id == "gemini" || provider.id == "claude" { Task { await refreshUsage(provider) } }
         } catch is CancellationError {
-            entry.text = live.isEmpty ? "Gestoppt" : live
+            entry.text = live.isEmpty ? L("Gestoppt") : live
         } catch {
             entry.role = .failure; entry.text = error.localizedDescription
         }
@@ -300,7 +300,7 @@ final class AgentStore {
         guard let i = chat.entries.firstIndex(where: { $0.id == id }), let before = chat.entries[i].before else { return }
         var request = Anki_Notes_UpdateNotesRequest()
         request.notes = before.compactMap { old in library.note(old.id).map { note in var note = note; note.fields = old.fields; note.tags = old.tags; return note } }
-        guard library.perform("Alte Fassung wiederhergestellt", { try $0.updateNotes(request) }) != nil else { return }
+        guard library.perform(L("Alte Fassung wiederhergestellt"), { try $0.updateNotes(request) }) != nil else { return }
         chat.entries[i].before = nil; chat.entries[i].status = .discarded; keep()
     }
 
@@ -366,7 +366,7 @@ final class AgentStore {
             }
             chat.entries[i].previous = previous
             chat.entries[i].status = .applied
-            library.toast = entry.before != nil || chat.entries[i].before != nil ? "Karte geändert" : changes.count == 1 ? "1 Änderung übernommen" : "\(changes.count) Änderungen übernommen"
+            library.toast = entry.before != nil || chat.entries[i].before != nil ? L("Karte geändert") : changes.count == 1 ? L("1 Änderung übernommen") : L("\(changes.count) Änderungen übernommen")
             touch(); keep()
         } catch { library.reload(); library.errorMessage = error.localizedDescription }
     }
@@ -380,15 +380,15 @@ final class AgentStore {
                 try library.set(setting, to: change.value, deck: deck)
             }
             chat.entries[i].previous = []
-            library.toast = "Zurückgesetzt"
+            library.toast = L("Zurückgesetzt")
             keep()
         } catch { library.errorMessage = error.localizedDescription }
     }
 
     func resolve(_ change: Changeset.Change, library: Library) throws -> (Setting, Int64, Changeset.Change) {
-        guard let setting = Setting(rawValue: change.key) else { throw AgentError.failed("Unbekannte Einstellung: \(change.key)") }
+        guard let setting = Setting(rawValue: change.key) else { throw AgentError.failed(L("Unbekannte Einstellung: \(change.key)")) }
         guard setting.perDeck else { return (setting, 1, change) }
-        guard let deck = library.flatDecks.first(where: { $0.path == change.deck }) else { throw AgentError.failed("Unbekannter Stapel: \(change.deck)") }
+        guard let deck = library.flatDecks.first(where: { $0.path == change.deck }) else { throw AgentError.failed(L("Unbekannter Stapel: \(change.deck)")) }
         return (setting, deck.id, change)
     }
 
@@ -408,13 +408,13 @@ extension Library {
     /// Sichert zuerst und fasst dann alle Änderungen zu einem Widerrufen-Schritt zusammen.
     func apply(_ changes: Changeset, allowed: Set<Int64>) throws {
         func note(_ id: String) throws -> Int64 {
-            guard let value = Int64(id), allowed.contains(value) else { throw AgentError.failed("Der Vorschlag betrifft eine unbekannte Notiz") }
+            guard let value = Int64(id), allowed.contains(value) else { throw AgentError.failed(L("Der Vorschlag betrifft eine unbekannte Notiz")) }
             return value
         }
         let updates = try changes.update.map { (try note($0.note_id), $0) }, moves = try changes.move.map { (try note($0.note_id), $0.deck) }, deletes = try changes.delete.map(note)
         try backup()
         let client = client
-        var name = Anki_Generic_String(); name.val = "Agent-Vorschlag"
+        var name = Anki_Generic_String(); name.val = L("Agent-Vorschlag")
         let step = try client.addCustomUndoEntry(name)
         do {
             var deckIDs = Dictionary(flatDecks.map { ($0.path, $0.id) }, uniquingKeysWith: { a, _ in a })
@@ -429,7 +429,7 @@ extension Library {
             if !changes.create.isEmpty {
                 var batch = Anki_Notes_AddNotesRequest()
                 batch.requests = try changes.create.map { item in
-                    guard let type = noteTypes.first(where: { $0.name == item.notetype }) else { throw AgentError.failed("Unbekannter Notiztyp: \(item.notetype)") }
+                    guard let type = noteTypes.first(where: { $0.name == item.notetype }) else { throw AgentError.failed(L("Unbekannter Notiztyp: \(item.notetype)")) }
                     var id = Anki_Notetypes_NotetypeId(); id.ntid = type.id
                     var request = Anki_Notes_AddNoteRequest()
                     request.note = try client.newNote(id)

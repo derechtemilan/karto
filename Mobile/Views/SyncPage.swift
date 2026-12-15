@@ -15,7 +15,7 @@ struct SyncPage: View {
                 }
                 if sync.provider == .googleDrive, GoogleDrive.configured {
                     if sync.google.connected {
-                        LabeledContent("Google-Konto", value: sync.google.email ?? "Verbunden")
+                        LabeledContent("Google-Konto", value: sync.google.email ?? L("Verbunden"))
                         Button("Google trennen", role: .destructive) { Task { await sync.google.disconnect() } }.tint(.red)
                     } else {
                         Button("Mit Google verbinden") { Task { await sync.google.connect() } }.disabled(sync.google.busy)

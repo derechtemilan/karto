@@ -14,7 +14,7 @@ struct TodayView: View {
         let seconds = stats?.pace ?? 8
         let minutes = library.decks.reduce(0) { $0 + StudyStats.minutes(new: $1.new, learn: $1.learn, due: $1.due, seconds: seconds) }
         VStack(spacing: 0) {
-            PageBar(title: "Heute", detail: library.totalReady > 0 ? "\(library.totalReady.asCards), etwa \(minutes.asMinutes)" : "") { EmptyView() }
+            PageBar(title: L("Heute"), detail: library.totalReady > 0 ? L("\(library.totalReady.asCards), etwa \(minutes.asMinutes)") : "") { EmptyView() }
             if hasCards {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 36) {
@@ -36,11 +36,11 @@ struct TodayView: View {
     }
 
     private var start: some View {
-        EmptyState(glyph: .cards, title: "Noch keine Karten") {
+        EmptyState(glyph: .cards, title: L("Noch keine Karten")) {
             if AnkiProfile.exists { Button("Anki übernehmen") { library.go(.anki) }.buttonStyle(PrimaryButtonStyle()) }
             Button("Datei importieren") { library.pickImport() }.buttonStyle(QuietButtonStyle())
             Button("Beispiel laden") { Samples.install(in: library) }.buttonStyle(QuietButtonStyle())
-            Button("Mit Agent erstellen") { library.agent.draft = "Erstelle 10 Karten zu "; library.showAgent = true; library.composing += 1 }.buttonStyle(QuietButtonStyle())
+            Button("Mit Agent erstellen") { library.agent.draft = L("Erstelle 10 Karten zu "); library.showAgent = true; library.composing += 1 }.buttonStyle(QuietButtonStyle())
         }
     }
 
@@ -54,14 +54,14 @@ struct TodayView: View {
                 Spacer(minLength: 12)
                 StudyTimeButton()
                 Button("Jetzt lernen") { library.study(next.id) }.buttonStyle(PrimaryButtonStyle(large: true))
-                    .keyboardShortcut(library.keysBusy ? nil : .defaultAction).tip("Jetzt lernen", "⏎")
+                    .keyboardShortcut(library.keysBusy ? nil : .defaultAction).tip(L("Jetzt lernen"), "⏎")
             }
         } else {
             let tomorrow = Int(graphs?.futureDue.futureDue[1] ?? 0)
             HStack(spacing: 20) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Alles geschafft").font(.system(size: 26, weight: .semibold))
-                    Text(tomorrow > 0 ? "Morgen \(tomorrow == 1 ? "wartet" : "warten") \(tomorrow.asCards)" : "Morgen steht nichts an").font(.system(size: 14)).foregroundStyle(.secondary)
+                    Text(tomorrow == 0 ? "Morgen steht nichts an" : tomorrow == 1 ? "Morgen wartet \(tomorrow.asCards)" : "Morgen warten \(tomorrow.asCards)").font(.system(size: 14)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
                 if let deck = library.decks.first(where: { $0.total > 0 }) {

@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: app.karto
   deploymentTarget: { macOS: "15.0", iOS: "26.0" }
   createIntermediateGroups: true
+  developmentLanguage: de
 packages:
   AnkiCore: { path: Packages/AnkiCore }
 targets:
@@ -24,6 +25,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(MARKETING_VERSION)
         CFBundleDevelopmentRegion: de
+        CFBundleLocalizations: [de, en]
         NSMicrophoneUsageDescription: Damit du dem Agenten Aufträge diktieren kannst.
         NSSpeechRecognitionUsageDescription: Damit aus deiner Stimme Text wird. Ist deine Sprache auf dem Mac geladen, bleibt alles auf dem Gerät, sonst verarbeitet Apple die Aufnahme.
         LSApplicationCategoryType: public.app-category.education
@@ -67,6 +69,8 @@ targets:
         excludes: ["AnkiTransfer.swift", "DeckSelection.swift", "Shelf.swift", "ShelfReader.swift", "Updater.swift"]
       - path: App/Resources/Assets.xcassets
       - path: App/Resources/AppIcon.icon
+      - path: App/Resources/Localizable.xcstrings
+      - path: App/Resources/InfoPlist.xcstrings
       - path: App/Resources/Web
         type: folder
         buildPhase: resources
@@ -90,7 +94,9 @@ targets:
         CFBundleShortVersionString: "1.0"
         CFBundleVersion: "1"
         CFBundleDevelopmentRegion: de
-        CFBundleLocalizations: [de]
+        CFBundleLocalizations: [de, en]
+        # Zeigt die Sprachwahl in den iOS-Einstellungen immer, auch wenn das iPhone nur eine Sprache kennt.
+        UIPrefersShowingLanguageSettings: true
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         LSSupportsOpeningDocumentsInPlace: false
@@ -126,6 +132,8 @@ targets:
         excludes: ["Info.plist", "*.entitlements"]
       - path: App/Resources/Assets.xcassets
       - path: Mobile/Resources/Fonts/Lora-Bold.ttf
+      - path: App/Store/Language.swift
+      - path: App/Resources/Localizable.xcstrings
     configFiles: { Debug: Mobile/Signing.xcconfig, Release: Mobile/Signing.xcconfig }
     entitlements:
       path: Widget/KartoWidget.entitlements
@@ -138,7 +146,7 @@ targets:
         CFBundleShortVersionString: "1.0"
         CFBundleVersion: "1"
         CFBundleDevelopmentRegion: de
-        CFBundleLocalizations: [de]
+        CFBundleLocalizations: [de, en]
         UIAppFonts: [Lora-Bold.ttf]
         NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
     settings:
@@ -187,4 +195,5 @@ schemes:
   KartoMobile:
     build: { targets: { KartoMobile: all } }
     run: { config: Debug }
-    test: { targets: [KartoMobileTests] }
+    # Die Tests vergleichen deutsche Texte.
+    test: { targets: [KartoMobileTests], language: de, region: DE }

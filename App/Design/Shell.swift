@@ -122,7 +122,7 @@ struct PageBar<Leading: View, Actions: View>: View {
         HStack(spacing: 4) {
             if !library.sidebarOpen {
                 Color.clear.frame(width: 72, height: 1)
-                IconButton(.sidebar, "Seitenleiste zeigen", keys: "⌃⌘S", size: 18) { library.sidebarOpen = true }
+                IconButton(.sidebar, L("Seitenleiste zeigen"), keys: "⌃⌘S", size: 18) { library.sidebarOpen = true }
             }
             leading
             ViewThatFits(in: .horizontal) {
@@ -137,7 +137,7 @@ struct PageBar<Leading: View, Actions: View>: View {
             Spacer(minLength: 12)
             actions
             if !library.showAgent {
-                IconButton(.panel, "Agent zeigen", keys: "⌘J", size: 18) { library.showAgent = true }
+                IconButton(.panel, L("Agent zeigen"), keys: "⌘J", size: 18) { library.showAgent = true }
             }
         }
         .padding(.leading, library.sidebarOpen ? 12 : 8).padding(.trailing, 12)
@@ -226,7 +226,7 @@ struct DeckMenuButton: View {
     var body: some View {
         Button { Menus.shared.owner == id ? Menus.shared.close() : Menus.shared.chooseDeck(selected: deck, all: all, at: frame, owner: id) { deck = $0 } } label: {
             HStack(spacing: 4) {
-                Text(library.deck(deck)?.name ?? all ?? "Stapel wählen").font(.system(size: 13.5, weight: strong ? .medium : .regular)).lineLimit(1)
+                Text(library.deck(deck)?.name ?? all ?? L("Stapel wählen")).font(.system(size: 13.5, weight: strong ? .medium : .regular)).lineLimit(1)
                 Icon(.down, size: 15).foregroundStyle(.secondary)
             }
             .padding(.leading, 10).padding(.trailing, 6).frame(height: 30)

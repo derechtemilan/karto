@@ -1,0 +1,73 @@
+{
+  "sourceLanguage" : "de",
+  "strings" : {
+    "Anki-Paket" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anki package"
+          }
+        }
+      }
+    },
+    "Anki-Stapel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anki deck"
+          }
+        }
+      }
+    },
+    "Anki-Sammlung" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anki collection"
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damit du dem Agenten Aufträge diktieren kannst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So you can dictate tasks to the agent."
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damit aus deiner Stimme Text wird. Ist deine Sprache auf dem Mac geladen, bleibt alles auf dem Gerät, sonst verarbeitet Apple die Aufnahme."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To turn your voice into text. If your language is downloaded on this Mac, everything stays on the device. Otherwise Apple processes the recording."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

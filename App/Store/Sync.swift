@@ -66,10 +66,10 @@ final class Sync {
     var unavailable: String? {
         if testFolder != nil { return nil }
         switch provider {
-        case .iCloud: return ICloud.available ? nil : "Auf diesem Gerät ist iCloud nicht angemeldet"
+        case .iCloud: return ICloud.available ? nil : L("Auf diesem Gerät ist iCloud nicht angemeldet")
         case .googleDrive:
-            if !GoogleDrive.configured { return "Google Drive ist in Karto noch nicht eingerichtet" }
-            return google.connected ? nil : "Google-Konto verbinden"
+            if !GoogleDrive.configured { return L("Google Drive ist in Karto noch nicht eingerichtet") }
+            return google.connected ? nil : L("Google-Konto verbinden")
         }
     }
 
@@ -80,10 +80,10 @@ final class Sync {
     var summary: String {
         if let problem { return problem }
         if enabled, let reason = unavailable { return reason }
-        if running { return "Wird synchronisiert" }
+        if running { return L("Wird synchronisiert") }
         if let warning { return warning }
-        guard let last else { return enabled ? "Noch nicht synchronisiert" : "Aus" }
-        return "Zuletzt \(last.formatted(.relative(presentation: .named)))"
+        guard let last else { return enabled ? L("Noch nicht synchronisiert") : L("Aus") }
+        return L("Zuletzt \(last.formatted(.relative(presentation: .named)))")
     }
 
     /// Automatischer Abgleich, wenn sich etwas geändert hat oder der letzte länger her ist.
@@ -98,10 +98,10 @@ final class Sync {
         guard enabled, !running, let library, library.busy == nil, unavailable == nil else { return }
         if quiet, !anytime, library.session != nil { return }
         running = true; problem = nil
-        if !quiet { library.busy = "Wird synchronisiert" }
+        if !quiet { library.busy = L("Wird synchronisiert") }
         defer {
             running = false
-            if library.busy == "Wird synchronisiert" { library.busy = nil }
+            if library.busy == L("Wird synchronisiert") { library.busy = nil }
         }
         do {
             let (store, key) = try await makeStore()
@@ -126,7 +126,7 @@ final class Sync {
             switch outcome {
             case .needsChoice:
                 choosing = true
-                if quiet { library.toast = "Sync wartet auf deine Entscheidung" }
+                if quiet { library.toast = L("Sync wartet auf deine Entscheidung") }
             case .done(_, let note):
                 choosing = false
                 warning = note
@@ -137,11 +137,11 @@ final class Sync {
                 syncedRevision = edited ? -1 : library.revision
                 // Ein Termin vom anderen Gerät gilt auch hier sofort.
                 library.refreshExams()
-                if !quiet, library.busy == "Wird synchronisiert" { library.busy = nil; library.toast = "Synchronisiert" }
+                if !quiet, library.busy == L("Wird synchronisiert") { library.busy = nil; library.toast = L("Synchronisiert") }
             }
         } catch {
             problem = error.localizedDescription
-            if !quiet { library.errorMessage = "Sync: \(error.localizedDescription)" }
+            if !quiet { library.errorMessage = L("Sync: \(error.localizedDescription)") }
         }
     }
 
@@ -163,10 +163,10 @@ final class Sync {
             try? FileManager.default.removeItem(at: run.stateFile)
             try? FileManager.default.removeItem(at: run.serverRoot)
             last = nil; choosing = false; warning = nil
-            library.toast = "Kopie in der Cloud gelöscht"
+            library.toast = L("Kopie in der Cloud gelöscht")
         } catch {
             problem = error.localizedDescription
-            library.errorMessage = "Löschen: \(error.localizedDescription)"
+            library.errorMessage = L("Löschen: \(error.localizedDescription)")
         }
     }
 

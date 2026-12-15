@@ -46,7 +46,7 @@ struct ExamPlan: Equatable {
     /// Karten, die heute in der Schlussrunde dran sind.
     let round: Int
 
-    var countdown: String { switch daysLeft { case 0: "Prüfung heute"; case 1: "Prüfung morgen"; default: "Prüfung in \(daysLeft) Tagen" } }
+    var countdown: String { switch daysLeft { case 0: L("Prüfung heute"); case 1: L("Prüfung morgen"); default: L("Prüfung in \(daysLeft) Tagen") } }
 
     /// Verteilt die neuen Karten gleichmäßig. Schon heute gelernte zählen mit, damit die Menge tagsüber gleich bleibt.
     static func spread(_ cards: Int, over days: Int) -> Int { (cards + max(1, days) - 1) / max(1, days) }
@@ -186,7 +186,7 @@ extension Library {
             var update = try client.getOrCreateFilteredDeck(DeckID())
             var term = Anki_Decks_Deck.Filtered.SearchTerm()
             term.search = roundQuery(scope, exam, plan.daysLeft); term.limit = UInt32(plan.round); term.order = .retrievabilityAscending
-            update.name = "Schlussrunde \(name)"; update.config.searchTerms = [term]; update.config.reschedule = true
+            update.name = L("Schlussrunde \(name)"); update.config.searchTerms = [term]; update.config.reschedule = true
             let id = try client.addOrUpdateFilteredDeck(update).id
             var book = examBook; book.round = id
             try saveExams(book)

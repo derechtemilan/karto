@@ -130,10 +130,10 @@ private final class Microphone: Dictation.Source, @unchecked Sendable {
         case microphone, recognition, unavailable, missing
         var errorDescription: String? {
             switch self {
-            case .microphone: "Karto darf das Mikrofon nicht benutzen. Erlauben kannst du es in den Systemeinstellungen unter Datenschutz & Sicherheit, Mikrofon."
-            case .recognition: "Karto darf die Spracherkennung nicht benutzen. Erlauben kannst du es in den Systemeinstellungen unter Datenschutz & Sicherheit, Spracherkennung."
-            case .unavailable: "Die Spracherkennung ist gerade nicht verfügbar."
-            case .missing: "Es ist kein Mikrofon angeschlossen."
+            case .microphone: L("Karto darf das Mikrofon nicht benutzen. Erlauben kannst du es in den Systemeinstellungen unter Datenschutz & Sicherheit, Mikrofon.")
+            case .recognition: L("Karto darf die Spracherkennung nicht benutzen. Erlauben kannst du es in den Systemeinstellungen unter Datenschutz & Sicherheit, Spracherkennung.")
+            case .unavailable: L("Die Spracherkennung ist gerade nicht verfügbar.")
+            case .missing: L("Es ist kein Mikrofon angeschlossen.")
             }
         }
     }

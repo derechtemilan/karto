@@ -23,7 +23,7 @@ struct ImportSheet: View {
                 else if let result {
                     Section { LabeledContent("Neu", value: result.new.formatted()); LabeledContent("Aktualisiert", value: result.updated.formatted()); LabeledContent("Unverändert", value: result.same.formatted()) }
                 } else if replaced {
-                    Section { LabeledContent("Stapel", value: (library.flatDecks + library.flatArchive).count.formatted()); LabeledContent("Karten", value: library.decks.reduce(library.archiveRoot?.total ?? 0) { $0 + $1.total }.formatted()) }
+                    Section { LabeledContent(Word.decks, value: (library.flatDecks + library.flatArchive).count.formatted()); LabeledContent("Karten", value: library.decks.reduce(library.archiveRoot?.total ?? 0) { $0 + $1.total }.formatted()) }
                 } else if kind == "colpkg" {
                     Section { Text(file.url.lastPathComponent) } footer: { Text("Ersetzt die ganze Sammlung auf diesem iPhone. Der jetzige Stand wird vorher gesichert.") }
                 } else if let preview { package(preview) }
@@ -34,7 +34,7 @@ struct ImportSheet: View {
             .toolbar {
                 if done || failure != nil { ToolbarItem(placement: .confirmationAction) { Button("Fertig", role: .confirm) { dismiss() } } }
                 else {
-                    ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } label: { Label("Abbrechen", glyph: .close) }.disabled(working) }
+                    ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } label: { Label(L("Abbrechen"), glyph: .close) }.disabled(working) }
                     ToolbarItem(placement: .confirmationAction) { Button(kind == "colpkg" ? "Ersetzen" : "Importieren") { Task { await run() } }.disabled(working || kind != "colpkg" && preview == nil) }
                 }
             }
@@ -51,7 +51,7 @@ struct ImportSheet: View {
             if preview.hasScheduling { Toggle("Lernstand übernehmen", isOn: $progress).tint(Theme.due) }
             Toggle("Stapeloptionen übernehmen", isOn: $options).tint(Theme.due)
         }
-        Section("Stapel") {
+        Section(Word.decks) {
             ForEach(preview.decks.filter { $0.totalIncludingChildren > 0 }) { deck in
                 LabeledContent(deck.name.replacingOccurrences(of: "::", with: " / "), value: deck.totalIncludingChildren.formatted())
             }
@@ -60,7 +60,7 @@ struct ImportSheet: View {
 
     private func inspect() async {
         guard kind != "colpkg" else { return }
-        guard kind == "apkg" else { failure = "Karto öffnet hier nur Anki-Dateien mit der Endung apkg oder colpkg."; return }
+        guard kind == "apkg" else { failure = L("Karto öffnet hier nur Anki-Dateien mit der Endung apkg oder colpkg."); return }
         let path = file.url.path
         do { preview = try await Task.detached { try AnkiCoreBackendClient.inspectApkg(atPath: path) }.value } catch { failure = error.localizedDescription }
     }

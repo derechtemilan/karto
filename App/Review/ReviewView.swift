@@ -28,54 +28,54 @@ struct ReviewView: View {
 
     private var bar: some View {
         PageBar(title: deck?.name ?? "") {
-            IconButton(.back, "Lernen beenden", keys: "Esc") { session.end() }
+            IconButton(.back, L("Lernen beenden"), keys: "Esc") { session.end() }
         } actions: {
             if session.queued != nil {
-                if flag > 0 { Icon(.flag, size: 15, filled: true).foregroundStyle(Theme.flags[flag]).padding(.trailing, 6).tip("Markierung \(Theme.flagNames[flag])") }
+                if flag > 0 { Icon(.flag, size: 15, filled: true).foregroundStyle(Theme.flags[flag]).padding(.trailing, 6).tip(L("Markierung \(Theme.flagNames[flag])")) }
                 if session.config.showTimer {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         let seconds = session.elapsed(at: context.date)
                         Text("\(seconds / 60):\(String(format: "%02d", seconds % 60))").font(.system(size: 12.5).monospacedDigit()).foregroundStyle(session.reminder ? Theme.warning : .secondary)
                     }
-                    .padding(.trailing, 10).tip("Zeit für diese Karte")
+                    .padding(.trailing, 10).tip(L("Zeit für diese Karte"))
                 }
                 if session.limit > 0 {
                     Button { session.setPaused(!session.paused) } label: {
                         HStack(spacing: 5) {
                             Icon(session.paused ? .play : .pause, size: 13)
-                            Text(session.timeUp ? "Zeit um" : library.studyTime.clock).font(.system(size: 12.5).monospacedDigit())
+                            Text(session.timeUp ? L("Zeit um") : library.studyTime.clock).font(.system(size: 12.5).monospacedDigit())
                         }
                         .foregroundStyle(session.timeUp ? Theme.warning : session.paused ? Theme.ink : .secondary).padding(.horizontal, 8).frame(height: 28)
                     }
                     .buttonStyle(WashButtonStyle(selected: session.paused, radius: 8)).padding(.trailing, 6).disabled(session.timeUp)
-                    .accessibilityLabel(session.paused ? "Lernzeit fortsetzen" : "Lernzeit anhalten").tip(session.timeUp ? "Nach dieser Karte ist Schluss" : session.paused ? "Weiter" : "Pause", session.timeUp ? "" : "P")
+                    .accessibilityLabel(session.paused ? "Lernzeit fortsetzen" : "Lernzeit anhalten").tip(session.timeUp ? L("Nach dieser Karte ist Schluss") : session.paused ? L("Weiter") : L("Pause"), session.timeUp ? "" : "P")
                 }
                 StudyMeter(session: session).padding(.trailing, 8)
             }
-            IconButton(.undo, "Letzte Antwort widerrufen", keys: "⌘Z", size: 16) { session.undo() }.disabled(library.undoLabel.isEmpty)
-            IconMenu(.more, "Mehr") { menu() }
+            IconButton(.undo, L("Letzte Antwort widerrufen"), keys: "⌘Z", size: 16) { session.undo() }.disabled(library.undoLabel.isEmpty)
+            IconMenu(.more, L("Mehr")) { menu() }
         }
     }
     private var deck: Deck? { library.deck(session.deckID) }
 
     @MenuBuilder private func menu() -> [MenuEntry] {
         if let note = session.queued?.card.noteID {
-            MenuEntry.item("Bearbeiten", keys: "E", glyph: .edit) { library.sheet = .editNote(note) }
-            MenuEntry.item("Mit Agent überarbeiten", keys: "A", glyph: .chat) { library.showAgent = true; library.composing += 1 }
-            MenuEntry.item("Ton erneut abspielen", keys: "R", glyph: .volume) { session.replay() }
-            MenuEntry.menu("Markierung", glyph: .flag) { library.flagMenu(current: flag) { session.flag($0) } }
-            MenuEntry.menu("Lernzeit", glyph: .time) { library.timeMenu { session.setLimit($0) } }
+            MenuEntry.item(L("Bearbeiten"), keys: "E", glyph: .edit) { library.sheet = .editNote(note) }
+            MenuEntry.item(L("Mit Agent überarbeiten"), keys: "A", glyph: .chat) { library.showAgent = true; library.composing += 1 }
+            MenuEntry.item(L("Ton erneut abspielen"), keys: "R", glyph: .volume) { session.replay() }
+            MenuEntry.menu(L("Markierung"), glyph: .flag) { library.flagMenu(current: flag) { session.flag($0) } }
+            MenuEntry.menu(L("Lernzeit"), glyph: .time) { library.timeMenu { session.setLimit($0) } }
             MenuEntry.divider
-            MenuEntry.item("Bis morgen zurückstellen", keys: "M", glyph: .moon) { session.bury() }
-            MenuEntry.item("Aussetzen", keys: "S", glyph: .pause) { session.suspend() }
+            MenuEntry.item(L("Bis morgen zurückstellen"), keys: "M", glyph: .moon) { session.bury() }
+            MenuEntry.item(L("Aussetzen"), keys: "S", glyph: .pause) { session.suspend() }
             MenuEntry.divider
         }
-        MenuEntry.item("Karten verwalten", keys: "K", glyph: .manage) { library.go(.manage(session.deckID)) }
-        MenuEntry.item("Stapeloptionen", keys: "O", glyph: .settings) { library.go(.options(session.deckID)) }
+        MenuEntry.item(L("Karten verwalten"), keys: "K", glyph: .manage) { library.go(.manage(session.deckID)) }
+        MenuEntry.item(L("Stapeloptionen"), keys: "O", glyph: .settings) { library.go(.options(session.deckID)) }
         if session.queued != nil {
             MenuEntry.divider
-            MenuEntry.item("Karte löschen", keys: "⌫", destructive: true, glyph: .delete) {
-                library.confirmation = .init(title: "Karte löschen?", detail: "Alle Karten dieser Notiz werden gelöscht. Mit ⌘Z lässt sich das widerrufen.", button: "Löschen") { session.delete() }
+            MenuEntry.item(L("Karte löschen"), keys: "⌫", destructive: true, glyph: .delete) {
+                library.confirmation = .init(title: L("Karte löschen?"), detail: L("Alle Karten dieser Notiz werden gelöscht. Mit ⌘Z lässt sich das widerrufen."), button: L("Löschen")) { session.delete() }
             }
         }
     }
@@ -91,14 +91,14 @@ struct ReviewView: View {
     @ViewBuilder private var controls: some View {
         if session.showsAnswer {
             HStack(spacing: 2) {
-                rating(.again, "Nochmal", 0); rating(.hard, "Schwer", 1); rating(.good, "Gut", 2); rating(.easy, "Einfach", 3)
+                rating(.again, L("Nochmal"), 0); rating(.hard, L("Schwer"), 1); rating(.good, L("Gut"), 2); rating(.easy, L("Einfach"), 3)
             }
             .padding(4)
             .frame(maxWidth: 520).frame(height: 56)
             .background(Theme.surface, in: .capsule)
             .overlay(Capsule().strokeBorder(Theme.line))
         } else {
-            Button("Antwort zeigen") { session.reveal() }.buttonStyle(PrimaryButtonStyle(large: true)).tip("Antwort zeigen", "Leertaste")
+            Button("Antwort zeigen") { session.reveal() }.buttonStyle(PrimaryButtonStyle(large: true)).tip("Antwort zeigen", L("Leertaste"))
         }
     }
 
@@ -136,7 +136,7 @@ struct ReviewView: View {
             Icon(.time, size: 34).foregroundStyle(Theme.accent)
             VStack(spacing: 6) {
                 Text("\(session.limit.asMinutes) geschafft").font(.system(size: 22, weight: .semibold))
-                Text("\(session.answered) \(session.answered == 1 ? "Antwort" : "Antworten"), \(session.left) übrig").font(.system(size: 14)).foregroundStyle(.secondary)
+                Text("\(session.answered) \(session.answered == 1 ? L("Antwort") : L("Antworten")), \(session.left) übrig").font(.system(size: 14)).foregroundStyle(.secondary)
             }
             HStack(spacing: 8) {
                 Button("Zur Übersicht") { session.end() }.buttonStyle(QuietButtonStyle())
@@ -152,7 +152,7 @@ struct ReviewView: View {
             VStack(spacing: 6) {
                 Text("Fertig für heute").font(.system(size: 22, weight: .semibold))
                 if session.answered > 0 {
-                    Text("\(session.answered) \(session.answered == 1 ? "Antwort" : "Antworten") in \(session.minutes) \(session.minutes == 1 ? "Minute" : "Minuten")").font(.system(size: 14)).foregroundStyle(.secondary)
+                    Text("\(session.answered) \(session.answered == 1 ? L("Antwort") : L("Antworten")) in \(session.minutes) \(session.minutes == 1 ? L("Minute") : L("Minuten"))").font(.system(size: 14)).foregroundStyle(.secondary)
                 }
             }
             HStack(spacing: 8) {
@@ -189,7 +189,7 @@ private struct StudyMeter: View {
         }
         .frame(height: 30).contentShape(.rect)
         .animation(.snappy, value: session.left)
-        .tip("\(session.new) neu, \(session.learn) lernen, \(session.due) fällig")
+        .tip(L("\(session.new) neu, \(session.learn) lernen, \(session.due) fällig"))
         .accessibilityElement(children: .combine).accessibilityLabel("\(session.left) Karten übrig: \(session.new) neu, \(session.learn) lernen, \(session.due) fällig")
     }
 }

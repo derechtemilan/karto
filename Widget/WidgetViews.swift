@@ -10,8 +10,8 @@ enum Look {
 }
 
 extension Int {
-    var asCardsLeft: String { self == 1 ? "Karte übrig" : "Karten übrig" }
-    var asMinutes: String { self == 1 ? "1 Minute" : "\(self) Minuten" }
+    var asCardsLeft: String { self == 1 ? L("Karte übrig") : L("Karten übrig") }
+    var asMinutes: String { self == 1 ? L("1 Minute") : L("\(self) Minuten") }
 }
 
 // MARK: Karten übrig, klein und länglich
@@ -64,7 +64,7 @@ private struct Finished: View {
         Image("Icons/check_circle_line").resizable().scaledToFit().frame(width: 34, height: 34).widgetAccentable()
         Spacer(minLength: 4)
         Text("Geschafft").font(Look.display(24)).lineLimit(1).minimumScaleFactor(0.7)
-        if let next { Text(next.left == 0 ? "Morgen frei" : "Morgen \(next.left.formatted()) \(next.left == 1 ? "Karte" : "Karten")").font(.subheadline).opacity(0.8).lineLimit(1) }
+        if let next { Text(next.left == 0 ? "Morgen frei" : "Morgen \(next.left.formatted()) \(Word.card(next.left))").font(.subheadline).opacity(0.8).lineLimit(1) }
     }
 }
 
@@ -74,7 +74,7 @@ private struct Counts: View {
     var body: some View {
         // Gleiche Lücken statt gleicher Spalten, sonst stoßen im kleinen Widget „Lernen“ und „Fällig“ fast aneinander.
         HStack(spacing: 0) {
-            figure(day.new, "Neu"); Spacer(minLength: 6); figure(day.learn, "Lernen"); Spacer(minLength: 6); figure(day.due, "Fällig")
+            figure(day.new, L("Neu")); Spacer(minLength: 6); figure(day.learn, Word.learning); Spacer(minLength: 6); figure(day.due, L("Fällig"))
             if large { Spacer(minLength: 6).frame(maxWidth: 60) }
         }
     }
@@ -95,11 +95,11 @@ struct StatsView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 18) {
             VStack(alignment: .leading, spacing: 0) {
-                Figure(value: (snapshot.answers.first ?? 0).formatted(), name: "Heute")
+                Figure(value: (snapshot.answers.first ?? 0).formatted(), name: L("Heute"))
                 Spacer(minLength: 2)
-                Figure(value: snapshot.kept, name: "Behalten")
+                Figure(value: snapshot.kept, name: L("Behalten"))
                 Spacer(minLength: 2)
-                Figure(value: snapshot.perDay, name: "Pro Tag")
+                Figure(value: snapshot.perDay, name: L("Pro Tag"))
             }
             .frame(width: 66, alignment: .leading)
             VStack(spacing: 10) {
@@ -192,9 +192,9 @@ struct OverviewView: View {
             Heading(streak: snapshot.streak)
             Grid(snapshot: snapshot).padding(.top, -6)
             HStack(spacing: 0) {
-                Figure(value: (snapshot.answers.first ?? 0).formatted(), name: "Heute").frame(maxWidth: .infinity, alignment: .leading)
-                Figure(value: snapshot.kept, name: "Behalten").frame(maxWidth: .infinity, alignment: .leading)
-                Figure(value: snapshot.perDay, name: "Pro Tag").frame(maxWidth: .infinity, alignment: .leading)
+                Figure(value: (snapshot.answers.first ?? 0).formatted(), name: L("Heute")).frame(maxWidth: .infinity, alignment: .leading)
+                Figure(value: snapshot.kept, name: L("Behalten")).frame(maxWidth: .infinity, alignment: .leading)
+                Figure(value: snapshot.perDay, name: L("Pro Tag")).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }

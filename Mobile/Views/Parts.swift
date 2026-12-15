@@ -52,7 +52,7 @@ struct Figures: View {
     let new: Int, learn: Int, due: Int
     var body: some View {
         HStack(spacing: 0) {
-            figure(new, "Neu", Theme.new); figure(learn, "Lernen", Theme.learn); figure(due, "Fällig", Theme.due)
+            figure(new, L("Neu"), Theme.new); figure(learn, Word.learning, Theme.learn); figure(due, L("Fällig"), Theme.due)
         }
     }
     private func figure(_ n: Int, _ name: String, _ color: Color) -> some View {
@@ -159,7 +159,7 @@ struct ActivityGrid: View {
     }
 }
 
-extension Int { var asAnswers: String { self == 1 ? "1 Antwort" : "\(formatted()) Antworten" } }
+extension Int { var asAnswers: String { self == 1 ? L("1 Antwort") : L("\(formatted()) Antworten") } }
 
 extension Library {
     func graphs(_ search: String = "", days: UInt32 = 365) async -> Anki_Stats_GraphsResponse? {

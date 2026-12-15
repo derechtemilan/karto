@@ -194,7 +194,7 @@ struct SyncRun: Sendable {
             }
             if media {
                 do { try client.syncMedia(auth); try await waitForMedia() }
-                catch { warning = "Bilder und Audio: \(error.localizedDescription)" }
+                catch { warning = L("Bilder und Audio: \(error.localizedDescription)") }
             }
         } catch { server.stop(); throw error }
         server.stop()
@@ -465,7 +465,7 @@ struct SyncRun: Sendable {
         let ready = missing.filter { remote.items[$0.blob] != nil }
         try await forEach(ready) { entry in try await store.download(entry.blob, to: staged.appending(path: entry.name)) }
         let absent = missing.count - ready.count
-        return absent > 0 ? "\(absent) Dateien sind noch nicht in der Cloud angekommen" : nil
+        return absent > 0 ? L("\(absent) Dateien sind noch nicht in der Cloud angekommen") : nil
     }
 
     private func uploadMedia(_ remote: Remote) async throws {

@@ -16,8 +16,8 @@ struct ShelfFile: Codable, Identifiable, Equatable {
     var title: String { (name as NSString).deletingPathExtension }
     var isImage: Bool { ShelfReader.images.contains(ext) }
     /// So heißen die Teile dieser Datei.
-    var unit: (one: String, many: String) { switch ext { case "pdf": ("Seite", "Seiten"); case "pptx": ("Folie", "Folien"); default: ("Abschnitt", "Abschnitte") } }
-    var detail: String { isImage ? "Bild" : "\(pages) \(pages == 1 ? unit.one : unit.many)" }
+    var unit: (one: String, many: String) { switch ext { case "pdf": (L("Seite"), L("Seiten")); case "pptx": (L("Folie"), L("Folien")); default: (L("Abschnitt"), L("Abschnitte")) } }
+    var detail: String { isImage ? L("Bild") : "\(pages) \(pages == 1 ? unit.one : unit.many)" }
     func label(_ page: Int) -> String { isImage ? title : "\(title), \(unit.one) \(page)" }
 }
 
@@ -58,7 +58,7 @@ final class Shelf {
     @discardableResult
     func add(_ url: URL, to deck: Int64) async throws -> ShelfFile {
         // Ein unlesbares Verzeichnis nicht mit einem leeren überschreiben.
-        if broken { throw AgentError.failed("Das Verzeichnis der Ablage ist beschädigt: \(indexFile.path(percentEncoded: false))") }
+        if broken { throw AgentError.failed(L("Das Verzeichnis der Ablage ist beschädigt: \(indexFile.path(percentEncoded: false))")) }
         let item = Reading(name: url.lastPathComponent, deck: deck), id = UUID(), target = place(id)
         reading.append(item)
         defer { reading.removeAll { $0.id == item.id } }
@@ -159,12 +159,13 @@ final class Shelf {
     }
     /// Geht es um die Unterlagen als Ganzes, hilft keine Suche nach Stichwörtern.
     static func meansAll(_ question: String) -> Bool {
-        ["allen unterlagen", "alle unterlagen", "meinen unterlagen", "meine unterlagen", "allen dokumenten", "alle dokumente", "ganzen ablage", "ganze ablage"].contains(where: question.lowercased().contains)
+        ["allen unterlagen", "alle unterlagen", "meinen unterlagen", "meine unterlagen", "allen dokumenten", "alle dokumente", "ganzen ablage", "ganze ablage",
+         "all files", "all my files", "my files", "all documents", "all my documents", "my documents"].contains(where: question.lowercased().contains)
     }
     /// Nennt die Frage eine Datei beim Namen, ist genau diese gemeint.
     private func named(in question: String, _ files: [ShelfFile]) -> ShelfFile? {
         let question = question.lowercased()
-        let hits = files.filter { question.contains("„\($0.title.lowercased())“") || ($0.title.count > 3 && question.contains($0.title.lowercased())) }
+        let hits = files.filter { question.contains("„\($0.title.lowercased())“") || question.contains("“\($0.title.lowercased())”") || ($0.title.count > 3 && question.contains($0.title.lowercased())) }
         return hits.max { $0.title.count < $1.title.count }
     }
 }
@@ -232,11 +233,11 @@ extension Library {
 
     func addToShelf(_ urls: [URL], deck: Int64) {
         let readable = urls.filter(ShelfReader.reads)
-        if readable.count < urls.count { errorMessage = "Karto liest PDF, PowerPoint (.pptx), Word, Text und Bilder. Andere Dateien bitte vorher als PDF sichern." }
+        if readable.count < urls.count { errorMessage = L("Karto liest PDF, PowerPoint (.pptx), Word, Text und Bilder. Andere Dateien bitte vorher als PDF sichern.") }
         guard !readable.isEmpty else { return }
         guard UserDefaults.standard.bool(forKey: "shelfNoticed") else {
             errorMessage = nil
-            confirmation = .init(title: "Unterlagen für den Agenten", detail: "Wenn du den Agenten etwas fragst, gehen passende Seiten aus der Ablage an den Anbieter, den du im Agenten gewählt hast. Die Dateien selbst bleiben auf diesem Mac.", button: "Ablegen", destructive: false) {
+            confirmation = .init(title: L("Unterlagen für den Agenten"), detail: L("Wenn du den Agenten etwas fragst, gehen passende Seiten aus der Ablage an den Anbieter, den du im Agenten gewählt hast. Die Dateien selbst bleiben auf diesem Mac."), button: L("Ablegen"), destructive: false) {
                 UserDefaults.standard.set(true, forKey: "shelfNoticed"); self.addToShelf(urls, deck: deck)
             }
             return
@@ -254,7 +255,7 @@ extension Library {
         if panel.runModal() == .OK { addToShelf(panel.urls, deck: deck) }
     }
     func removeFromShelf(_ file: ShelfFile) {
-        confirmation = .init(title: "\(file.title) entfernen?", detail: "Die Datei kommt in den Papierkorb. Karten daraus bleiben.", button: "Entfernen") {
+        confirmation = .init(title: L("\(file.title) entfernen?"), detail: L("Die Datei kommt in den Papierkorb. Karten daraus bleiben."), button: L("Entfernen")) {
             do { try self.shelf.delete(file, backup: self.backupFolder) } catch { self.errorMessage = error.localizedDescription }
         }
     }

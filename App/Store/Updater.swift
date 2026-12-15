@@ -36,10 +36,10 @@ final class Updater {
     }
     var title: String {
         switch phase {
-        case .idle, .checking: "Nach Updates suchen"
-        case .found(let release): "Update auf \(release.version)"
-        case .loading: "Update wird geladen"
-        case .ready: "Neu starten für Update"
+        case .idle, .checking: L("Nach Updates suchen")
+        case .found(let release): L("Update auf \(release.version)")
+        case .loading: L("Update wird geladen")
+        case .ready: L("Neu starten für Update")
         }
     }
 
@@ -50,8 +50,8 @@ final class Updater {
         self.library = library
         if let wanted = UserDefaults.standard.string(forKey: "updateTo") {
             UserDefaults.standard.removeObject(forKey: "updateTo")
-            if wanted == Self.current { library.toast = "Karto \(wanted) ist eingesetzt" }
-            else { library.errorMessage = "Das Update auf \(wanted) ließ sich nicht einsetzen. Es läuft weiter Version \(Self.current)." }
+            if wanted == Self.current { library.toast = L("Karto \(wanted) ist eingesetzt") }
+            else { library.errorMessage = L("Das Update auf \(wanted) ließ sich nicht einsetzen. Es läuft weiter Version \(Self.current).") }
         }
         checkDaily()
     }
@@ -70,7 +70,7 @@ final class Updater {
     private func check(quiet: Bool) async {
         guard phase == .idle else { return }
         phase = .checking
-        if !quiet { library?.busy = "Suche nach Updates" }
+        if !quiet { library?.busy = L("Suche nach Updates") }
         defer { if !quiet { library?.busy = nil } }
         do {
             var request = URLRequest(url: Self.feed, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
@@ -78,14 +78,14 @@ final class Updater {
             let (data, response) = try await URLSession.shared.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 200
             // 404: Es gibt noch keine Veröffentlichung.
-            guard status == 200 || status == 404 else { throw Failure("GitHub antwortet gerade nicht (\(status)). Versuch es später noch einmal.") }
+            guard status == 200 || status == 404 else { throw Failure(L("GitHub antwortet gerade nicht (\(status)). Versuch es später noch einmal.")) }
             UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "updateChecked")
             if status == 200, let release = try Self.read(data), Self.isNewer(release.version, than: Self.current) {
                 phase = .found(release)
                 if !quiet { library?.sheet = .update }
             } else {
                 phase = .idle
-                if !quiet { library?.toast = "Karto \(Self.current) ist aktuell" }
+                if !quiet { library?.toast = L("Karto \(Self.current) ist aktuell") }
             }
         } catch {
             phase = .idle
@@ -122,7 +122,7 @@ final class Updater {
             do {
                 let app = Bundle.main.bundleURL
                 guard FileManager.default.isWritableFile(atPath: app.deletingLastPathComponent().path) else {
-                    throw Failure("Karto darf hier nichts ersetzen. Leg die App in den Programme-Ordner und starte sie von dort.")
+                    throw Failure(L("Karto darf hier nichts ersetzen. Leg die App in den Programme-Ordner und starte sie von dort."))
                 }
                 // Auf demselben Laufwerk, damit das Einsetzen nur ein Umbenennen ist.
                 let stage = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: app, create: true)
@@ -150,7 +150,7 @@ final class Updater {
                 done.resume(with: Result {
                     if let error { throw error }
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 200
-                    guard let file, status == 200 else { throw Failure("Das Update ließ sich nicht laden (\(status)).") }
+                    guard let file, status == 200 else { throw Failure(L("Das Update ließ sich nicht laden (\(status)).")) }
                     try FileManager.default.moveItem(at: file, to: target)
                 })
             }
@@ -172,10 +172,10 @@ final class Updater {
         try run("/usr/bin/ditto", mount.appending(path: "Karto.app").path, app.path)
         try verify(app)
         let info = NSDictionary(contentsOf: app.appending(path: "Contents/Info.plist"))
-        guard info?["CFBundleShortVersionString"] as? String == version else { throw Failure("Im Update steckt eine andere Version als angekündigt.") }
+        guard info?["CFBundleShortVersionString"] as? String == version else { throw Failure(L("Im Update steckt eine andere Version als angekündigt.")) }
         if let system = info?["LSMinimumSystemVersion"] as? String {
             let now = ProcessInfo.processInfo.operatingSystemVersion
-            if isNewer(system, than: "\(now.majorVersion).\(now.minorVersion).\(now.patchVersion)") { throw Failure("Karto \(version) braucht mindestens macOS \(system).") }
+            if isNewer(system, than: "\(now.majorVersion).\(now.minorVersion).\(now.patchVersion)") { throw Failure(L("Karto \(version) braucht mindestens macOS \(system).")) }
         }
         return app
     }
@@ -188,14 +188,14 @@ final class Updater {
         guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
               SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess, let requirement,
               SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
-        else { throw Failure("Das Update ist nicht richtig signiert und wurde verworfen.") }
+        else { throw Failure(L("Das Update ist nicht richtig signiert und wurde verworfen.")) }
     }
 
     nonisolated private static func run(_ tool: String, _ arguments: String...) throws {
         let process = Process(); process.executableURL = URL(filePath: tool); process.arguments = arguments
         process.standardInput = FileHandle.nullDevice; process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
         try process.run(); process.waitUntilExit()
-        guard process.terminationStatus == 0 else { throw Failure("Das Update ließ sich nicht auspacken.") }
+        guard process.terminationStatus == 0 else { throw Failure(L("Das Update ließ sich nicht auspacken.")) }
     }
 
     // MARK: Einsetzen

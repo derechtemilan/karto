@@ -22,8 +22,8 @@ struct ShelfSection: View {
             HStack {
                 Text("Ablage").font(.system(size: 14, weight: .medium))
                 Spacer()
-                if !files.isEmpty { IconButton(.makeCards, "Karten aus allen Dokumenten erstellen") { createFromAll() } }
-                IconButton(.add, "Datei ablegen") { library.pickForShelf(deck: deck.id) }
+                if !files.isEmpty { IconButton(.makeCards, L("Karten aus allen Dokumenten erstellen")) { createFromAll() } }
+                IconButton(.add, L("Datei ablegen")) { library.pickForShelf(deck: deck.id) }
             }
             if files.isEmpty, reading.isEmpty {
                 Button { library.pickForShelf(deck: deck.id) } label: {
@@ -70,7 +70,7 @@ struct ShelfSection: View {
     }
     /// Füllt den Auftrag nur aus, damit man Anzahl und Schwerpunkt noch ändern kann.
     private func createFromAll() {
-        library.agent.draft = "Erstelle 20 Karten zu den wichtigsten Punkten aus allen Unterlagen" + (deck.children == nil ? "" : " und sortiere sie in die passenden Kapitel")
+        library.agent.draft = L("Erstelle 20 Karten zu den wichtigsten Punkten aus allen Unterlagen") + (deck.children == nil ? "" : L(" und sortiere sie in die passenden Kapitel"))
         library.showAgent = true; library.composing += 1
     }
 }
@@ -93,17 +93,17 @@ private struct ShelfRow: View {
             .padding(.leading, 16).padding(.trailing, 8).frame(height: 44)
         }
         .buttonStyle(WashButtonStyle(radius: 0))
-        .overlay(alignment: .trailing) { IconMenu(.more, "Mehr") { menu() }.padding(.trailing, 8) }
+        .overlay(alignment: .trailing) { IconMenu(.more, L("Mehr")) { menu() }.padding(.trailing, 8) }
         .cardMenu { menu() }
     }
     @MenuBuilder private func menu() -> [MenuEntry] {
-        MenuEntry.item("Karten daraus erstellen", keys: "K", glyph: .makeCards) {
-            library.agent.draft = "Erstelle 10 Karten zu den wichtigsten Punkten aus „\(file.title)“"; library.showAgent = true; library.composing += 1
+        MenuEntry.item(L("Karten daraus erstellen"), keys: "K", glyph: .makeCards) {
+            library.agent.draft = L("Erstelle 10 Karten zu den wichtigsten Punkten aus „\(file.title)“"); library.showAgent = true; library.composing += 1
         }
-        MenuEntry.item("Ansehen", keys: "A", glyph: .eye) { library.sheet = .shelf(file: file.nr, page: 1) }
-        MenuEntry.item("In anderem Programm öffnen", keys: "O", glyph: .link) { NSWorkspace.shared.open(library.shelf.original(file)) }
+        MenuEntry.item(L("Ansehen"), keys: "A", glyph: .eye) { library.sheet = .shelf(file: file.nr, page: 1) }
+        MenuEntry.item(L("In anderem Programm öffnen"), keys: "O", glyph: .link) { NSWorkspace.shared.open(library.shelf.original(file)) }
         MenuEntry.divider
-        MenuEntry.item("Entfernen", keys: "⌫", destructive: true, glyph: .delete) { library.removeFromShelf(file) }
+        MenuEntry.item(L("Entfernen"), keys: "⌫", destructive: true, glyph: .delete) { library.removeFromShelf(file) }
     }
 }
 
@@ -121,9 +121,9 @@ struct ShelfPageSheet: View {
                 content(file).frame(maxWidth: .infinity).frame(height: 500).background(.primary.opacity(0.04), in: .rect(cornerRadius: 12)).clipShape(.rect(cornerRadius: 12)).padding(.horizontal, 22)
             } footer: {
                 if !file.isImage, file.pages > 1 {
-                    IconButton(.back, "Zurück") { page -= 1 }.disabled(page <= 1).keyboardShortcut(.leftArrow, modifiers: [])
+                    IconButton(.back, L("Zurück")) { page -= 1 }.disabled(page <= 1).keyboardShortcut(.leftArrow, modifiers: [])
                     Text("\(file.unit.one) \(page) von \(file.pages)").font(.system(size: 13).monospacedDigit()).foregroundStyle(.secondary)
-                    IconButton(.back, "Weiter") { page += 1 }.scaleEffect(x: -1).disabled(page >= file.pages).keyboardShortcut(.rightArrow, modifiers: [])
+                    IconButton(.back, String(localized: "seite.weiter", defaultValue: "Weiter")) { page += 1 }.scaleEffect(x: -1).disabled(page >= file.pages).keyboardShortcut(.rightArrow, modifiers: [])
                     Spacer()
                 }
                 Button("Öffnen") { NSWorkspace.shared.open(library.shelf.original(file)) }.buttonStyle(QuietButtonStyle())

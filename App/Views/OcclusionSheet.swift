@@ -16,7 +16,7 @@ struct OcclusionSheet: View {
     @State private var hideAll = true
 
     var body: some View {
-        SheetFrame(title: "Bild abdecken", width: 760) {
+        SheetFrame(title: L("Bild abdecken"), width: 760) {
             VStack(spacing: 14) {
                 if let image { canvas(image) } else {
                     Button { pick() } label: {

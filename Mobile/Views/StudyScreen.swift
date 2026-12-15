@@ -88,9 +88,9 @@ struct StudyScreen: View {
     private var bar: some View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 8) {
-                round(.close, "Lernen beenden") { session.end() }
+                round(.close, L("Lernen beenden")) { session.end() }
                 Spacer(minLength: 0)
-                round(.undo, "Letzte Antwort widerrufen", underMenu: true) { session.undo() }.disabled(!session.canUndo)
+                round(.undo, L("Letzte Antwort widerrufen"), underMenu: true) { session.undo() }.disabled(!session.canUndo)
                 if session.queued != nil {
                     Menu { menu } label: { Icon(.more, size: 22).frame(width: Self.bar, height: Self.bar).contentShape(.circle) }
                         .foregroundStyle(.primary).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel("Mehr")
@@ -116,7 +116,7 @@ struct StudyScreen: View {
         .padding(.vertical, 8)
         .popover(isPresented: $showsCounts) { counts.environment(\.colorScheme, scheme).presentationCompactAdaptation(.popover) }
         .padding(.vertical, -8)
-        .accessibilityLabel("\(session.left) Karten übrig: \(session.new) neu, \(session.learn) lernen, \(session.due) fällig" + (session.limit > 0 ? ", noch \(library.studyTime.clock)" : ""))
+        .accessibilityLabel(L("\(session.left) Karten übrig: \(session.new) neu, \(session.learn) lernen, \(session.due) fällig") + (session.limit > 0 ? L(", noch \(library.studyTime.clock)") : ""))
     }
 
     private var gauge: some View {
@@ -160,15 +160,15 @@ struct StudyScreen: View {
 
     @ViewBuilder private var menu: some View {
         if !session.rendered.questionAudio.isEmpty || !session.rendered.answerAudio.isEmpty {
-            Button { session.replay() } label: { Label("Ton erneut abspielen", glyph: .volume) }
+            Button { session.replay() } label: { Label(L("Ton erneut abspielen"), glyph: .volume) }
         }
-        Menu { FlagPicker(flag: flag) { session.flag($0) } } label: { FlagPicker.label("Markierung", flag) }
-        Menu { StudyTimeChoices(asks: $asksTime) { session.setLimit($0) } } label: { Label("Lernzeit", glyph: .time) }
+        Menu { FlagPicker(flag: flag) { session.flag($0) } } label: { FlagPicker.label(L("Markierung"), flag) }
+        Menu { StudyTimeChoices(asks: $asksTime) { session.setLimit($0) } } label: { Label(L("Lernzeit"), glyph: .time) }
         Divider()
-        Button { session.bury() } label: { Label("Bis morgen zurückstellen", glyph: .moon) }
-        Button { session.suspend() } label: { Label("Aussetzen", glyph: .pause) }
+        Button { session.bury() } label: { Label(L("Bis morgen zurückstellen"), glyph: .moon) }
+        Button { session.suspend() } label: { Label(L("Aussetzen"), glyph: .pause) }
         Divider()
-        Button(role: .destructive) { asksDelete = true } label: { Label("Karte löschen", glyph: .delete) }.tint(.red)
+        Button(role: .destructive) { asksDelete = true } label: { Label(L("Karte löschen"), glyph: .delete) }.tint(.red)
     }
 
     // MARK: Antworten
@@ -177,7 +177,7 @@ struct StudyScreen: View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 8) {
                 if session.showsAnswer {
-                    rating(.again, "Nochmal", 0); rating(.hard, "Schwer", 1); rating(.good, "Gut", 2); rating(.easy, "Einfach", 3)
+                    rating(.again, L("Nochmal"), 0); rating(.hard, L("Schwer"), 1); rating(.good, L("Gut"), 2); rating(.easy, L("Einfach"), 3)
                 } else {
                     // Weiß auf dunklen Karten, dunkel auf hellen, wie „Jetzt lernen“.
                     Button { session.reveal() } label: {
@@ -216,7 +216,7 @@ struct StudyScreen: View {
                 Text("\(session.answered.asAnswers), \(session.left) übrig").foregroundStyle(.secondary)
             }
             VStack(spacing: 12) {
-                MainButton("Weiterlernen") { session.setLimit(session.limit) }
+                MainButton(L("Weiterlernen")) { session.setLimit(session.limit) }
                 Button("Zur Übersicht") { session.end() }.buttonStyle(.glass).controlSize(.large)
             }
             .frame(maxWidth: 300)
@@ -232,7 +232,7 @@ struct StudyScreen: View {
                 if session.answered > 0 { Text("\(session.answered.asAnswers) in \(session.minutes.asMinutes)").foregroundStyle(.secondary) }
             }
             VStack(spacing: 12) {
-                MainButton("Zur Übersicht") { session.end() }
+                MainButton(L("Zur Übersicht")) { session.end() }
                 Button("Mehr lernen") { wantsMore = true }.buttonStyle(.glass).controlSize(.large)
                 if session.congrats?.haveUserBuried == true || session.congrats?.haveSchedBuried == true {
                     Button("Zurückgestellte zeigen") {
@@ -289,15 +289,15 @@ struct MoreSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Picker("Runde", selection: $mode) { ForEach(StudyMode.allCases) { Text($0.rawValue).tag($0) } }
+                Picker("Runde", selection: $mode) { ForEach(StudyMode.allCases) { Text($0.name).tag($0) } }
                     .pickerStyle(.inline).labelsHidden().onChange(of: mode) { amount = mode.start; problem = nil }
-                Section { NumberRow(title: mode.question, value: $amount, range: 1...9999, step: mode.unit == "Tage" ? 1 : 5) } footer: {
+                Section { NumberRow(title: mode.question, value: $amount, range: 1...9999, step: mode == .forgot || mode == .ahead ? 1 : 5) } footer: {
                     if let problem { Text(problem).foregroundStyle(Theme.danger) } else { Text(mode.unit) }
                 }
             }
             .navigationTitle("Mehr lernen").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } label: { Label("Abbrechen", glyph: .close) } }
+                ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } label: { Label(L("Abbrechen"), glyph: .close) } }
                 ToolbarItem(placement: .confirmationAction) { Button("Lernen") { start() } }
             }
         }

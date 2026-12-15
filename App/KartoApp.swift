@@ -28,7 +28,7 @@ struct KartoApp: App {
                         // Nach einer Lernrunde gleich abgleichen.
                         .onChange(of: library.session == nil) { _, ended in if ended { Task { await Sync.shared.now(quiet: true) } } }
                 } else {
-                    EmptyState(glyph: .box, title: failure ?? "Sammlung konnte nicht geöffnet werden")
+                    EmptyState(glyph: .box, title: failure ?? L("Sammlung konnte nicht geöffnet werden"))
                 }
             }
             .frame(minWidth: 980, minHeight: 640)

@@ -12,7 +12,7 @@ struct SearchResults: View {
     @State private var found: [Int64] = []
     @State private var searched = false
 
-    private static let filters = [("Heute gelernt", "rated:1"), ("Fällig", "is:due"), ("Markiert", "-flag:0"), ("Problemkarten", "tag:leech"), ("Ausgesetzt", "is:suspended")]
+    private static let filters = [(L("Heute gelernt"), "rated:1"), (L("Fällig"), "is:due"), (L("Markiert"), "-flag:0"), (L("Problemkarten"), "tag:leech"), (L("Ausgesetzt"), "is:suspended")]
     private var search: String { [filter, query.trimmingCharacters(in: .whitespaces)].filter { !$0.isEmpty }.map { "(\($0))" }.joined(separator: " ") }
 
     var body: some View {
@@ -105,13 +105,13 @@ struct CardPage: View {
         .toolbar {
             if let card {
                 Menu {
-                    Menu { FlagPicker(flag: Int(card.flags & 7)) { library.flag([id], $0) } } label: { FlagPicker.label("Markierung", Int(card.flags & 7)) }
-                    if card.queue < 0 { Button { library.restore([id]) } label: { Label("Wieder lernen", glyph: .play) } }
-                    else { Button { library.suspend([id]) } label: { Label("Aussetzen", glyph: .pause) } }
-                    Button { library.reset([id]) } label: { Label("Von vorn lernen", glyph: .retry) }
+                    Menu { FlagPicker(flag: Int(card.flags & 7)) { library.flag([id], $0) } } label: { FlagPicker.label(L("Markierung"), Int(card.flags & 7)) }
+                    if card.queue < 0 { Button { library.restore([id]) } label: { Label(L("Wieder lernen"), glyph: .play) } }
+                    else { Button { library.suspend([id]) } label: { Label(L("Aussetzen"), glyph: .pause) } }
+                    Button { library.reset([id]) } label: { Label(L("Von vorn lernen"), glyph: .retry) }
                     Divider()
-                    Button(role: .destructive) { asksDelete = true } label: { Label("Karte löschen", glyph: .delete) }.tint(.red)
-                } label: { Label("Mehr", glyph: .more) }
+                    Button(role: .destructive) { asksDelete = true } label: { Label(L("Karte löschen"), glyph: .delete) }.tint(.red)
+                } label: { Label(L("Mehr"), glyph: .more) }
             }
         }
         .alert("Karte löschen?", isPresented: $asksDelete) {

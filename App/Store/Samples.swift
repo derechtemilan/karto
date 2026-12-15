@@ -4,12 +4,12 @@ import Foundation
 enum Samples {
     @MainActor static func install(in library: Library) {
         let sets: [(String, [(String, String)])] = [
-            ("Hauptstädte", [("Portugal", "Lissabon"), ("Norwegen", "Oslo"), ("Kanada", "Ottawa"), ("Australien", "Canberra"), ("Türkei", "Ankara"),
-                             ("Marokko", "Rabat"), ("Neuseeland", "Wellington"), ("Brasilien", "Brasília")]),
-            ("Mathematik", [("Ableitung von \\(\\ln x\\)", "\\(\\dfrac{1}{x}\\)"), ("\\(\\displaystyle\\int x^n\\,dx\\)", "\\(\\dfrac{x^{n+1}}{n+1}+C\\)"),
-                            ("Eulersche Identität", "\\(e^{i\\pi}+1=0\\)"), ("Satz des Pythagoras", "\\(a^2+b^2=c^2\\)")]),
+            (L("Hauptstädte"), [(L("Portugal"), L("Lissabon")), (L("Norwegen"), L("Oslo")), (L("Kanada"), L("Ottawa")), (L("Australien"), L("Canberra")), (L("Türkei"), L("Ankara")),
+                             (L("Marokko"), L("Rabat")), (L("Neuseeland"), L("Wellington")), (L("Brasilien"), L("Brasília"))]),
+            (L("Mathematik"), [(L("Ableitung von \\(\\ln x\\)"), "\\(\\dfrac{1}{x}\\)"), ("\\(\\displaystyle\\int x^n\\,dx\\)", "\\(\\dfrac{x^{n+1}}{n+1}+C\\)"),
+                            (L("Eulersche Identität"), "\\(e^{i\\pi}+1=0\\)"), (L("Satz des Pythagoras"), "\\(a^2+b^2=c^2\\)")]),
         ]
-        library.perform("Beispiel geladen") { client in
+        library.perform(L("Beispiel geladen")) { client in
             let basic = try client.getNotetypeNames().entries.min { $0.id < $1.id }
             let typeID = try client.getNotetypeNames().entries.first { ["Einfach", "Basic"].contains($0.name) }?.id ?? basic?.id ?? 0
             var type = Anki_Notetypes_NotetypeId(); type.ntid = typeID

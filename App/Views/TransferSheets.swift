@@ -19,14 +19,14 @@ struct ImportSheet: View {
     private var kind: String { url.pathExtension.lowercased() }
 
     var body: some View {
-        SheetFrame(title: result == nil ? "Importieren" : "Import fertig", width: 480) {
+        SheetFrame(title: result == nil ? L("Importieren") : L("Import fertig"), width: 480) {
             VStack(alignment: .leading, spacing: 16) {
                 if let result { summary(result) }
                 else if let failure { notice(failure) }
                 else if kind == "apkg" { package }
                 else if kind == "colpkg" {
                     Text(url.lastPathComponent).font(.headline)
-                    notice("Ersetzt deine ganze Sammlung. Vorher wird gesichert.")
+                    notice(L("Ersetzt deine ganze Sammlung. Vorher wird gesichert."))
                 } else { table }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 22)
@@ -47,7 +47,7 @@ struct ImportSheet: View {
 
     @ViewBuilder private var package: some View {
         if let preview {
-            HStack(spacing: 28) { figure(preview.cardCount, "Karten"); figure(preview.noteCount, "Notizen"); figure(preview.mediaCount, "Medien") }
+            HStack(spacing: 28) { figure(preview.cardCount, L("Karten")); figure(preview.noteCount, L("Notizen")); figure(preview.mediaCount, L("Medien")) }
             Panel {
                 ScrollView {
                     VStack(spacing: 0) {
@@ -59,8 +59,8 @@ struct ImportSheet: View {
                     }.padding(.vertical, 4)
                 }.frame(maxHeight: 180).fixedSize(horizontal: false, vertical: true)
             }
-            if preview.hasScheduling { SwitchLine(title: "Lernstand und Statistik übernehmen", isOn: $scheduling) }
-            SwitchLine(title: "Stapeloptionen übernehmen", isOn: $presets)
+            if preview.hasScheduling { SwitchLine(title: L("Lernstand und Statistik übernehmen"), isOn: $scheduling) }
+            SwitchLine(title: L("Stapeloptionen übernehmen"), isOn: $presets)
         } else { ProgressView().frame(maxWidth: .infinity, minHeight: 80) }
     }
 
@@ -76,14 +76,14 @@ struct ImportSheet: View {
                 }
             }
             VStack(spacing: 0) {
-                FormRow(title: "Stapel") { DeckPicker(deck: $csvDeck) }
-                FormRow(title: "Notiztyp") { ChoiceButton(title: library.noteTypes.first { $0.id == csvType }?.name ?? "", filled: true) { for item in library.noteTypes { MenuEntry.item(item.name, checked: item.id == csvType) { csvType = item.id; Task { await inspect() } } } } }
+                FormRow(title: L("Stapel")) { DeckPicker(deck: $csvDeck) }
+                FormRow(title: L("Notiztyp")) { ChoiceButton(title: library.noteTypes.first { $0.id == csvType }?.name ?? "", filled: true) { for item in library.noteTypes { MenuEntry.item(item.name, checked: item.id == csvType) { csvType = item.id; Task { await inspect() } } } } }
             }.padding(.horizontal, -16)
         } else { ProgressView().frame(maxWidth: .infinity, minHeight: 80) }
     }
 
     private func summary(_ r: (new: Int, updated: Int, same: Int)) -> some View {
-        HStack(spacing: 28) { figure(r.new, "Neu"); figure(r.updated, "Aktualisiert"); figure(r.same, "Unverändert") }
+        HStack(spacing: 28) { figure(r.new, L("Neu")); figure(r.updated, L("Aktualisiert")); figure(r.same, L("Unverändert")) }
     }
     private func notice(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 8) { Icon(.warning).foregroundStyle(Theme.warning); Text(text) }
@@ -142,14 +142,14 @@ struct ExportSheet: View {
     @State private var media = true
 
     var body: some View {
-        SheetFrame(title: "Exportieren", width: 440) {
+        SheetFrame(title: L("Exportieren"), width: 440) {
             VStack(alignment: .leading, spacing: 14) {
-                OptionList(options: Format.allCases.map { ($0, $0.rawValue) }, selection: $format).padding(.horizontal, -8)
+                OptionList(options: Format.allCases.map { ($0, L(.init($0.rawValue))) }, selection: $format).padding(.horizontal, -8)
                 if format != .colpkg {
-                    HStack { Text("Stapel").font(.system(size: 13.5)); Spacer(); DeckMenuButton(deck: $deck, all: "Alle", filled: true) }
+                    HStack { Text("Stapel").font(.system(size: 13.5)); Spacer(); DeckMenuButton(deck: $deck, all: L("Alle"), filled: true) }
                 }
-                if format == .apkg { SwitchLine(title: "Lernstand und Statistik", isOn: $scheduling) }
-                if format != .text { SwitchLine(title: "Medien", isOn: $media) }
+                if format == .apkg { SwitchLine(title: L("Lernstand und Statistik"), isOn: $scheduling) }
+                if format != .text { SwitchLine(title: L("Medien"), isOn: $media) }
             }.padding(.horizontal, 22)
         } footer: {
             Button("Abbrechen") { dismiss() }.buttonStyle(QuietButtonStyle())
@@ -168,7 +168,7 @@ struct ExportSheet: View {
         let format = format, scheduling = scheduling, media = media, library = library
         dismiss()
         Task {
-            let done: Bool? = await library.performSlow("Export läuft", reloading: false) { [limit] client in
+            let done: Bool? = await library.performSlow(L("Export läuft"), reloading: false) { [limit] client in
                 switch format {
                 case .apkg:
                     var r = Anki_ImportExport_ExportAnkiPackageRequest()
@@ -188,7 +188,7 @@ struct ExportSheet: View {
                 return true
             }
             if format == .colpkg { library.reopen() }
-            if done == true { library.toast = "Exportiert" }
+            if done == true { library.toast = L("Exportiert") }
         }
     }
 }

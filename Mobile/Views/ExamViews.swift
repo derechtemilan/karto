@@ -29,7 +29,7 @@ struct ExamRow: View {
                     .multilineTextAlignment(.leading).contentShape(.rect)
                 }
                 .buttonStyle(.plain).accessibilityElement(children: .combine)
-                if plan.round > 0 { MainButton("Schlussrunde starten") { library.startRound(exam) } }
+                if plan.round > 0 { MainButton(L("Schlussrunde starten")) { library.startRound(exam) } }
             }
         }
         .onChange(of: "\(library.quietRevision) \(exam)", initial: true) { if library.session == nil { plan = library.plan(for: exam) } }
@@ -37,11 +37,11 @@ struct ExamRow: View {
 
     private func detail(_ plan: ExamPlan, _ deck: Deck) -> String {
         if plan.final {
-            if plan.round == 0, plan.newLeft > 0 { return "\(plan.newLeft.asCards) noch nie gelernt, \(plan.perDay) pro Tag" }
-            let round = plan.round > 0 ? "Heute noch \(plan.round.asCards) in der Schlussrunde" : "Schlussrunde für heute geschafft"
-            return plan.newLeft > 0 ? "\(round), \(plan.newLeft) noch nie gelernt" : round
+            if plan.round == 0, plan.newLeft > 0 { return L("\(plan.newLeft.asCards) noch nie gelernt, \(plan.perDay) pro Tag") }
+            let round = plan.round > 0 ? L("Heute noch \(plan.round.asCards) in der Schlussrunde") : L("Schlussrunde für heute geschafft")
+            return plan.newLeft > 0 ? L("\(round), \(plan.newLeft) noch nie gelernt") : round
         }
-        return plan.newLeft == 0 ? "Alle Karten sind eingeführt" : "\(plan.perDay) neue pro Tag, etwa \(plan.minutes(seconds: seconds, due: deck.due + deck.learn).asMinutes)"
+        return plan.newLeft == 0 ? L("Alle Karten sind eingeführt") : L("\(plan.perDay) neue pro Tag, etwa \(plan.minutes(seconds: seconds, due: deck.due + deck.learn).asMinutes)")
     }
 }
 
@@ -68,7 +68,7 @@ struct ExamSheet: View {
                 } footer: { if let plan { summary(plan) } }
                 Section {
                     Stepper(value: $finalDays, in: 1...14) {
-                        LabeledContent("Schlussrunde", value: finalDays == 1 ? "1 Tag" : "\(finalDays) Tage")
+                        LabeledContent("Schlussrunde", value: finalDays == 1 ? L("1 Tag") : L("\(finalDays) Tage"))
                     }
                 } footer: { Text("In diesen Tagen kommt alles Gelernte noch einmal dran.") }
                 if !chapters.isEmpty { Section("Kapitel") { ForEach(chapters) { chapter($0) } } }
@@ -76,9 +76,9 @@ struct ExamSheet: View {
             }
             .navigationTitle("Prüfung").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } label: { Label("Abbrechen", glyph: .close) } }
+                ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } label: { Label(L("Abbrechen"), glyph: .close) } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(role: .confirm) { let exam = draft; dismiss(); library.setExam(exam); library.share() } label: { Label("Sichern", glyph: .check) }
+                    Button(role: .confirm) { let exam = draft; dismiss(); library.setExam(exam); library.share() } label: { Label(L("Sichern"), glyph: .check) }
                         .disabled(plan == nil || (!chapters.isEmpty && chapters.allSatisfy { excluded.contains($0.id) }))
                 }
             }
@@ -93,7 +93,7 @@ struct ExamSheet: View {
         let minutes = plan.minutes(seconds: seconds, due: deck.due + deck.learn)
         return VStack(alignment: .leading, spacing: 3) {
             Text(plan.countdown).font(.headline).foregroundStyle(.primary)
-            Text(plan.newLeft == 0 ? "Keine neuen Karten mehr offen" : "\(plan.perDay) neue \(plan.perDay == 1 ? "Karte" : "Karten") pro Tag, etwa \(minutes.asMinutes)")
+            Text(plan.newLeft == 0 ? "Keine neuen Karten mehr offen" : "\(plan.perDay) neue \(Word.card(plan.perDay)) pro Tag, etwa \(minutes.asMinutes)")
             if minutes > 60 { Text(chapters.isEmpty ? "Das ist viel. Ein späterer Termin hilft." : "Das ist viel. Lass Kapitel weg oder wähle einen späteren Termin.").foregroundStyle(Theme.warning) }
         }
         .font(.subheadline).padding(.top, 6)
@@ -125,7 +125,7 @@ struct StudyTimeChoices: View {
 
     var body: some View {
         let time = library.studyTime, own = time.limit > 0 && !Self.usual.contains(time.limit)
-        if time.limit > 0, time.spent >= 1 { Button { pick(time.limit) } label: { Label("Neu starten", glyph: .retry) } }
+        if time.limit > 0, time.spent >= 1 { Button { pick(time.limit) } label: { Label(L("Neu starten"), glyph: .retry) } }
         Picker("Lernzeit", selection: Binding { time.limit } set: { pick($0) }) {
             Text("Ohne Zeitlimit").tag(0)
             ForEach((Self.usual + (own ? [time.limit] : [])).sorted(), id: \.self) { Text($0.asMinutes).tag($0) }

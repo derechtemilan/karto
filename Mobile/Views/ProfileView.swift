@@ -47,7 +47,7 @@ struct ProfileView: View {
                         }
                     }
                     NavigationLink { SyncPage() } label: {
-                        LabeledContent { Text(Sync.shared.enabled ? Sync.shared.provider.name : "Aus") } label: { Label("Sync", glyph: .move) }
+                        LabeledContent { Text(Sync.shared.enabled ? Sync.shared.provider.name : L("Aus")) } label: { Label(L("Sync"), glyph: .move) }
                     }
                 }
                 Section {
@@ -55,10 +55,10 @@ struct ProfileView: View {
                 }
                 Section("Pro Tag") {
                     if profiles.count > 1 {
-                        Picker("Profil", selection: $profile) { ForEach(profiles) { Text($0.name).tag($0.id) } }
+                        Picker(Word.preset, selection: $profile) { ForEach(profiles) { Text($0.name).tag($0.id) } }
                     }
-                    NumberRow(title: "Neue Karten", value: number(\.newPerDay)).focused($typing)
-                    NumberRow(title: "Wiederholungen", value: number(\.reviewsPerDay), step: 10).focused($typing)
+                    NumberRow(title: L("Neue Karten"), value: number(\.newPerDay)).focused($typing)
+                    NumberRow(title: L("Wiederholungen"), value: number(\.reviewsPerDay), step: 10).focused($typing)
                 }
                 Section("Lernen") {
                     if draft.fsrs {
@@ -71,17 +71,17 @@ struct ProfileView: View {
                     Picker("Neuer Tag beginnt um", selection: $dayStart) { ForEach(0..<24, id: \.self) { Text("\($0) Uhr").tag($0) } }
                 }
                 Section("Sammlung") {
-                    Button { flow.picking = true } label: { Label("Importieren", glyph: .importFile) }
-                    if let export, export.revision == library.revision { ShareLink(item: export.url) { Label("Datei teilen", glyph: .exportFile) } }
-                    else { Button { Task { await makeExport() } } label: { Label(library.busy ?? "Exportieren", glyph: .exportFile) }.disabled(library.busy != nil) }
-                    NavigationLink { BackupPage() } label: { Label("Sicherungen", glyph: .history) }
+                    Button { flow.picking = true } label: { Label(L("Importieren"), glyph: .importFile) }
+                    if let export, export.revision == library.revision { ShareLink(item: export.url) { Label(L("Datei teilen"), glyph: .exportFile) } }
+                    else { Button { Task { await makeExport() } } label: { Label(library.busy ?? L("Exportieren"), glyph: .exportFile) }.disabled(library.busy != nil) }
+                    NavigationLink { BackupPage() } label: { Label(L("Sicherungen"), glyph: .history) }
                 }
                 Section {
                     Link(destination: URL(string: "https://github.com/ankitects/anki")!) { LabeledContent("Enthält Anki", value: "AGPL 3.0") }
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
                 }
             }
-            .safeAreaBar(edge: .top) { Header("Konto") }
+            .safeAreaBar(edge: .top) { Header(L("Konto")) }
             .navigationTitle("Konto").toolbarVisibility(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Fertig") { typing = false } }
@@ -124,7 +124,7 @@ struct ProfileView: View {
         save()
         let url = FileManager.default.temporaryDirectory.appending(path: "Karto \(Date.now.formatted(.iso8601.year().month().day())).colpkg")
         try? FileManager.default.removeItem(at: url)
-        let done: Bool? = await library.performSlow("Wird exportiert", reloading: false) { client in
+        let done: Bool? = await library.performSlow(L("Wird exportiert"), reloading: false) { client in
             var request = Anki_ImportExport_ExportCollectionPackageRequest()
             request.outPath = url.path; request.includeMedia = true
             try client.exportCollectionPackage(request)
@@ -181,15 +181,15 @@ struct LimitSheet: View {
             Form {
                 Toggle("Eigene Limits", isOn: $own).tint(Theme.due)
                 Section("Pro Tag") {
-                    NumberRow(title: "Neue Karten", value: $new)
-                    NumberRow(title: "Wiederholungen", value: $reviews, step: 10)
+                    NumberRow(title: L("Neue Karten"), value: $new)
+                    NumberRow(title: L("Wiederholungen"), value: $reviews, step: 10)
                 }
                 .disabled(!own).foregroundStyle(own ? .primary : .secondary)
             }
             .navigationTitle("Tageslimits").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } label: { Label("Abbrechen", glyph: .close) } }
-                ToolbarItem(placement: .confirmationAction) { Button(role: .confirm) { save() } label: { Label("Sichern", glyph: .check) } }
+                ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } label: { Label(L("Abbrechen"), glyph: .close) } }
+                ToolbarItem(placement: .confirmationAction) { Button(role: .confirm) { save() } label: { Label(L("Sichern"), glyph: .check) } }
             }
             .onChange(of: own) { if !own { new = Int(draft.config.newPerDay); reviews = Int(draft.config.reviewsPerDay) } }
         }

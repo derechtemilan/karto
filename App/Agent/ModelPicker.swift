@@ -112,7 +112,7 @@ private struct ModelPicker: View {
                 line.frame(height: 1)
             }
             HStack(alignment: .top, spacing: 0) {
-                column("Modell") {
+                column(L("Modell")) {
                     ForEach(Array(models.enumerated()), id: \.element.id) { i, model in
                         row(model.name, keys: i < 9 ? "⌘\(i + 1)" : "", checked: active && model.id == current.id) {
                             store.provider = shown; store.set(model, for: shown); store.popup = nil; library.composing += 1
@@ -122,7 +122,7 @@ private struct ModelPicker: View {
                 }
                 .frame(width: 216)
                 line.frame(width: 1)
-                column("Denkaufwand") {
+                column(L("Denkaufwand")) {
                     ForEach(current.efforts.isEmpty ? [.medium] : current.efforts) { effort in row(effort.name, checked: active && store.effort == effort) { store.provider = shown; store.effort = effort } }
                 }
                 .frame(width: 168)
@@ -138,7 +138,7 @@ private struct ModelPicker: View {
                     .tipIf(window.resetText ?? "")
                 }
                 Spacer(minLength: 0)
-                IconButton(.settings, "Anbieter einrichten", size: 16) { store.popup = nil; library.settingsPage = .agent; library.go(.settings) }
+                IconButton(.settings, L("Anbieter einrichten"), size: 16) { store.popup = nil; library.settingsPage = .agent; library.go(.settings) }
             }
             .padding(.leading, 16).padding(.trailing, 6).frame(height: 42)
         }

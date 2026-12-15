@@ -29,10 +29,10 @@ extension Library {
         let root = archiveRoot
         // Kapitel, die schon vorher einzeln archiviert wurden, kommen wieder zu ihrem Stapel.
         let placeholder = root.flatMap { root in flatArchive.first { $0.path == root.path + "::" + deck.path } }.flatMap { Self.own($0) == 0 ? $0 : nil }
-        var name = root?.path ?? "Archiv", n = 2
-        while root == nil, flatDecks.contains(where: { $0.path.lowercased() == name.lowercased() }) { name = "Archiv \(n)"; n += 1 }
-        perform("Archiviert") { client in
-            try step("Archivieren", client) {
+        var name = root?.path ?? L("Archiv"), n = 2
+        while root == nil, flatDecks.contains(where: { $0.path.lowercased() == name.lowercased() }) { name = L("Archiv \(n)"); n += 1 }
+        perform(L("Archiviert")) { client in
+            try step(L("Archivieren"), client) {
                 if let placeholder {
                     try reparent(placeholder.children ?? [], under: deck.id, client)
                     try removeIfEmpty(placeholder.id, path: placeholder.path, client)
@@ -51,7 +51,7 @@ extension Library {
     func unarchive(_ deck: Deck) {
         guard let root = archiveRoot, isArchived(deck) else { return }
         let active = Dictionary(flatDecks.map { ($0.path, $0.id) }, uniquingKeysWith: { a, _ in a }), parts = deck.path.components(separatedBy: "::")
-        perform("Wiederhergestellt") { client in
+        perform(L("Wiederhergestellt")) { client in
             /// Gibt es den Stapel inzwischen wieder, werden beide zusammengelegt.
             @MainActor func bring(_ deck: Deck) throws {
                 guard let target = active[originalPath(deck)] else { return try rename(deck.id, to: originalPath(deck), client) }
@@ -62,7 +62,7 @@ extension Library {
                 if !cards.isEmpty { var r = Anki_Cards_SetDeckRequest(); r.cardIds = cards; r.deckID = target; _ = try client.setDeck(r) }
                 try removeIfEmpty(deck.id, path: deck.path, client)
             }
-            try step("Wiederherstellen", client) {
+            try step(L("Wiederherstellen"), client) {
                 try bring(deck)
                 // Leere Oberstapel im Archiv räumt Karto weg, vom tiefsten bis zum Archiv selbst.
                 for depth in stride(from: parts.count - 1, through: 1, by: -1) {
