@@ -1,0 +1,8 @@
+# Regeln für Cloudflare
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+/*.txt
+  Content-Type: text/plain; charset=utf-8

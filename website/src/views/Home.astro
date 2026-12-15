@@ -1,0 +1,134 @@
+---
+import Page from '../layouts/Page.astro';
+import Deck from '../components/Deck.astro';
+import Demo from '../components/Demo.astro';
+import Shot from '../components/Shot.astro';
+import Foot from '../components/Foot.astro';
+import Scene from '../components/Scene.astro';
+import Nav from '../components/Nav.astro';
+import Questions from '../components/Questions.astro';
+import { questions } from '../content';
+import { app } from '../schema';
+import { download } from '../site';
+import windowLight from '../assets/fenster-hell.png';
+import windowLightEn from '../assets/fenster-en-hell.png';
+import windowDark from '../assets/fenster-dunkel.png';
+import windowDarkEn from '../assets/fenster-en-dunkel.png';
+import cardsLight from '../assets/vorschlag-hell.png';
+import cardsLightEn from '../assets/vorschlag-en-hell.png';
+import cardsDark from '../assets/vorschlag-dunkel.png';
+import cardsDarkEn from '../assets/vorschlag-en-dunkel.png';
+import ankiLight from '../assets/anki-hell.png';
+import ankiLightEn from '../assets/anki-en-hell.png';
+import ankiDark from '../assets/anki-dunkel.png';
+import ankiDarkEn from '../assets/anki-en-dunkel.png';
+import claude from '../assets/claude.svg?raw';
+import gemini from '../assets/gemini.svg?raw';
+import grok from '../assets/grok.svg?raw';
+import codex from '../assets/openai.svg?raw';
+import examLight from '../assets/pruefung-hell.png';
+import examLightEn from '../assets/pruefung-en-hell.png';
+import examDark from '../assets/pruefung-dunkel.png';
+import examDarkEn from '../assets/pruefung-en-dunkel.png';
+import { langOf, say, to } from '../i18n';
+
+const lang = langOf(Astro.url), t = say(Astro.url);
+const en = lang === 'en';
+
+const points = lang === 'en' ? [
+  ['Anki in one click', 'Cards, progress and statistics come along.'],
+  ['No account needed', 'Download, open, study.'],
+  ['Agent built in', 'It knows your cards and your slides.'],
+  ['Your own AI plan', 'Claude, Gemini, Grok Build or Codex.'],
+] : [
+  ['Anki mit einem Klick', 'Karten, Lernstand und Statistik kommen mit.'],
+  ['Kein Konto nötig', 'Laden, öffnen, lernen.'],
+  ['Agent eingebaut', 'Er kennt deine Karten und deine Folien.'],
+  ['Dein eigenes KI-Abo', 'Claude, Gemini, Grok Build oder Codex.'],
+];
+const providers = [['Claude', claude], ['Gemini', gemini], ['Grok Build', grok], ['Codex', codex]];
+const title = t('Karto: Lernkarten-App für den Mac mit KI und Anki-Import', 'Karto: AI flashcard app for Mac with Anki import');
+const description = t('Karto macht aus PDF und Folien Lernkarten, plant sie bis zur Prüfung und übernimmt deine Anki-Stapel mit Lernstand. Kostenlos laden, ohne Konto.', 'Karto turns PDFs and slides into flashcards, schedules them up to your exam and imports your Anki decks with progress. Free download, no account needed.');
+---
+<Page title={title} description={description} data={app(Astro.site, lang)}>
+  <Nav />
+  <div class="hero">
+    <div class="wrap">
+      <div class="intro">
+        <div>
+          <h1>{t(`Lernkarten, die dein Skript gelesen haben`, `Flashcards that have read your lecture notes`)}</h1>
+          <p class="lead">{t(`Karto macht aus deinen Folien Karten, plant sie bis zur Prüfung und übernimmt deine Stapel aus Anki.`, `Karto turns your slides into cards, schedules them up to your exam and brings your Anki decks along.`)}</p>
+          <div class="get">
+            <a class="button" href={download}>{t(`Für Mac laden`, `Download for Mac`)}</a>
+            <span class="needs">{t(`Ab macOS 15, Mac mit Apple Chip`, `macOS 15 or later, Apple silicon`)}</span>
+          </div>
+        </div>
+        <Deck />
+      </div>
+    </div>
+    <Scene name="huegel" eager />
+  </div>
+
+  <main>
+    <div class="wrap overlap">
+      <Demo lang={lang} />
+      <noscript><style>.demo { display: none; }</style><Shot light={en ? windowLightEn : windowLight} dark={en ? windowDarkEn : windowDark} crop="43.9% 0" sizes="(max-width: 1240px) 100vw, 1160px" alt={t(`Der Stapel Mikroökonomie mit Prüfung in 12 Tagen und abgelegter Vorlesung. Rechts beantwortet der Agent eine Frage und nennt die Seite aus den Folien.`, `A microeconomics deck with an exam in 12 days and an attached lecture. On the right the agent answers a question and names the page in the slides.`)} /></noscript>
+    </div>
+
+    <ul class="wrap points">
+      {points.map(([name, detail]) => <li><strong>{name}</strong><span>{detail}</span></li>)}
+    </ul>
+
+    <section class="wrap split show" id="karten">
+      <div class="copy">
+        <h2>{t(`Folien rein, Karten raus`, `Slides in, cards out`)}</h2>
+        <p>{t(`Gib dem Agenten dein PDF und sag, was du brauchst. Er schlägt Karten vor, du übernimmst die guten. Neue Karten landen erst im Stapel, wenn du zustimmst.`, `Give the agent your PDF and say what you need. It suggests cards and you keep the good ones. Nothing lands in your deck until you say yes.`)}</p>
+      </div>
+      <div class="mat"><Shot light={en ? cardsLightEn : cardsLight} dark={en ? cardsDarkEn : cardsDark} narrow sizes="400px" alt={t(`Der Agent schlägt zwei neue Karten und eine Änderung vor, darunter die Knöpfe Übernehmen und Verwerfen.`, `The agent suggests two new cards and one edit, with buttons to accept or discard them.`)} /></div>
+    </section>
+
+    <section class="band deep" id="agent"><div class="wrap split">
+      <div class="copy">
+        <h2>{t(`Nimm das KI-Abo, das du schon hast`, `Use the AI plan you already have`)}</h2>
+        <p>{t(`Der Agent läuft über deinen eigenen Login. Du brauchst kein zweites Abo und keinen API-Schlüssel, nur das Programm des Anbieters auf deinem Mac.`, `The agent runs on your own login. You need no second subscription and no API key, just the provider’s program on your Mac.`)}</p>
+        <p><a class="more" href={to('/ki-agent', lang)}>{t(`So verbindest du deine KI`, `How to connect your AI`)}</a></p>
+      </div>
+      <ul class="facts providers">
+        {providers.map(([name, logo]) => <li><Fragment set:html={logo} />{name}</li>)}
+      </ul>
+    </div></section>
+
+    <section class="wrap split show" id="pruefung">
+      <div class="copy">
+        <h2>{t(`Sag Karto, wann die Prüfung ist`, `Tell Karto when the exam is`)}</h2>
+        <p>{t(`Trag den Termin am Stapel ein. Karto verteilt die neuen Karten auf die Tage davor und plant zum Schluss eine Runde über alles.`, `Set the date on your deck. Karto spreads the new cards over the days before it and plans one last round through everything.`)}</p>
+      </div>
+      <div class="mat"><Shot light={en ? examLightEn : examLight} dark={en ? examDarkEn : examDark} sizes="(max-width: 860px) 100vw, 560px" alt={t(`Kalender mit dem Prüfungstag, darunter das Pensum: 14 neue Karten pro Tag, etwa 6 Minuten.`, `Calendar with the exam day and the daily workload below it: 14 new cards a day, about 6 minutes.`)} /></div>
+    </section>
+
+    <section class="band mint" id="anki"><div class="wrap split show">
+      <div class="copy">
+        <h2>{t(`Anki übernehmen, mit einem Klick`, `Bring your Anki, in one click`)}</h2>
+        <p>{t(`Karto findet deine Sammlung und nimmt alles mit, auch deinen Lernstand. Du lernst dort weiter, wo du warst. Als .apkg oder .colpkg kommst du jederzeit zurück.`, `Karto finds your collection and brings it over, progress included. You pick up where you left off, and an .apkg or .colpkg file takes you back any time.`)}</p>
+        <p><a class="more" href={to('/karto-vs-anki', lang)}>{t(`Karto und Anki im Vergleich`, `Karto and Anki compared`)}</a></p>
+      </div>
+      <div class="mat"><Shot light={en ? ankiLightEn : ankiLight} dark={en ? ankiDarkEn : ankiDark} sizes="(max-width: 860px) 100vw, 640px" alt={t(`Anki übernehmen: Karten, Stapel und Medien, dazu Lernstand, Statistik und Einstellungen. Darunter der Knopf Übernehmen.`, `Importing from Anki: cards, decks and media, plus progress, statistics and settings, with a button to start.`)} /></div>
+    </div></section>
+
+    <section class="wrap split">
+      <div class="copy">
+        <h2>{t(`Kein Konto, kein Karto-Server`, `No account, no Karto server`)}</h2>
+        <p>{t(`Deine Karten liegen auf deinem Mac, und der Code ist offen. Anmelden kannst du dich, musst du aber nicht.`, `Your cards live on your Mac and the code is open. You can sign in, but you never have to.`)}</p>
+      </div>
+      <ul class="facts">
+        <li>{t(`Sync über dein eigenes iCloud oder Google Drive, wenn du ihn einschaltest`, `Sync through your own iCloud or Google Drive, if you turn it on`)}</li>
+        <li>{t(`Abgelegte Dateien gehen nicht in den Sync`, `Files you attach stay out of the sync`)}</li>
+        <li>{t(`Fragst du den Agenten, geht deine Frage mit den passenden Seiten an den KI-Anbieter, den du gewählt hast`, `When you ask the agent, your question and the relevant pages go to the AI provider you picked`)}</li>
+      </ul>
+    </section>
+
+    <Questions title={t(`Häufige Fragen`, `Frequently asked questions`)} items={questions[lang]} />
+  </main>
+
+  <Foot />
+</Page>

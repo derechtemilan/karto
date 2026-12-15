@@ -1,15 +1,24 @@
 ---
 // Ein kleiner Stapel über Karto, gelernt wie in der App. Ohne JavaScript bleiben alle Karten lesbar.
-const cards = [
+import { langOf, say } from '../i18n';
+
+const t = say(Astro.url), en = langOf(Astro.url) === 'en';
+const cards = en ? [
+  ['What is Karto?', 'A flashcard app for the Mac, built on the Anki engine.'],
+  ['What happens to my Anki decks?', 'Karto brings them over, with progress, statistics and settings.'],
+  ['How does Karto know what was in the lecture?', 'You attach your slides to the deck. The agent reads the relevant pages and names its source.'],
+  ['Which AI is behind it?', 'The one you already use: Claude, Gemini, Grok Build or Codex, with your own login.'],
+  ['Do I need an account?', 'No. Download, open, study.'],
+] : [
   ['Was ist Karto?', 'Eine Lernkarten-App für den Mac, gebaut auf dem Kern von Anki.'],
   ['Was wird aus meinen Anki-Stapeln?', 'Karto übernimmt sie, mit Lernstand, Statistik und Einstellungen.'],
   ['Woher weiß Karto, was in der Vorlesung dran war?', 'Du legst deine Folien beim Stapel ab. Der Agent liest die passenden Seiten und nennt die Quelle.'],
   ['Welche KI steckt dahinter?', 'Die, die du schon nutzt: Claude, Gemini, Grok Build oder Codex, mit deinem eigenen Login.'],
   ['Brauche ich ein Konto?', 'Nein. Laden, öffnen, lernen.'],
 ];
-const ratings = [['Nochmal', '1 Min'], ['Schwer', '6 Min'], ['Gut', '10 Min'], ['Einfach', '7 Tage']];
+const ratings = en ? [['Again', '1 min'], ['Hard', '6 min'], ['Good', '10 min'], ['Easy', '7 days']] : [['Nochmal', '1 Min'], ['Schwer', '6 Min'], ['Gut', '10 Min'], ['Einfach', '7 Tage']];
 ---
-<section class="deck" aria-label="Beispielstapel über Karto">
+<section class="deck" aria-label={t(`Beispielstapel über Karto`, `Sample deck about Karto`)}>
   <div class="stack">
     <div class="back" aria-hidden="true"></div>
     <div class="front" tabindex="-1">
@@ -20,17 +29,17 @@ const ratings = [['Nochmal', '1 Min'], ['Schwer', '6 Min'], ['Gut', '10 Min'], [
         </div>
       ))}
       <div class="card" data-done hidden>
-        <p class="question">Stapel geschafft</p>
-        <p class="answer">So lernst du in Karto. Nur mit deinen Karten.</p>
+        <p class="question">{t(`Stapel geschafft`, `Deck done`)}</p>
+        <p class="answer">{t(`So lernst du in Karto. Nur mit deinen Karten.`, `That’s how you study in Karto. Just with your own cards.`)}</p>
       </div>
     </div>
   </div>
   <div class="controls" data-controls hidden>
-    <button class="reveal" data-reveal>Antwort zeigen</button>
+    <button class="reveal" data-reveal>{t(`Antwort zeigen`, `Show answer`)}</button>
     <div class="ratings" data-ratings hidden>
       {ratings.map(([name, wait], i) => <button data-rate={i}><span>{name}</span><small>{wait}</small></button>)}
     </div>
-    <button class="reveal" data-again hidden>Noch einmal</button>
+    <button class="reveal" data-again hidden>{t(`Noch einmal`, `Start over`)}</button>
   </div>
 </section>
 

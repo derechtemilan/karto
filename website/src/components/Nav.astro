@@ -1,0 +1,43 @@
+---
+// Schwebt über dem grünen Kopf und wird beim Scrollen zur Leiste.
+import { download, repo } from '../site';
+import claude from '../assets/claude.svg?raw';
+import codex from '../assets/openai.svg?raw';
+import { langOf, say, to } from '../i18n';
+
+const lang = langOf(Astro.url), t = say(Astro.url);
+---
+<header class="nav" data-nav>
+  <div class="nav-bar">
+    <a class="brand" href={to('/', lang)}><picture><source srcset="/karten.svg" media="(prefers-color-scheme: dark)" /><img src="/karten-gruen.svg" width="31" height="31" alt="" /></picture>Karto</a>
+    <button class="nav-open" data-menu aria-expanded="false" aria-controls="menue"><span>{t(`Funktionen`, `Features`)}</span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+    <a class="nav-link" href={to('/karto-vs-anki', lang)}>Karto vs. Anki</a>
+    <a class="nav-link" href={repo}>GitHub</a>
+    <a class="nav-get" href={download}>{t(`Für Mac laden`, `Download for Mac`)}</a>
+  </div>
+  <nav class="menu" id="menue" data-panel aria-label={t(`Funktionen`, `Features`)} hidden>
+    <ul>
+      <li><a href={to('/ki-agent', lang)}><i class="tile t1"><b class="chip">{<Fragment set:html={claude} />}</b><b class="chip">{<Fragment set:html={codex} />}</b></i><span><strong>{t(`KI-Agent verbinden`, `Connect an AI agent`)}</strong>{t(`Nimm das Abo, das du schon hast.`, `Use the plan you already have.`)}</span></a></li>
+      <li><a href={to('/#karten', lang)}><i class="tile t2"><b class="sheet"></b><b class="sheet"></b></i><span><strong>{t(`Karten aus Folien`, `Cards from slides`)}</strong>{t(`PDF rein, Vorschläge raus.`, `PDF in, suggestions out.`)}</span></a></li>
+      <li><a href={to('/#pruefung', lang)}><i class="tile t3"><b class="day">27</b></i><span><strong>{t(`Prüfungstermin`, `Exam date`)}</strong>{t(`Neue Karten, verteilt bis zum Tag.`, `New cards, spread out until the day.`)}</span></a></li>
+      <li><a href={to('/#anki', lang)}><i class="tile t4"><b class="switch"></b></i><span><strong>{t(`Anki übernehmen`, `Bring your Anki`)}</strong>{t(`Mit Lernstand und Statistik.`, `With progress and statistics.`)}</span></a></li>
+    </ul>
+    <a class="menu-big" href={to('/karto-vs-anki', lang)}>
+      <i class="tile t5"><b class="versus"><em>Karto</em><u></u><u></u><u></u></b><b class="versus"><em>Anki</em><u></u><u></u><u></u></b></i>
+      <span><strong>Karto vs. Anki</strong>{t(`Was gleich ist, was nicht.`, `What’s the same, what isn’t.`)}</span>
+    </a>
+    <div class="menu-small"><a href={to('/karto-vs-anki', lang)}>Karto vs. Anki</a><a href={repo}>GitHub</a><a class="nav-get" href={download}>{t(`Für Mac laden`, `Download for Mac`)}</a></div>
+  </nav>
+</header>
+<script>
+  const nav = document.querySelector<HTMLElement>('[data-nav]')!, button = nav.querySelector<HTMLButtonElement>('[data-menu]')!, panel = nav.querySelector<HTMLElement>('[data-panel]')!;
+  const show = (open: boolean) => { panel.hidden = !open; button.setAttribute('aria-expanded', String(open)); nav.classList.toggle('is-open', open); };
+  const scrolled = () => nav.classList.toggle('is-bar', scrollY > 24);
+  button.addEventListener('click', () => show(panel.hidden));
+  panel.addEventListener('click', (event) => { if ((event.target as HTMLElement).closest('a')) show(false); });
+  document.addEventListener('pointerdown', (event) => { if (!nav.contains(event.target as Node)) show(false); });
+  nav.addEventListener('focusout', (event) => { if (event.relatedTarget && !nav.contains(event.relatedTarget as Node)) show(false); });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !panel.hidden) { show(false); button.focus(); } });
+  addEventListener('scroll', scrolled, { passive: true });
+  scrolled();
+</script>

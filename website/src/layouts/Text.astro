@@ -1,15 +1,19 @@
 ---
 import Page from './Page.astro';
+import Nav from '../components/Nav.astro';
+import Switch from '../components/Switch.astro';
+import { langOf, say, to } from '../i18n';
 
-const { title } = Astro.props as { title: string };
+const lang = langOf(Astro.url), t = say(Astro.url);
+
+const { title, description } = Astro.props as { title: string; description?: string };
 ---
-<Page title={`${title}, Karto`}>
-  <header class="slim">
-    <div class="wrap top"><a class="brand" href="/"><img src="/karten.svg" width="33" height="30" alt="" />Karto</a></div>
-  </header>
+<Page title={`${title}, Karto`} description={description} crumb={title}>
+  <Nav />
+  <div class="hero sub slim"></div>
   <main class="wrap prose">
     <h1>{title}</h1>
     <slot />
   </main>
-  <footer class="wrap prose-end"><a href="/impressum">Impressum</a><a href="/datenschutz">Datenschutz</a></footer>
+  <footer class="wrap prose-end"><a href={to('/impressum', lang)}>{t('Impressum', 'Imprint')}</a><a href={to('/datenschutz', lang)}>{t('Datenschutz', 'Privacy')}</a><Switch /></footer>
 </Page>

@@ -1,9 +1,11 @@
 // Beispielinhalte der Demo. Jede Karte bringt mit, was der Agent zu ihr sagen kann.
+import { t } from './lang';
+
 export type Kind = 'new' | 'learn' | 'due';
 export interface Card { id: string; kind: Kind; q: string; a: string; short: [string, string]; why: string; hook: string; explain: string; source: string }
-export interface Deck { id: string; name: string; exam?: [string, string]; files: [string, 'pdf' | 'md', string][]; cards: Card[]; more: [string, string][]; gap: string }
+export interface Deck { id: string; name: string; exam?: [string, string]; files: [string, 'pdf' | 'md', string][]; cards: Card[]; done?: Card[]; more: [string, string][]; gap: string }
 
-const card = (id: string, kind: Kind, q: string, a: string, short: [string, string], why: string, hook: string, explain: string, source: string): Card => ({ id, kind, q, a, short, why, hook, explain, source });
+export const card = (id: string, kind: Kind, q: string, a: string, short: [string, string], why: string, hook: string, explain: string, source: string): Card => ({ id, kind, q, a, short, why, hook, explain, source });
 
 export const decks: Deck[] = [
   {
@@ -75,3 +77,23 @@ export const decks: Deck[] = [
     gap: 'hace mit Zeitangaben, de repente und das Imperfecto',
   },
 ];
+
+/** Kommt über „Importieren“ dazu. */
+export const imported: Deck = {
+  id: 'anki', name: 'Hauptstädte', files: [['Weltatlas Auszug', 'pdf', '8 Seiten']],
+  cards: [
+    card('h1', 'due', 'Portugal', 'Lissabon', ['Hauptstadt von Portugal?', 'Lissabon'], 'Jetzt steht die Frage ganz da.', 'Lissabon liegt am Tejo, wo die Tram quietscht.', 'Lissabon liegt an der Atlantikküste.', 'Weltatlas Auszug, Seite 3'),
+    card('h2', 'due', 'Australien', 'Canberra', ['Hauptstadt von Australien?', 'Canberra'], 'Jetzt steht die Frage ganz da.', 'Nicht Sydney: Can-berra kann es besser.', 'Canberra wurde als Kompromiss zwischen Sydney und Melbourne gebaut.', 'Weltatlas Auszug, Seite 7'),
+    card('h3', 'learn', 'Kanada', 'Ottawa', ['Hauptstadt von Kanada?', 'Ottawa'], 'Jetzt steht die Frage ganz da.', 'O wie Ottawa, o wie „oh, nicht Toronto“.', 'Ottawa liegt an der Grenze der Provinzen Ontario und Québec.', 'Weltatlas Auszug, Seite 5'),
+  ],
+  more: [['Neuseeland', 'Wellington'], ['Marokko', 'Rabat'], ['Norwegen', 'Oslo']], gap: 'Neuseeland, Marokko und Norwegen',
+};
+
+/** Anbieter und Modelle wie in App/Agent/Providers.swift. */
+export const providers = [
+  { id: 'claude', name: 'Claude', models: ['Sonnet 5.5', 'Opus 5.5', 'Fable 5.2', 'Haiku 5.5'], used: [38, 21] },
+  { id: 'gemini', name: 'Gemini', models: ['Gemini 4 Neon'], used: [12, 9] },
+  { id: 'grok', name: 'Grok Build', models: ['Grok 4.6', 'Grok 4.5'], used: [5, 14] },
+  { id: 'codex', name: 'Codex', get models() { return [t('Standardmodell', 'Default model')]; }, used: [44, 30] },
+];
+export const efforts = () => t(['Niedrig', 'Mittel', 'Hoch', 'Sehr hoch', 'Maximal'], ['Low', 'Medium', 'High', 'Very high', 'Maximum']);

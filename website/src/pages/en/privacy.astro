@@ -1,0 +1,40 @@
+---
+import Text from '../../layouts/Text.astro';
+import { owner } from '../../owner';
+---
+<Text title="Privacy" description="What data the Karto website and Mac app process: your cards stay on your Mac, account and sync are optional.">
+  <p>Karto studies on your Mac, not on a server of ours. This page explains when data goes somewhere anyway, first on this website, then in the app. This is a translation. If in doubt, the <a href="/datenschutz" data-sprache="de">German version</a> applies.</p>
+
+  <h2>Controller</h2>
+  <p>{owner.name}<br />{owner.street}<br />{owner.city}<br /><a href={`mailto:${owner.mail}`}>{owner.mail}</a></p>
+
+  <h2>This website</h2>
+  <h3>Visiting the site</h3>
+  <p>The website is hosted by Cloudflare, Inc., USA. When you visit, Cloudflare processes the technical data this requires: your IP address, the time, the page you opened, your browser and operating system. This is needed to deliver the site and protect it from attacks. The legal basis is our legitimate interest in doing so (Art. 6(1)(f) GDPR).</p>
+  <p>We set no cookies, do not track visits and load no fonts or content from other providers.</p>
+  <p>The website follows the language of your browser. If you switch the language yourself, your browser remembers that choice on your device. It is not sent to us.</p>
+  <h3>Download</h3>
+  <p>The app is hosted on GitHub, a service of GitHub, Inc., USA. When you click “Download for Mac”, your browser connects to GitHub and transmits your IP address. The legal basis is Art. 6(1)(b) GDPR, because you are requesting the app.</p>
+
+  <h2>The app</h2>
+  <h3>Cards and progress</h3>
+  <p>Karto stores cards, answers, statistics and attached files on your Mac. We have no access to them. The app contains no ads and no usage analytics.</p>
+  <h3>Updates</h3>
+  <p>At most once a day, and whenever you check yourself, Karto asks GitHub for a new version. This transmits your IP address and the name of the app. The legal basis is our legitimate interest in a secure, up-to-date app (Art. 6(1)(f) GDPR).</p>
+  <h3>Account, optional</h3>
+  <p>Karto works without an account. If you create one, our service provider Supabase, Inc. stores your email address and your password, the latter only as an unreadable hash. The database is located in Frankfurt, Germany. If you sign in with Google, we receive your email address and the details of your Google profile from Google. The legal basis is Art. 6(1)(b) GDPR. We keep the data until you ask us to delete your account. Just send us an email.</p>
+  <h3>Agent</h3>
+  <p>You use the agent with your own account at Claude (Anthropic), Gemini (Google), Grok Build (xAI) or Codex (OpenAI). When you send it something, your message, the relevant cards and pages from your attached files, and any files you add go from your Mac to that provider. We receive none of it. The privacy policy of the provider you picked applies. Do not attach anything that should not go there.</p>
+  <h3>Dictation</h3>
+  <p>For dictation Karto uses Apple’s speech recognition. If your Mac supports your language locally, the recording stays on the device. Otherwise Apple processes it. The microphone is only on while you dictate.</p>
+  <h3>Sync, optional</h3>
+  <p>Sync is off at first. If you turn it on, Karto stores cards, settings and progress in your own iCloud or Google Drive, and images and audio too if you like. In Google Drive, Karto only sees its own folder. We have no access to it.</p>
+
+  <h2>Data outside the EU</h2>
+  <p>Cloudflare, GitHub and Supabase may process data in the USA. The basis is the EU-US Data Privacy Framework, where the provider is certified, or the standard contractual clauses of the European Commission.</p>
+
+  <h2>Your rights</h2>
+  <p>You can request access to your data, have it corrected, deleted or restricted, and receive it in a common format. Where we rely on a legitimate interest, you can object. An email is enough. You can also complain to a data protection authority, for example where you live.</p>
+
+  <p>As of December 2026</p>
+</Text>

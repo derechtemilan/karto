@@ -1,0 +1,77 @@
+---
+import Page from '../layouts/Page.astro';
+import Foot from '../components/Foot.astro';
+import Scene from '../components/Scene.astro';
+import Nav from '../components/Nav.astro';
+import Providers from '../components/Providers.astro';
+import Shot from '../components/Shot.astro';
+import cardsLight from '../assets/vorschlag-hell.png';
+import cardsLightEn from '../assets/vorschlag-en-hell.png';
+import cardsDark from '../assets/vorschlag-dunkel.png';
+import cardsDarkEn from '../assets/vorschlag-en-dunkel.png';
+import Questions from '../components/Questions.astro';
+import { agentQuestions } from '../content';
+import { download } from '../site';
+import { langOf, say, to } from '../i18n';
+
+const lang = langOf(Astro.url), t = say(Astro.url);
+const en = lang === 'en';
+
+const context = lang === 'en' ? [
+  ['A card', '“Make it shorter.” “Got a mnemonic for this?” “Does this match my notes?”'],
+  ['A deck', '“Make cards from my files.” “What’s missing from my cards?” “Find duplicates.”'],
+  ['Your statistics', '“Where am I weak right now?” “Rewrite the cards I struggle with most.”'],
+  ['The settings', '“I have 20 minutes a day. Adjust my workload.”'],
+] : [
+  ['Eine Karte', '„Mach sie kürzer.“ „Hast du eine Eselsbrücke?“ „Stimmt das mit meinen Unterlagen überein?“'],
+  ['Ein Stapel', '„Erstelle Karten aus der Ablage.“ „Was fehlt in meinen Karten?“ „Finde doppelte.“'],
+  ['Deine Analyse', '„Wo bin ich gerade schwach?“ „Überarbeite die Karten, die mir am schwersten fallen.“'],
+  ['Die Einstellungen', '„Ich habe am Tag 20 Minuten. Passe mein Lernpensum an.“'],
+];
+---
+<Page crumb={t(`KI-Agent verbinden`, `Connect an AI agent`)} title={t(`Lernkarten mit KI: Claude, Gemini oder ChatGPT-Konto in Karto`, `AI flashcards with your Claude, Gemini or ChatGPT account in Karto`)} description={t(`Verbinde dein eigenes KI-Abo mit Karto: Claude, Gemini, Grok Build oder Codex. Der Agent erstellt Lernkarten aus deinen Folien, ohne API-Schlüssel.`, `Connect your own AI plan to Karto: Claude, Gemini, Grok Build or Codex. The agent makes flashcards from your slides, no API key needed.`)}>
+  <Nav />
+  <div class="hero sub">
+    <div class="wrap intro wide">
+      <div>
+        <h1>{t(`Verbinde die KI, die du schon hast`, `Connect the AI you already have`)}</h1>
+        <p class="lead">{t(`Karto bringt den Agenten mit, du bringst dein Abo mit. Ohne API-Schlüssel und ohne zweite Rechnung.`, `Karto brings the agent, you bring your plan. No API key and no second bill.`)}</p>
+        <div class="get"><a class="button" href={download}>{t(`Für Mac laden`, `Download for Mac`)}</a></div>
+      </div>
+      <Providers />
+    </div>
+    <Scene name="tal" eager />
+  </div>
+  <main>
+    <section class="wrap">
+      <div class="copy"><h2>{t(`In drei Schritten verbunden`, `Connected in three steps`)}</h2></div>
+      <ol class="steps">
+        <li><strong>{t(`Anbieter wählen`, `Pick a provider`)}</strong>{t(`In den Einstellungen unter „Agent“. Was schon installiert ist, findet Karto selbst.`, `In the settings under “Agent”. Karto finds whatever is already installed.`)}</li>
+        <li><strong>{t(`Installieren und anmelden`, `Install and sign in`)}</strong>{t(`Karto zeigt dir den Befehl. Ein Klick führt ihn sichtbar im Terminal aus.`, `Karto shows you the command. One click runs it in Terminal, where you can see it.`)}</li>
+        <li><strong>{t(`Loslegen`, `Get going`)}</strong>{t('Mit', 'Pressing')} <kbd>⌘</kbd> <kbd>J</kbd> {t(`kommt der Agent von rechts dazu, egal wo du gerade bist.`, `brings in the agent from the right, wherever you are.`)}</li>
+      </ol>
+    </section>
+
+    <section class="band mint">
+      <div class="wrap split">
+        <div class="copy">
+          <h2>{t(`Er weiß, was du gerade offen hast`, `It knows what you have open`)}</h2>
+          <p>{t(`Du musst nichts kopieren und nichts erklären. Frag einfach, der Agent bezieht sich auf das, was du siehst.`, `No copying, no explaining. Just ask, and the agent works with what is on your screen.`)}</p>
+        </div>
+        <dl class="context">{context.map(([name, text]) => <div><dt>{name}</dt><dd>{text}</dd></div>)}</dl>
+      </div>
+    </section>
+
+    <section class="wrap split show">
+      <div class="copy">
+        <h2>{t(`Du hast das letzte Wort`, `You have the last word`)}</h2>
+        <p>{t(`Neue Karten landen erst im Stapel, wenn du zustimmst. Einzelne Vorschläge kannst du abwählen.`, `New cards only enter your deck once you agree. You can untick single suggestions.`)}</p>
+        <p>{t(`Änderungen an der offenen Karte siehst du sofort. Mit einem Klick nimmst du sie zurück.`, `Edits to the open card show up right away. One click takes them back.`)}</p>
+      </div>
+      <div class="mat"><Shot light={en ? cardsLightEn : cardsLight} dark={en ? cardsDarkEn : cardsDark} narrow sizes="400px" alt={t(`Der Agent schlägt zwei neue Karten und eine Änderung vor, darunter die Knöpfe Übernehmen und Verwerfen.`, `The agent suggests two new cards and one edit, with buttons to accept or discard them.`)} /></div>
+    </section>
+
+    <Questions title={t(`Gut zu wissen`, `Good to know`)} items={agentQuestions[lang]} />
+  </main>
+  <Foot title={t(`Lass deine KI mitlernen`, `Let your AI study with you`)} />
+</Page>

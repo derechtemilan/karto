@@ -1,0 +1,39 @@
+---
+import Scene from './Scene.astro';
+import { download, repo } from '../site';
+import Switch from './Switch.astro';
+import { langOf, say, to } from '../i18n';
+
+const lang = langOf(Astro.url), t = say(Astro.url);
+const { title = t('Fang mit deinem nächsten Skript an', 'Start with your next lecture') } = Astro.props;
+---
+<footer class="end">
+  <div class="end-art">
+    <Scene name="tal" />
+    <div class="wrap">
+      <h2>{title}</h2>
+      <div class="get">
+        <a class="button" href={download}>{t(`Für Mac laden`, `Download for Mac`)}</a>
+        <span class="needs">{t(`Ab macOS 15, Mac mit Apple Chip`, `macOS 15 or later, Apple silicon`)}</span>
+      </div>
+    </div>
+  </div>
+  <div class="foot">
+    <div class="wrap">
+      <div class="foot-main">
+        <a class="brand" href={to('/', lang)}><img src="/karten.svg" width="28" height="28" alt="" />Karto</a>
+        <nav aria-label={t(`Seiten`, `Pages`)}>
+          <a href={to('/ki-agent', lang)}>{t(`KI-Agent`, `AI agent`)}</a>
+          <a href={to('/karto-vs-anki', lang)}>Karto vs. Anki</a>
+          <a href={repo}>GitHub</a>
+        </nav>
+        <Switch />
+      </div>
+      <div class="foot-legal">
+        <a href={to('/impressum', lang)}>{t(`Impressum`, `Imprint`)}</a>
+        <a href={to('/datenschutz', lang)}>{t(`Datenschutz`, `Privacy`)}</a>
+        <a href={`${repo}/blob/HEAD/LICENSE`}>{t(`Open Source, AGPL-3.0`, `Open source, AGPL-3.0`)}</a>
+      </div>
+    </div>
+  </div>
+</footer>

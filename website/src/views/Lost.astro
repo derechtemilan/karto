@@ -1,0 +1,19 @@
+---
+import Page from '../layouts/Page.astro';
+import Nav from '../components/Nav.astro';
+import Scene from '../components/Scene.astro';
+import { langOf, say, to } from '../i18n';
+
+const lang = langOf(Astro.url), t = say(Astro.url);
+---
+<Page title={t(`Seite nicht gefunden, Karto`, `Page not found, Karto`)} hidden>
+  <Nav />
+  <main class="hero sub center lost">
+    <div class="wrap">
+      <h1>{t(`Diese Karte fehlt im Stapel`, `This card is missing from the deck`)}</h1>
+      <p class="lead">{t(`Die Seite gibt es nicht oder nicht mehr.`, `This page does not exist, or no longer does.`)}</p>
+      <div class="get"><a class="button" href={to('/', lang)}>{t(`Zur Startseite`, `Back to the start`)}</a></div>
+    </div>
+    <Scene name="tal" eager />
+  </main>
+</Page>
