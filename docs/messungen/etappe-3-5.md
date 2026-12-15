@@ -2,7 +2,30 @@
 
 Gemessen am 15.12.2026. Die orange Fassung „Karto Kern“ enthält Ankis Kern nicht mehr, auch nicht als Rückfall. Es fehlt nur der Sync (Etappe 6).
 
-**Offen: die Messung auf dem iPhone 14 Pro.** Das Gerät war nicht da. Tempo steht hier für den Mac und den Simulator. Der Simulator taugt für den Vergleich beider Fassungen, nicht für absolute Zeiten am Gerät.
+## Tempo und Speicher auf dem iPhone 14 Pro
+
+Gemessen in der Nacht zum 16.12.2026, je drei Läufe abwechselnd, Median. Debug-Bau der App, der Kern jeweils optimiert. Je Zelle Anki / KartoCore, Zeiten in ms.
+
+| | 4.000 Karten | 50.000 Karten |
+| --- | --- | --- |
+| Sammlung einlesen | 70,1 / 41,0 | 350,3 / 348,9 |
+| Speicher beim Einlesen (MB) | 42,1 / 41,5 | 74,9 / 75,3 |
+| Öffnen | 3,1 / 2,0 | 13,2 / 7,5 |
+| Stapel laden | 0,8 / 0,2 | 9,9 / 0,8 |
+| Lernen starten | 7,9 / 7,1 | 7,4 / 6,9 |
+| Antwort zeigen | 0,1 / 0,1 | 0,1 / 0,1 |
+| Bewerten bis nächste Karte | 1,7 / 0,7 | 10,3 / 1,5 |
+| Widerrufen | 1,7 / 0,7 | 10,3 / 1,4 |
+| Speicher beim Lernen (MB) | 47,8 / 44,3 | 81,4 / 78,3 |
+| Suche alles | 1,7 / 2,6 | 25,9 / 14,6 |
+| Suche Wort | 0,9 / 1,1 | 11,4 / 11,2 |
+| Suche Stapel | 0,5 / 0,4 | 0,9 / 0,5 |
+| Suche heute fällig | 0,6 / 0,7 | 8,4 / 5,9 |
+| Statistik | 6,9 / 3,4 | 74,0 / 22,7 |
+| Widgets | 13,2 / 4,2 | 143,1 / 28,4 |
+| Speicher bei der Statistik (MB) | 50,2 / 45,3 | 186,0 / 85,1 |
+
+Kein Wert liegt über der Grenze (mehr als 10 % und zugleich 5 ms langsamer). Langsamer ist nur die Suche bei 4.000 Karten, um höchstens eine Millisekunde. Die sieben App-Tests bestehen auch auf dem Gerät.
 
 ## Tempo am Mac
 
