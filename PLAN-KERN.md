@@ -28,7 +28,7 @@ Unser Fork ist also weiter AGPL. Für die iPhone-App müssen die ersten drei Zei
 | Sprache | Rust, Name `KartoCore`. Dieselbe Sprache wie `fsrs-rs`, später auch auf dem Mac nutzbar |
 | Ort | Eigenes Repo, ohne `vendor/anki` und ohne Ankis `.proto`-Dateien |
 | Lizenz von `KartoCore` | MIT |
-| Lizenz der iPhone-App und der geteilten Dateien | MIT, damit sie in beide Apps dürfen. Der Mac als Ganzes bleibt AGPL |
+| Lizenz der iPhone-App und der geteilten Dateien | AGPL-3.0-or-later wie der Mac (Entscheidung vom 16.12.2026). In den App Store dürfen wir sie trotzdem bringen, weil der Code uns allein gehört |
 | Datenbank | Ankis Dateiformat bleibt. So funktionieren Import, Export, Sicherungen und der Abgleich mit dem Mac weiter |
 | Sync | Das Format in der Cloud bleibt. Der Mac braucht dafür keine Änderung |
 
@@ -213,5 +213,5 @@ Diese Funktionen hat nur der Mac: Karten und Notiztypen bearbeiten, CSV, Ankis D
 
 ## Offene Entscheidungen
 
-1. MIT für Kern, iPhone-App und geteilte Dateien, oder soll die iPhone-App geschlossen bleiben? Der Plan geht mit beidem.
+1. Entschieden am 16.12.2026: Die iPhone-App wird offen unter AGPL-3.0-or-later, `KartoCore` unter MIT.
 2. Wer schreibt Ankitects an? Ein Entwurf lässt sich hier vorbereiten, abschicken musst du ihn.

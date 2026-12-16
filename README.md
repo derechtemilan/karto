@@ -65,4 +65,4 @@ Veröffentlichen: `./scripts/publish.sh 1.1 "- Neue Ablage"` setzt die Version, 
 
 ## Lizenz
 
-AGPL-3.0-or-later. Die Mac-App enthält Code von [Anki](https://github.com/ankitects/anki) (AGPL-3.0), [MathJax](https://www.mathjax.org) (Apache-2.0) und Icons von [MingCute](https://github.com/Richard9394/MingCute) (Apache-2.0). Karto steht in keiner Verbindung zu Anki.
+Beide Apps stehen unter der AGPL-3.0-or-later. Den Lernkern der iPhone-App, KartoCore, gibt es in einem eigenen Repo unter der MIT-Lizenz. Die Mac-App enthält Code von [Anki](https://github.com/ankitects/anki) (AGPL-3.0), [MathJax](https://www.mathjax.org) (Apache-2.0) und Icons von [MingCute](https://github.com/Richard9394/MingCute) (Apache-2.0). Die iPhone-App enthält keinen Code von Anki, deshalb dürfen wir sie als alleinige Rechteinhaber auch über den App Store anbieten. Wer Code beisteuert, muss dem zustimmen. Karto steht in keiner Verbindung zu Anki.
