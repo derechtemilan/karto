@@ -74,12 +74,16 @@ extension Library {
         do { try data.write(to: file); return try core.addMedia(file, name: name) } catch { errorMessage = error.localizedDescription; return nil }
     }
 
-    /// Jeder Bereich (relativ zur Bildgröße) wird eine Karte.
-    func addOcclusion(image: URL, masks: [CGRect], hideAll: Bool, header: String, deck: Int64) -> Void? {
+    static func occlusionText(masks: [CGRect], hideAll: Bool) -> String {
         func f(_ v: CGFloat) -> String { String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), v) }
-        let text = masks.enumerated().map { i, r in
+        return masks.enumerated().map { i, r in
             "{{c\(i + 1)::image-occlusion:rect:left=\(f(r.minX)):top=\(f(r.minY)):width=\(f(r.width)):height=\(f(r.height))\(hideAll ? ":oi=1" : "")}}<br>"
         }.joined(separator: "\n")
+    }
+
+    /// Jeder Bereich (relativ zur Bildgröße) wird eine Karte.
+    func addOcclusion(image: URL, masks: [CGRect], hideAll: Bool, header: String, deck: Int64) -> Void? {
+        let text = Self.occlusionText(masks: masks, hideAll: hideAll)
         return change(L("Karten erstellt")) { try $0.addOcclusion(image: image, shapes: text, header: header, deck: deck) }
     }
 }

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Angefangene Karte. Liegt im Store, damit beim Wechseln der Seite nichts verloren geht.
@@ -20,11 +21,23 @@ struct ComposeView: View {
     @State private var editing = false
     @AppStorage("composePreview") private var showsPreview = true
 
-    private var isCloze: Bool { type?.cloze == true }
+    // Zustand für „Bildverdeckung“ direkt in „Neue Karte“
+    @State private var occlusionURL: URL?
+    @State private var occlusionImage: NSImage?
+    @State private var occlusionMasks: [CGRect] = []
+    @State private var occlusionHeader = ""
+    @State private var occlusionHideAll = true
+    @State private var occlusionDataURL = ""
+
+    private var isOcclusion: Bool { type?.occlusion == true }
+    private var isCloze: Bool { type?.cloze == true && type?.occlusion != true }
     /// Bevorzugter Lückentext-Typ für den automatischen Wechsel beim Anlegen einer Lücke.
     private var clozeTypeID: Int64? {
         let grouped = library.groupedNoteTypes
-        return (grouped.standard + grouped.custom).first { library.noteType($0.id)?.cloze == true }?.id
+        return (grouped.standard + grouped.custom).first {
+            guard let t = library.noteType($0.id) else { return false }
+            return t.cloze && !t.occlusion
+        }?.id
     }
     /// Anzahl der Lücken und daraus entstehender Karten.
     private var clozeSummary: (gaps: Int, cards: Int) {
@@ -43,6 +56,23 @@ struct ComposeView: View {
         default: L("\(gaps) Lücken · \(cards) Karten")
         }
     }
+    private var canAdd: Bool {
+        isOcclusion ? (occlusionURL != nil && !occlusionMasks.isEmpty) : !library.draft.isEmpty
+    }
+    private var hasPreviewContent: Bool {
+        isOcclusion ? !occlusionDataURL.isEmpty : !library.draft.isEmpty
+    }
+    private var previewFields: [String] {
+        guard isOcclusion else { return library.draft.fields }
+        let shapes = Library.occlusionText(masks: occlusionMasks, hideAll: occlusionHideAll)
+        let img = occlusionDataURL.isEmpty ? "" : "<img src=\"\(occlusionDataURL)\">"
+        let count = max(3, type?.fields.count ?? 5)
+        var values = Array(repeating: "", count: count)
+        values[0] = shapes
+        values[1] = img
+        values[2] = occlusionHeader
+        return values
+    }
 
     var body: some View {
         @Bindable var library = library
@@ -50,10 +80,10 @@ struct ComposeView: View {
         VStack(spacing: 0) {
             PageBar(title: L("Neue Karte"), detail: added > 0 ? L("\(added) hinzugefügt") : "") { IconButton(.back, L("Zurück"), keys: "Esc") { library.back() } } actions: {
                 IconButton(.eye, showsPreview ? L("Vorschau ausblenden") : L("Vorschau zeigen"), selected: showsPreview) { showsPreview.toggle() }
-                Button("Hinzufügen") { add() }.buttonStyle(PrimaryButtonStyle()).disabled(draft.isEmpty).keyboardShortcut(.return).tip("Hinzufügen", "⌘⏎").padding(.horizontal, 4)
+                Button("Hinzufügen") { add() }.buttonStyle(PrimaryButtonStyle()).disabled(!canAdd).keyboardShortcut(.return).tip("Hinzufügen", "⌘⏎").padding(.horizontal, 4)
             }
             GeometryReader { box in
-                let beside = showsPreview && !draft.isEmpty && box.size.width > 820
+                let beside = showsPreview && hasPreviewContent && box.size.width > 820
                 HStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 4) {
@@ -67,10 +97,18 @@ struct ComposeView: View {
                                 MenuEntry.item(L("Notiztypen verwalten"), opensPage: true) { library.sheet = .noteTypes(draft.type) }
                             }
                             Spacer(minLength: 8)
-                            if let controller { FormatBar(controller: controller, cloze: isCloze || clozeTypeID != nil).opacity(editing || !draft.isEmpty ? 1 : 0.35) }
+                            if !isOcclusion, let controller {
+                                FormatBar(controller: controller, cloze: isCloze || clozeTypeID != nil).opacity(editing || !draft.isEmpty ? 1 : 0.35)
+                            }
                         }
                         .padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 14)
-                        if let controller { FieldEditor(controller: controller) }
+
+                        if isOcclusion {
+                            occlusionArea
+                        } else if let controller {
+                            FieldEditor(controller: controller)
+                        }
+
                         VStack(alignment: .leading, spacing: 10) {
                             if let problem { HStack(spacing: 8) { Icon(.warning, size: 16).foregroundStyle(Theme.warning); Text(problem).font(.system(size: 13)) } }
                             if isCloze {
@@ -85,7 +123,7 @@ struct ComposeView: View {
                                 }
                             }
                             HStack {
-                                TagField(tags: $library.draft.tags)
+                                if !isOcclusion { TagField(tags: $library.draft.tags) }
                                 Spacer()
                                 Button("Mit Agent schreiben") { library.agent.draft = L("Erstelle 10 Karten zu "); library.showAgent = true; library.composing += 1 }.buttonStyle(QuietButtonStyle())
                             }
@@ -95,12 +133,13 @@ struct ComposeView: View {
                     .frame(maxWidth: 760).frame(maxWidth: .infinity)
                     if beside {
                         Hairline(vertical: true)
-                        NotePreview(type: type, fields: draft.fields, tags: draft.tags).frame(width: min(460, box.size.width * 0.42))
+                        NotePreview(type: type, fields: previewFields, tags: draft.tags).frame(width: min(460, box.size.width * 0.42))
                     }
                 }
             }
         }
         .onAppear(perform: start)
+        .onChange(of: occlusionURL) { _, url in updateOcclusionPreview(url) }
         // Typ und damit auch die Vorschau richten sich nach dem gewählten Stapel.
         .onChange(of: library.draft.deck) { if controller != nil, let id = library.usualType(in: library.draft.deck) { choose(id) } }
         .onChange(of: library.sheet == nil) { _, closed in
@@ -108,7 +147,56 @@ struct ComposeView: View {
             let id = library.noteTypes.contains { $0.id == library.draft.type } ? library.draft.type : (library.groupedNoteTypes.standard.first?.id ?? library.noteTypes.first?.id ?? 0)
             choose(id)
         }
-        .background { if !library.keysBusy, library.marked.isEmpty { Button("") { library.back() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) } }
+        .background { if !library.keysBusy, library.marked.isEmpty, controller?.activeCloze == nil { Button("") { library.back() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) } }
+    }
+
+    private var occlusionArea: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                OcclusionCanvas(url: $occlusionURL, image: $occlusionImage, masks: $occlusionMasks, height: 340)
+                if occlusionImage != nil {
+                    HStack(spacing: 12) {
+                        Text(occlusionMasks.isEmpty ? L("Ziehe Kästen über die Bereiche, die du abdecken willst") : occlusionMasks.count == 1 ? L("1 Bereich · 1 Karte") : L("\(occlusionMasks.count) Bereiche · \(occlusionMasks.count) Karten"))
+                            .font(.system(size: 12.5)).foregroundStyle(.secondary).monospacedDigit()
+                        Spacer()
+                        if !occlusionMasks.isEmpty {
+                            Button(L("Letzte entfernen")) { occlusionMasks.removeLast() }.buttonStyle(QuietButtonStyle())
+                        }
+                        Button(L("Anderes Bild")) {
+                            occlusionURL = nil; occlusionImage = nil; occlusionMasks = []; occlusionDataURL = ""
+                        }.buttonStyle(QuietButtonStyle())
+                    }
+                }
+                HStack(spacing: 14) {
+                    TextField(L("Titel"), text: $occlusionHeader).field()
+                    Toggle(L("Alle verdecken"), isOn: $occlusionHideAll).toggleStyle(.switch).controlSize(.small).tint(Theme.accent).font(.system(size: 13))
+                }
+            }
+            .padding(.horizontal, 24).padding(.top, 4).padding(.bottom, 8)
+        }
+    }
+
+    private func updateOcclusionPreview(_ url: URL?) {
+        guard let url else { occlusionDataURL = ""; return }
+        let ext = url.pathExtension.lowercased()
+        let webMime: String? = switch ext {
+        case "png": "image/png"
+        case "jpg", "jpeg": "image/jpeg"
+        case "webp": "image/webp"
+        case "gif": "image/gif"
+        case "svg": "image/svg+xml"
+        default: nil
+        }
+        if let mime = webMime, let data = try? Data(contentsOf: url) {
+            occlusionDataURL = "data:\(mime);base64,\(data.base64EncodedString())"
+        } else if let img = occlusionImage,
+                  let tiff = img.tiffRepresentation,
+                  let rep = NSBitmapImageRep(data: tiff),
+                  let png = rep.representation(using: .png, properties: [:]) {
+            occlusionDataURL = "data:image/png;base64,\(png.base64EncodedString())"
+        } else {
+            occlusionDataURL = ""
+        }
     }
 
     private func typeEntry(_ item: NoteTypeInfo, selected: Int64) -> MenuEntry {
@@ -142,17 +230,29 @@ struct ComposeView: View {
         choose(known ? library.draft.type : library.usualType(in: library.draft.deck) ?? defaults?.type ?? library.noteTypes.first?.id ?? 0)
     }
     private func choose(_ id: Int64) {
-        library.draft.type = id; type = library.noteType(id); show(library.draft.fields)
+        library.draft.type = id; type = library.noteType(id); problem = nil
+        if type?.occlusion != true { show(library.draft.fields) }
     }
     private func show(_ values: [String]) {
         guard let type else { return }
         round += 1
         library.draft.fields = type.fields.indices.map { values[safe: $0] ?? "" }
-        controller?.load(names: type.fields.map(\.name), values: library.draft.fields, key: "\(type.id)-\(round)", cloze: type.cloze, canSwitchToCloze: !type.cloze && clozeTypeID != nil)
+        let textCloze = type.cloze && !type.occlusion
+        controller?.load(names: type.fields.map(\.name), values: library.draft.fields, key: "\(type.id)-\(round)", cloze: textCloze, canSwitchToCloze: !textCloze && !type.occlusion && clozeTypeID != nil)
     }
     private func add() {
-        guard let type, !library.draft.isEmpty else { return }
+        guard let type else { return }
         let draft = library.draft
+        if type.occlusion {
+            guard let url = occlusionURL, !occlusionMasks.isEmpty else { return }
+            let count = occlusionMasks.count
+            if library.addOcclusion(image: url, masks: occlusionMasks, hideAll: occlusionHideAll, header: occlusionHeader, deck: draft.deck) != nil {
+                added += count
+                occlusionURL = nil; occlusionImage = nil; occlusionMasks = []; occlusionHeader = ""; occlusionDataURL = ""
+            }
+            return
+        }
+        guard !draft.isEmpty else { return }
         do {
             switch try library.core.problem(in: Note(typeID: type.id, tags: draft.tags, fields: draft.fields)) {
             case .empty: problem = L("Das erste Feld ist leer"); return

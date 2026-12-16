@@ -41,6 +41,7 @@ struct NotePreview: View {
     let fields: [String]
     let tags: [String]
     @State private var ordinal = 0
+    @State private var sideOverride: Bool?
 
     private var note: Note { Note(typeID: type?.id ?? 0, tags: tags, fields: fields) }
     private var ordinals: [(Int, String)] {
@@ -50,17 +51,40 @@ struct NotePreview: View {
         }
         return type.templates.enumerated().map { ($0, $1.name) }
     }
+    /// Bei Lückentext und Bildverdeckung startet die Vorschau auf der Vorderseite (mit […] bzw. grünen Verdeckungen).
+    private var defaultAnswer: Bool { type?.cloze != true && type?.occlusion != true }
+    private var showAnswer: Bool { sideOverride ?? defaultAnswer }
+
     var body: some View {
         let options = ordinals
         let current = options.contains { $0.0 == ordinal } ? ordinal : options.first?.0 ?? 0
+        let rendered: RenderedCard? = type.flatMap { t in
+            guard fields.contains(where: { !$0.isEmpty }) else { return nil }
+            return try? CardRenderer.render(note: note, ordinal: current, type: t, library: library)
+        }
         VStack(spacing: 0) {
-            if options.count > 1 { HStack { Switcher(options: options, selection: Binding(get: { current }, set: { ordinal = $0 })); Spacer() }.padding(.horizontal, 14).frame(height: 48) }
+            if rendered != nil {
+                HStack(spacing: 8) {
+                    if options.count > 1 {
+                        Switcher(options: options, selection: Binding(get: { current }, set: { ordinal = $0 }))
+                    }
+                    Spacer(minLength: 8)
+                    Switcher(
+                        options: [(false, L("Vorderseite")), (true, L("Rückseite"))],
+                        selection: Binding(get: { showAnswer }, set: { sideOverride = $0 })
+                    )
+                }
+                .padding(.horizontal, 14).frame(height: 48)
+            }
             Group {
-                if let type, fields.contains(where: { !$0.isEmpty }), let card = try? CardRenderer.render(note: note, ordinal: current, type: type, library: library) {
-                    CardPreview(card: card)
-                } else { Text("Vorschau").font(.system(size: 13)).foregroundStyle(.tertiary).frame(maxWidth: .infinity, maxHeight: .infinity) }
+                if let card = rendered {
+                    CardPreview(card: card, answer: showAnswer)
+                } else {
+                    Text("Vorschau").font(.system(size: 13)).foregroundStyle(.tertiary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
         }
+        .onChange(of: type?.id) { _, _ in sideOverride = nil; ordinal = 0 }
     }
 }
 
@@ -74,10 +98,12 @@ struct NoteEditor: View {
     @State private var controller: FieldEditorController?
     @State private var pending: Task<Void, Never>?
 
+    private var isTextCloze: Bool { type?.cloze == true && type?.occlusion != true }
+
     var body: some View {
         VStack(spacing: 10) {
             if let controller {
-                HStack { FormatBar(controller: controller, cloze: type?.cloze == true); Spacer() }.padding(.horizontal, 20)
+                HStack { FormatBar(controller: controller, cloze: isTextCloze); Spacer() }.padding(.horizontal, 20)
                 FieldEditor(controller: controller)
             }
             TagField(tags: $note.tags).padding(.horizontal, 24).padding(.bottom, 12)
@@ -99,7 +125,7 @@ struct NoteEditor: View {
     private func load() {
         guard let fresh = library.note(noteID), let type = library.noteType(fresh.typeID) else { return }
         note = fresh; saved = fresh; self.type = type
-        controller?.load(names: type.fields.map(\.name), values: fresh.fields, key: "\(noteID)-\(UUID())", cloze: type.cloze)
+        controller?.load(names: type.fields.map(\.name), values: fresh.fields, key: "\(noteID)-\(UUID())", cloze: type.cloze && !type.occlusion)
     }
     private func save(_ id: Int64) {
         pending?.cancel()
