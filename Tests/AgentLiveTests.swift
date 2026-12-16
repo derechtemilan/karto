@@ -76,6 +76,26 @@ final class AgentLiveTests: XCTestCase {
         print("LIVE fehlt:", missing.text)
     }
 
+    /// Große Ablage: „Kapitel sechs und sieben“ liefert Karten daraus. Fehlt etwas, verlangt der Agent kein Hochladen.
+    func testChaptersInLargeShelf() async throws {
+        let id = try deck("Hauptstädte").id, folder = library.root.appending(path: "quelle")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let topics = ["Einführung", "Explorative Forschung", "Befragung", "Skalen", "Experimente", "Regression", "Varianzanalyse: F-Test vergleicht Streuung zwischen und innerhalb der Gruppen", "Clusteranalyse: Ward-Verfahren minimiert die Fehlerquadratsumme"]
+        for (i, topic) in topics.enumerated() {
+            let url = folder.appending(path: "0\(i)_\(topic.prefix { $0 != ":" }).txt")
+            try (1...12).map { "\(topic). Abschnitt \($0). " + String(repeating: "Beispiel aus der Vorlesung. ", count: 50) }.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+            try await library.shelf.add(url, to: id)
+        }
+        library.go(.deck(id))
+        let made = try await ask("Ich will Anke Karten aus den Kapiteln sechs und sieben erstellen")
+        XCTAssertGreaterThan(made.changes?.create.count ?? 0, 1)
+        let text = (made.changes?.create.flatMap(\.fields) ?? []).joined(separator: " ")
+        XCTAssertTrue(text.contains("F-Test") || text.contains("Varianz"), text); XCTAssertTrue(text.contains("Ward") || text.contains("Cluster"), text)
+        let other = try await ask("Was steht am Ende der Datei zu Experimenten genau? Zitiere den letzten Abschnitt.")
+        print("LIVE Antwort", other.text)
+        XCTAssertNil(other.text.range(of: "hochlad|nicht geladen|in die Ablage", options: [.regularExpression, .caseInsensitive]), other.text)
+    }
+
     func testSelectedCards() async throws {
         library.go(.deck(try deck("Hauptstädte").id))
         library.selection = Set(try library.search("deck:Hauptstädte", sort: "noteCrt", reverse: false).prefix(3)); library.picked = true
