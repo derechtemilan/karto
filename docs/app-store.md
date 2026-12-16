@@ -76,7 +76,7 @@ Write cards in Karto for Mac, or open existing packages on your iPhone. Karto is
 | Datenschutz | https://hellokarto.app/datenschutz, englisch /en/privacy |
 | Copyright | 2026 Milan Berger |
 | Verschlüsselung | Nur HTTPS, steht in der App (`ITSAppUsesNonExemptEncryption`) |
-| Datenschutzangaben | E-Mail-Adresse und Nutzerkennung, mit der Identität verknüpft, nur für die Funktion der App, kein Tracking. Nur wenn man freiwillig ein Konto anlegt |
+| Datenschutzangaben | E-Mail-Adresse, Name (nur über Google) und Nutzerkennung, mit der Identität verknüpft, nur für die Funktion der App, kein Tracking. Nur wenn man freiwillig ein Konto anlegt |
 | Hinweis an die Prüfung | Konto und Sync sind freiwillig. Zum Ausprobieren ohne eigene Karten: „Beispiel laden“ auf der Startseite. Konto löschen: Konto › Anmelden › Konto löschen |
 
 ## Vor dem Einreichen
