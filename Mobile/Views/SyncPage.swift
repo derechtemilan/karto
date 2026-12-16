@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Einstellungen › Sync: an und aus, Speicherort, Bilder und der aktuelle Stand.
+/// Konto › Sync: an und aus, Speicherort, Bilder und der aktuelle Stand.
 struct SyncPage: View {
     @State private var asksDelete = false
     private let sync = Sync.shared
