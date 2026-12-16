@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Sammelt die Lizenztexte aller Bausteine der iPhone-App in Mobile/Resources/Lizenzen.json.
+"""Sammelt die Lizenztexte aller fremden Bausteine der iPhone-App. Sie stehen in den iOS-Einstellungen unter Karto › Lizenzen.
 
   scripts/lizenzen.py <Ordner von KartoCore>     nach jeder Änderung an den Abhängigkeiten
 """
-import json, pathlib, re, subprocess, sys
+import json, pathlib, plistlib, re, subprocess, sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
 core = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else root / "../KartoCore").resolve()
@@ -14,7 +14,10 @@ used = {tuple(line.split()[:2]) for line in tree.splitlines() if line}
 proc = {"proc-macro2", "quote", "syn", "heck", "unicode-ident"}
 entries, apache = {}, None
 
+short = {"BSD-3-Clause": "BSD", "BSD-3-Clause AND BSD-2-Clause": "BSD", "SIL Open Font License 1.1": "OFL 1.1"}
+
 def add(name, kind, text):
+    kind = short.get(kind, kind)
     key = re.sub(r"\s+", " ", text).strip()
     entry = entries.setdefault(key, {"names": [], "license": kind, "text": text.strip()})
     if name not in entry["names"]: entry["names"].append(name)
@@ -34,11 +37,16 @@ for package in sorted(meta["packages"], key=lambda p: p["name"]):
     for n in chosen: add(name, kinds.get(n, package["license"]), files[n].read_text())
     if "LICENSE-UNICODE" in files: add(name, "Unicode 3.0", files["LICENSE-UNICODE"].read_text())
 add("SQLite", "Public Domain", "SQLite is in the public domain. https://www.sqlite.org/copyright.html")
-for name in ("MathJax", "MingCute Icons"): add(name, "Apache 2.0", apache.read_text())
+for name in ("MathJax", "MingCute"): add(name, "Apache 2.0", apache.read_text())
 add("Lora", "SIL Open Font License 1.1", (root / "Mobile/Resources/Fonts/Lora-OFL.txt").read_text())
-main = ["FSRS", "fsrs", "MathJax", "MingCute Icons", "Lora", "SQLite"]
-result = sorted(entries.values(), key=lambda e: (min((main.index(n) for n in e["names"] if n in main), default=99), e["names"][0].lower()))
-target = root / "Mobile/Resources/Lizenzen.json"
-target.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n")
+result = sorted(entries.values(), key=lambda e: e["names"][0].lower())
+bundle = root / "Mobile/Resources/Settings.bundle"
+def write(name, items):
+    (bundle / name).write_bytes(plistlib.dumps({"StringsTable": "Root", "PreferenceSpecifiers": items}))
+for language, word in (("de", "Lizenzen"), ("en", "Licenses")):
+    (bundle / f"{language}.lproj").mkdir(parents=True, exist_ok=True)
+    (bundle / f"{language}.lproj/Root.strings").write_text(f'"Lizenzen" = "{word}";\n')
+write("Root.plist", [{"Type": "PSChildPaneSpecifier", "Title": "Lizenzen", "File": "Lizenzen"}])
+write("Lizenzen.plist", [{"Type": "PSGroupSpecifier", "Title": ", ".join(e["names"]), "FooterText": e["text"]} for e in result])
 print(len(result), "Texte für", sum(len(e["names"]) for e in result), "Bausteine")
 for e in result: print(" ", e["license"], "|", ", ".join(e["names"]))

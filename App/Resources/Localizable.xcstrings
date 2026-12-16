@@ -10422,26 +10422,6 @@
           }
         }
       }
-    },
-    "Bausteine" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Components"
-          }
-        }
-      }
-    },
-    "Karto ist freie Software. Den Quellcode darfst du lesen, ändern und weitergeben." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Karto is free software. You may read, change and share its source code."
-          }
-        }
-      }
     }
   },
   "version" : "1.0"

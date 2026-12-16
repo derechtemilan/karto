@@ -44,7 +44,7 @@ Anki überträgt Einstellungen nur als Ganzes, das zuletzt geänderte Gerät gew
 
 `Widget/` enthält drei Widgets für den Home-Bildschirm: übrige Karten, Analyse und beides zusammen. Die App hinterlegt ihre Zahlen im gemeinsamen Ordner `group.app.karto`, samt den Zahlen der nächsten Tage.
 
-Vor dem Bauen `./scripts/kartocore.sh` ausführen, das holt KartoCore aus dem Nachbarordner. `./scripts/lizenzen.py` schreibt danach die Lizenztexte für die App neu. Im Schema `KartoMobile` bauen. `KartoKern` ist eine Testfassung mit orangem Icon, die daneben läuft und nur gegen einen Testordner abgleicht. Für ein echtes iPhone `Mobile/Team.xcconfig` mit `DEVELOPMENT_TEAM = …` anlegen.
+Vor dem Bauen `./scripts/kartocore.sh` ausführen, das holt KartoCore aus dem Nachbarordner. `./scripts/lizenzen.py` schreibt danach die Lizenztexte für die iOS-Einstellungen neu. Im Schema `KartoMobile` bauen. `KartoKern` ist eine Testfassung mit orangem Icon, die daneben läuft und nur gegen einen Testordner abgleicht. Für ein echtes iPhone `Mobile/Team.xcconfig` mit `DEVELOPMENT_TEAM = …` anlegen.
 
 ## Bauen
 
