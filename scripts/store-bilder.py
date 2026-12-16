@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Setzt die Bilder für den App Store zusammen: iPhone-Rahmen vor der Landschaft der Website, 1320 × 2868 für 6,9 Zoll.
+"""Setzt die Bilder für den App Store zusammen: iPhone-Rahmen vor der Landschaft der Website, 1320 × 2868 für 6,9 Zoll
+und 1284 × 2778 für 6,5 Zoll.
 
 Quellen liegen in AppStore/quellen: Aufnahmen roh-<de|en>-<1…5>.png vom iPhone 18 Pro mit der Beispielsammlung
 (Vergleich/Beispielsammlung.swift), iphone-rahmen.png und die Landschaften. Braucht Pillow.
@@ -39,4 +40,9 @@ for language, lines in texts.items():
         canvas.alpha_composite(device, (x, y))
         draw = ImageDraw.Draw(canvas)
         draw.multiline_text((size[0] / 2, 360), text, font=font, fill="#ffffff" if dark else "#0e4432", anchor="mm", align="center", spacing=18)
-        canvas.convert("RGB").save(root / "AppStore" / language / f"{i + 1}.png", optimize=True)
+        done = canvas.convert("RGB")
+        done.save(root / "AppStore" / language / f"{i + 1}.png", optimize=True)
+        # Für das Feld „6,5 Zoll“ in App Store Connect: 1284 × 2778, oben und unten fallen je sechs Pixel weg.
+        small = done.resize((1284, 2790), Image.LANCZOS).crop((0, 6, 1284, 2784))
+        folder = root / "AppStore" / f"{language}-6,5-Zoll"; folder.mkdir(exist_ok=True)
+        small.save(folder / f"{i + 1}.png", optimize=True)

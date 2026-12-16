@@ -84,7 +84,7 @@ Write cards in Karto for Mac, or open existing packages on your iPhone. Karto is
 - [ ] Google-Anmeldung: bleibt vorerst (Milan, 16.12.2026). Vor dem Einreichen ausblenden oder „Mit Apple anmelden“ ergänzen (Richtlinie 4.8)
 - [ ] Löschen mit einem Wegwerfkonto einmal echt erproben
 - [x] Datenschutzseite: iPhone-App und Löschen ergänzt, liegt auf `open-source-benchmarks` im Website-Repo, noch nicht online
-- [x] Bilder für 6,9 Zoll: `AppStore/de` und `AppStore/en`, gebaut mit `scripts/store-bilder.py`. Nicht im Repo, weil der iPhone-Rahmen von Apple stammt
+- [x] Bilder für 6,9 Zoll: `AppStore/de` und `AppStore/en`, für das Feld 6,5 Zoll die Ordner mit `-6,5-Zoll`, gebaut mit `scripts/store-bilder.py`. Nicht im Repo, weil der iPhone-Rahmen von Apple stammt
 - [ ] Quellcode der App und von KartoCore öffentlich, der Link unter Lizenzen führt ins Karto-Repo
 - [ ] App in App Store Connect anlegen, Vertriebszertifikat, Hochladen (macht Milan)
 - [ ] Kurzer Blick von jemandem mit Lizenzwissen
