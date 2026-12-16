@@ -2,7 +2,7 @@
 
 Stand 16.12.2026, etwa 12:40 Uhr. Für den nächsten Agenten. Der Plan steht in `PLAN-KERN-MAC.md`, das Verhalten in KartoCore unter `docs/ETAPPE-MAC.md`.
 
-**In einem Satz:** Der Kern und die Testapp sind gebaut, der Vergleich mit Anki ist fast überall ohne Abweichung. Es fehlen zwei kleine Korrekturen, eine Klärung, der iPhone-Test und die Doku.
+**In einem Satz:** Der Kern und die Testapp sind gebaut, der Vergleich mit Anki ist fast überall ohne Abweichung. Es fehlen ein Nachtest, eine Klärung, der iPhone-Test und die Doku.
 
 ## Regeln
 
@@ -18,8 +18,8 @@ Stand 16.12.2026, etwa 12:40 Uhr. Für den nächsten Agenten. Der Plan steht in 
 | Was | Ort | Stand |
 | --- | --- | --- |
 | App | `Karto/.claude/worktrees/kern-mac`, Branch `kern-mac` | Version 1.3.2 aus `main` ist drin |
-| Kern, gesammelt | `KartoCore/.arbeit/mac`, Branch `mac` | `92b1e4f`, 460 Tests bestanden |
-| Kern, Bau-Agent | `KartoCore/.arbeit/mac-a`, Branch `mac-a` | letzte Korrektur **noch nicht eingecheckt**, siehe Offen 1 |
+| Kern, gesammelt | `KartoCore/.arbeit/mac`, Branch `mac` | `279c89f`, enthält die letzte Korrektur. 460 Tests bestanden beim Stand davor, `92b1e4f` |
+| Kern, Bau-Agent | `KartoCore/.arbeit/mac-a`, Branch `mac-a` | gleich wie `mac` |
 | Übrige Branches | `mac-b`, `mac-c`, `mac-d` | ganz in `mac` enthalten, können weg |
 | Ausgangsstand | Marke `mac-basis` in beiden Repos | |
 
@@ -58,7 +58,7 @@ Gemessen mit dem Kern `92b1e4f`. Testsammlungen: 300, 4.000 und 50.000 Karten.
 
 ## Offen, in dieser Reihenfolge
 
-1. **Letzte Korrektur im Kern.** In `mac-a` liegt sie geändert, die Tests liefen dort gerade: `addOcclusion` scheitert, wenn im Typ „Bild abdecken“ ein Feld entfernt wurde, und `textExport` wartet unnötig auf die Platte. Prüfen, einchecken (Bau-Agent), nach `mac` holen, dann `testBearbeiten KARTO_NAMEN=klein KARTO_RUNDEN=200 KARTO_SAAT=4242` und `testTempoBearbeiten` wiederholen.
+1. **Letzte Korrektur nachtesten.** `279c89f` behebt zwei Dinge: `addOcclusion` scheiterte, wenn im Typ „Bild abdecken“ ein Feld entfernt wurde, und `textExport` wartete unnötig auf die Platte. In der App steckt sie noch nicht. `cargo test` im Kern, dann `kern-einsetzen.sh`, dann `testBearbeiten KARTO_NAMEN=klein KARTO_RUNDEN=200 KARTO_SAAT=4242` und `testTempoBearbeiten` wiederholen.
 2. **Widget-Zahlen.** `testSuchen KARTO_NAMEN=klein` weicht um ein bis zwei Karten ab, nachdem der Test einen Suchstapel mit höchstens 20 Karten angelegt hat. Ursache unbekannt. Vermutung: Beide Kerne wählen bei Gleichstand andere Karten. Erst mit `KARTO_SELBST=1` (Anki gegen sich selbst) laufen lassen, dann mit dem Kern vor dem Umbau. In `etappe-7.md` war der Test ohne Abweichung.
 3. **Sync `ak`** zu Ende laufen lassen.
 4. **Alle Mac-Tests** auf dem jetzigen Stand, einmal mit Ankis Kern und einmal mit `TEST_RUNNER_KARTO_KERN=karto`.
