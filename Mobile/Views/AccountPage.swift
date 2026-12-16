@@ -8,6 +8,7 @@ struct AccountPage: View {
     /// false heißt anmelden, true ein neues Konto erstellen.
     @State private var fresh = false
     @State private var asksSignOut = false
+    @State private var asksDelete = false
     @FocusState private var field: Field?
     private enum Field { case email, password }
 
@@ -79,7 +80,17 @@ struct AccountPage: View {
         Form {
             Section { LabeledContent("Angemeldet als", value: session.user.email ?? "") }
             Section { Button("Abmelden", role: .destructive) { asksSignOut = true }.tint(.red).disabled(account.busy) }
+            Section {
+                Button(role: .destructive) { account.problem = nil; asksDelete = true } label: {
+                    HStack { Text("Konto löschen"); Spacer(minLength: 0); if account.busy { ProgressView() } }
+                }
+                .tint(.red).disabled(account.busy)
+            } footer: { if let problem = account.problem { Text(problem).foregroundStyle(Theme.danger) } }
         }
+        .alert("Konto löschen?", isPresented: $asksDelete) {
+            Button("Löschen", role: .destructive) { Task { await account.delete() } }
+            Button("Abbrechen", role: .cancel) {}
+        } message: { Text("Dein Konto wird endgültig gelöscht. Deine Karten und dein Lernstand bleiben auf diesem iPhone.") }
         .confirmationDialog("Abmelden?", isPresented: $asksSignOut, titleVisibility: .visible) {
             Button("Abmelden", role: .destructive) { Task { await account.signOut() } }
         } message: { Text("Deine Karten bleiben auf diesem iPhone.") }

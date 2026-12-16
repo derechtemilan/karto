@@ -10378,6 +10378,50 @@
           }
         }
       }
+    },
+    "Das Konto wurde nicht gelöscht. Bitte versuch es später noch einmal." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your account wasn’t deleted. Please try again later."
+          }
+        }
+      }
+    },
+    "Konto löschen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete account"
+          }
+        }
+      }
+    },
+    "Konto löschen?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete account?"
+          }
+        }
+      }
+    },
+    "Dein Konto wird endgültig gelöscht. Deine Karten und dein Lernstand bleiben auf diesem iPhone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your account will be permanently deleted. Your cards and progress stay on this iPhone."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
