@@ -29,11 +29,18 @@ struct SyncRun: Sendable {
     let place: CollectionPlace
     let media: Bool
     let provider: String
+    /// So viele neue Bilder und Töne lädt ein Abgleich höchstens mit. Sind es mehr, kommen die Karten zuerst und `fetchMedia` holt den Rest. `nil`: immer alle.
+    var patience: Int?
+    /// So viele Dateien gleichzeitig.
+    var lanes = 6
 
     static let keep = 10
     var folder: URL { place.root.appending(path: "Sync") }
     var copy: SyncCopy { SyncCopy(root: folder.appending(path: "server-\(provider)")) }
     var stateFile: URL { folder.appending(path: "zustand-\(provider).json") }
+
+    /// Hier liegt eine Datei, solange sie noch lädt.
+    private var arriving: URL { folder.appending(path: "bilder-\(provider)") }
 
     enum Outcome: Sendable { case done(changed: Bool, warning: String?), needsChoice }
 
@@ -113,6 +120,8 @@ struct SyncRun: Sendable {
         let before = stamp()
 
         var warning: String?
+        let open = self.media ? missingMedia(remote).ready.count : 0, media = self.media && open <= patience ?? .max
+        state.waiting = self.media && !media ? open : nil
         if media { warning = try await prefetch(remote) }
 
         // Ab hier gelten Änderungen auf dem Gerät als übertragen. Bricht es vor dem Hochladen ab, holt der nächste Lauf das nach.
@@ -153,7 +162,7 @@ struct SyncRun: Sendable {
         state.core = core.name
         state.last = Date.now.timeIntervalSince1970
         try save(state)
-        await tidy(remote, newest: Snapshot(name: state.basis ?? "") ?? head)
+        await tidy(remote, newest: Snapshot(name: state.basis ?? "") ?? head, media: media)
         return .done(changed: changed, warning: warning)
     }
 
@@ -313,13 +322,71 @@ struct SyncRun: Sendable {
         }
     }
 
-    /// Legt Dateien bereit, die dieses Gerät noch nicht hat, damit der Server sie ausliefern kann.
-    private func prefetch(_ remote: Remote) async throws -> String? {
+    /// Dateien, die dieses Gerät noch nicht hat. `ready` sind die, die schon in der Cloud liegen, `absent` zählt den Rest.
+    private func missingMedia(_ remote: Remote) -> (ready: [MediaEntry], absent: Int) {
         let local = Set((try? FileManager.default.contentsOfDirectory(atPath: place.media.path)) ?? [])
         let missing = mediaEntries().filter { !local.contains($0.name) && !$0.name.contains("/") }
         let ready = missing.filter { remote.items[$0.blob] != nil }
-        try await forEach(ready) { entry in try await store.download(entry.blob, to: copy.staged.appending(path: entry.name)) }
-        let absent = missing.count - ready.count
+        return (ready, missing.count - ready.count)
+    }
+
+    /// Holt offene Bilder und Töne direkt in den Medienordner, unabhängig vom Abgleich. Jede Datei ist sofort zu sehen, der nächste Abgleich verbucht sie.
+    /// Zuerst kommt, was heute dran ist, das Archiv zuletzt. Nach einem Abbruch geht es mit denen weiter, die noch fehlen.
+    func fetchMedia(_ remote: Remote, progress: @escaping @Sendable (_ done: Int, _ all: Int) -> Void = { _, _ in }) async throws {
+        let order = mediaOrder(), counter = Counter()
+        let todo = Dictionary(grouping: missingMedia(remote).ready, by: \.blob)
+            .map { blob, entries in (blob: blob, names: entries.map(\.name).sorted(), rank: entries.map { order[$0.name] ?? Self.unused }.min() ?? Self.unused) }
+            .sorted { ($0.rank, $0.names[0]) < ($1.rank, $1.names[0]) }
+        guard !todo.isEmpty else { return }
+        try? FileManager.default.removeItem(at: arriving)
+        try FileManager.default.createDirectory(at: arriving, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: arriving) }
+        progress(0, todo.count)
+        await store.prepare(todo.map(\.blob))
+        try await forEach(todo) { item in
+            try Task.checkCancellation()
+            // Erst daneben fertig laden, dann umbenennen. So liegt nie eine halbe Datei im Medienordner.
+            let part = arriving.appending(path: item.blob)
+            try await store.download(item.blob, to: part)
+            for name in item.names {
+                let target = place.media.appending(path: name)
+                // Was inzwischen hier angelegt wurde, bleibt.
+                if !FileManager.default.fileExists(atPath: target.path) { try FileManager.default.linkItem(at: part, to: target) }
+            }
+            try? FileManager.default.removeItem(at: part)
+            progress(await counter.next(), todo.count)
+        }
+    }
+    private actor Counter { var value = 0; func next() -> Int { value += 1; return value } }
+
+    /// Rang jeder Datei, die in einer Karte vorkommt: 0 heute dran, 1 übrige Stapel, 2 Archiv. Gelesen aus der Kopie der Cloud.
+    private static let unused = 3
+    private func mediaOrder() -> [String: Int] {
+        guard let db = try? SQLiteFile(copy.collection, readOnly: true) else { return [:] }
+        let archive = serverSettings().archive ?? 0
+        let rows = (try? db.text("""
+            with root(name) as (select name from decks where id = \(archive)),
+                 old(id) as (select d.id from decks d, root where d.id = \(archive) or substr(d.name, 1, length(root.name) + 1) = root.name || char(31))
+            select min(case when coalesce(nullif(c.odid, 0), c.did) in (select id from old) then 2
+                            when c.queue in (1, 3) or (c.queue = 2 and c.due <= (strftime('%s', 'now') - (select crt from col)) / 86400) then 0 else 1 end), n.flds
+            from notes n join cards c on c.nid = n.id where n.flds like '%src=%' or n.flds like '%[sound:%' group by n.id
+            """)) ?? []
+        var order: [String: Int] = [:]
+        for row in rows {
+            guard row.count == 2, let rank = row[0].flatMap({ Int($0) }), let text = row[1] else { continue }
+            for match in text.matches(of: /src\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))|\[sound:([^\]]+)\]/) {
+                guard let raw = match.1 ?? match.2 ?? match.3 ?? match.4 else { continue }
+                let plain = String(raw).replacingOccurrences(of: "&amp;", with: "&")
+                for name in [plain, plain.removingPercentEncoding ?? plain] { order[name] = min(order[name] ?? rank, rank) }
+            }
+        }
+        return order
+    }
+
+    /// Lädt, was noch fehlt, und sagt, wenn etwas auch in der Cloud noch nicht angekommen ist.
+    private func prefetch(_ remote: Remote) async throws -> String? {
+        try await fetchMedia(remote)
+        let absent = missingMedia(remote).absent
         return absent > 0 ? L("\(absent) Dateien sind noch nicht in der Cloud angekommen") : nil
     }
 
@@ -334,11 +401,11 @@ struct SyncRun: Sendable {
         }
     }
 
-    /// Bis zu sechs Übertragungen gleichzeitig.
+    /// Mehrere Übertragungen gleichzeitig, siehe `lanes`.
     private func forEach<T: Sendable>(_ items: [T], _ work: @escaping @Sendable (T) async throws -> Void) async throws {
         try await withThrowingTaskGroup(of: Void.self) { group in
             var iterator = items.makeIterator()
-            for _ in 0..<6 { if let item = iterator.next() { group.addTask { try await work(item) } } }
+            for _ in 0..<lanes { if let item = iterator.next() { group.addTask { try await work(item) } } }
             while try await group.next() != nil {
                 if let item = iterator.next() { group.addTask { try await work(item) } }
             }
@@ -348,7 +415,7 @@ struct SyncRun: Sendable {
     // MARK: Aufräumen
 
     /// Alte Stände und nicht mehr benutzte Dateien entfernen. Fehler hier stören den Sync nicht.
-    private func tidy(_ remote: Remote, newest: Snapshot?) async {
+    private func tidy(_ remote: Remote, newest: Snapshot?, media: Bool) async {
         guard let newest else { return }
         for old in remote.snapshots where old.gen <= newest.gen - Self.keep { try? await store.delete(old.name) }
         guard media else { return }

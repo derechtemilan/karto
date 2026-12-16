@@ -30,7 +30,7 @@ targetTemplates:
     info:
       properties:
         CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "1"
+        CFBundleVersion: "2"
         CFBundleDevelopmentRegion: de
         CFBundleLocalizations: [de, en]
         # Zeigt die Sprachwahl in den iOS-Einstellungen immer, auch wenn das iPhone nur eine Sprache kennt.
@@ -39,6 +39,8 @@ targetTemplates:
         LSApplicationCategoryType: public.app-category.education
         # Nur HTTPS und Prüfsummen, keine eigene Verschlüsselung.
         ITSAppUsesNonExemptEncryption: false
+        # Bilder aus der Cloud laden auch weiter, wenn man Karto verlässt.
+        BGTaskSchedulerPermittedIdentifiers: [$(PRODUCT_BUNDLE_IDENTIFIER).bilder.*]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         LSSupportsOpeningDocumentsInPlace: false
         CFBundleDocumentTypes:
@@ -102,7 +104,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.karto.mac
-        MARKETING_VERSION: "1.2.1"
+        MARKETING_VERSION: "1.3.2"
         SWIFT_VERSION: "5.10"
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
@@ -150,7 +152,7 @@ targets:
         PRODUCT_NAME: Karto Kern
         PRODUCT_MODULE_NAME: Karto
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KARTO_KERN KARTO_TESTFASSUNG"
-        MARKETING_VERSION: "1.2.1"
+        MARKETING_VERSION: "1.3.2"
         SWIFT_VERSION: "5.10"
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
@@ -228,7 +230,7 @@ targets:
       properties:
         CFBundleDisplayName: Karto
         CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "1"
+        CFBundleVersion: "2"
         CFBundleDevelopmentRegion: de
         CFBundleLocalizations: [de, en]
         UIAppFonts: [Lora-Bold.ttf]

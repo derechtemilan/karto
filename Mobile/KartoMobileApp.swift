@@ -25,7 +25,7 @@ struct KartoMobileApp: App {
             Group {
                 if let library {
                     HomeView().environment(library).environment(flow)
-                        .onAppear { Sync.shared.attach(library) }
+                        .onAppear { Sync.shared.background = { BackgroundLoad.start() }; Sync.shared.attach(library) }
                         .task(id: library.quietRevision) { if library.session == nil { await WidgetFeed.update(library) } }
                         // Nach einer Lernrunde gleich abgleichen.
                         .onChange(of: library.session == nil) { _, ended in if ended { Task { await Sync.shared.now(quiet: true) } } }

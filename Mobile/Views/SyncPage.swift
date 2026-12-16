@@ -34,7 +34,7 @@ struct SyncPage: View {
                 HStack(spacing: 10) {
                     Text(sync.summary).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
-                    if sync.running { ProgressView() }
+                    if sync.running || sync.pictures != nil { ProgressView() }
                 }
                 Button("Jetzt synchronisieren") { Task { await sync.now() } }
                     .disabled(!sync.enabled || sync.running || sync.unavailable != nil)

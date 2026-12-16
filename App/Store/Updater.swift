@@ -21,6 +21,9 @@ final class Updater {
 
     private(set) var phase = Phase.idle
     @ObservationIgnored weak var library: Library?
+    private static let pause: TimeInterval = 3600
+    @ObservationIgnored private var clock: Task<Void, Never>?
+    @ObservationIgnored private var looked = Date.distantPast
 
     static var current: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
     /// `KARTO_UPDATES` zeigt beim Testen auf eine eigene Datei. Die Signatur wird trotzdem geprüft.
@@ -45,7 +48,7 @@ final class Updater {
 
     // MARK: Suchen
 
-    /// Beim Start: meldet, ob das letzte Update geklappt hat, und sucht höchstens einmal am Tag.
+    /// Beim Start: meldet, ob das letzte Update geklappt hat, und sucht jedes Mal. Danach sucht Karto jede Stunde, solange es offen ist.
     func start(_ library: Library) {
         self.library = library
         if let wanted = UserDefaults.standard.string(forKey: "updateTo") {
@@ -53,13 +56,28 @@ final class Updater {
             if wanted == Self.current { library.toast = L("Karto \(wanted) ist eingesetzt") }
             else { library.errorMessage = L("Das Update auf \(wanted) ließ sich nicht einsetzen. Es läuft weiter Version \(Self.current).") }
         }
-        checkDaily()
+        look()
+        clock?.cancel()
+        clock = Task { [weak self] in
+            while true {
+                do { try await Task.sleep(for: .seconds(Self.pause)) } catch { return }
+                self?.look()
+            }
+        }
     }
 
-    func checkDaily() {
-        let last = UserDefaults.standard.double(forKey: "updateChecked")
-        guard library != nil, phase == .idle, abs(Date.now.timeIntervalSince1970 - last) > 86_400 else { return }
-        Task { await check(quiet: true) }
+    /// Sucht still. Ließ sich ein gefundenes Update nicht laden, versucht Karto es hier noch einmal.
+    private func look() {
+        guard library != nil else { return }
+        looked = .now
+        guard case .found = phase else { Task { await check(quiet: true) }; return }
+        if case .update = library?.sheet { return }
+        load(quiet: true)
+    }
+
+    /// Wenn Karto wieder nach vorn kommt, zum Beispiel nach dem Aufklappen des Macs.
+    func lookAgain() {
+        if abs(looked.timeIntervalSinceNow) > Self.pause { look() }
     }
 
     /// Der Knopf im Menü: sucht oder zeigt, was schon gefunden ist.
@@ -85,8 +103,6 @@ final class Updater {
                 if quiet { load(quiet: true) } else { library?.sheet = .update }
             } else {
                 phase = .idle
-                // Solange ein Update aussteht, sucht Karto bei jedem Start wieder.
-                UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "updateChecked")
                 if !quiet { library?.toast = L("Karto \(Self.current) ist aktuell") }
             }
         } catch {

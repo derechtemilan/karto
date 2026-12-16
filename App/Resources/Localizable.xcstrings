@@ -10443,6 +10443,46 @@
         }
       }
     },
+    "Bilder und Audio: %lld von %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Images and audio: %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Karto lädt deine Bilder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karto is loading your images"
+          }
+        }
+      }
+    },
+    "Lernen kannst du schon" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can already study"
+          }
+        }
+      }
+    },
+    "%lld von %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld"
+          }
+        }
+      }
+    },
     "Abgebrochen" : {
       "extractionState" : "manual",
       "localizations" : {

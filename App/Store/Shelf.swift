@@ -116,14 +116,16 @@ final class Shelf {
     // MARK: Auswahl für den Agenten
 
     /// Seiten für eine Frage. Kleine Ablagen gehen ganz mit, aus großen nur die passenden Seiten.
-    /// Nennt die Frage eine Datei beim Namen, kommt genau diese so vollständig wie möglich mit.
-    func pick(_ question: String, from files: [ShelfFile], all: Bool = true, budget: Int = 60_000) async -> ShelfPick {
+    /// Nennt die Frage Dateien beim Namen oder mit Nummer, kommen genau diese so vollständig wie möglich mit.
+    /// `context` hilft nur beim Suchen, zum Beispiel der Inhalt der offenen Karte.
+    func pick(_ question: String, context: String = "", from files: [ShelfFile], all: Bool = true, budget: Int = 60_000) async -> ShelfPick {
         guard !files.isEmpty else { return ShelfPick() }
-        let content = files.map { ($0, pages(of: $0)) }
-        let chosen = named(in: question, files), spread = chosen == nil && Self.meansAll(question)
+        let chosen = named(in: question, context, files, all: all), spread = !chosen.isEmpty || Self.meansAll(question)
+        let content = (chosen.isEmpty ? files : chosen).map { ($0, pages(of: $0)) }
+        let question = context.isEmpty ? question : question + "\n" + context
         return await Task.detached(priority: .userInitiated) {
             let images = Set(content.filter(\.0.isImage).map(\.0.nr))
-            var pick = ShelfPick(files: files), room = chosen == nil && !spread ? budget : 200_000
+            var pick = ShelfPick(files: files), room = spread ? 200_000 : budget
             let text = Dictionary(uniqueKeysWithValues: content.map { ($0.0.nr, $0.1) })
             func take(_ nr: Int, _ number: Int) -> Bool {
                 guard let page = text[nr]?[safe: number - 1], !page.isEmpty || images.contains(nr), !pick.pages.contains(where: { $0.file == nr && $0.number == number }) else { return true }
@@ -132,9 +134,7 @@ final class Shelf {
                 pick.pages.append(.init(file: nr, number: number, text: page)); return true
             }
             let total = content.reduce(0) { $0 + $1.1.reduce(0) { $0 + $1.count } }
-            if let chosen {
-                for number in 1...max(1, chosen.pages) where !take(chosen.nr, number) { pick.cut = true; break }
-            } else if spread ? total <= room : all && total <= budget {
+            if spread ? total <= room : all && total <= budget {
                 for (file, pages) in content { for number in pages.indices { _ = take(file.nr, number + 1) } }
             } else if spread {
                 // Passt nicht alles hinein, kommt aus jeder Datei gleichmäßig etwas mit, vom Anfang bis zum Ende.
@@ -162,11 +162,12 @@ final class Shelf {
         ["allen unterlagen", "alle unterlagen", "meinen unterlagen", "meine unterlagen", "allen dokumenten", "alle dokumente", "ganzen ablage", "ganze ablage",
          "all files", "all my files", "my files", "all documents", "all my documents", "my documents"].contains(where: question.lowercased().contains)
     }
-    /// Nennt die Frage eine Datei beim Namen, ist genau diese gemeint.
-    private func named(in question: String, _ files: [ShelfFile]) -> ShelfFile? {
-        let question = question.lowercased()
-        let hits = files.filter { question.contains("„\($0.title.lowercased())“") || question.contains("“\($0.title.lowercased())”") || ($0.title.count > 3 && question.contains($0.title.lowercased())) }
-        return hits.max { $0.title.count < $1.title.count }
+    private func named(in question: String, _ context: String, _ files: [ShelfFile], all: Bool) -> [ShelfFile] {
+        let titles = ShelfNaming.titles(in: question + "\n" + context, files)
+        guard titles.isEmpty else { return titles }
+        let numbered = ShelfNaming.numbered(in: question, files)
+        // Über alle Stapel hinweg gibt es oft mehrere Kapitel 6. Dann entscheidet die Suche.
+        return all || Set(numbered.map(\.deck)).count == 1 ? numbered : []
     }
 }
 
@@ -181,9 +182,10 @@ struct ShelfPick: Sendable, Equatable {
     var prompt: String {
         guard !files.isEmpty else { return "" }
         func safe(_ text: String) -> String { text.replacingOccurrences(of: "<", with: "‹").replacingOccurrences(of: ">", with: "›").replacingOccurrences(of: "\"", with: "'") }
-        let list = files.map { "Q\($0.nr): \(safe($0.name)), \($0.detail)" }.joined(separator: "\n")
+        let sent = Dictionary(grouping: pages, by: \.file).mapValues(\.count)
+        let list = files.map { "Q\($0.nr): \(safe($0.name)), \($0.detail), \(sent[$0.nr].map { "davon \($0) hier" } ?? "hier nicht dabei")" }.joined(separator: "\n")
         let body = pages.map { "<seite quelle=\"Q\($0.file):\($0.number)\">\n\($0.text.isEmpty ? "Bild ohne lesbaren Text" : safe($0.text))\n</seite>" }.joined(separator: "\n")
-        let hint = cut ? "\nNicht alle Seiten sind dabei, nur eine Auswahl." : ""
+        let hint = cut || sent.count < files.count ? "\nAlle genannten Dateien liegen vollständig in der Ablage. Hier steht nur die Auswahl, die Karto für diesen Auftrag mitgeschickt hat." : ""
         return "<ablage>\n\(list)\(hint)\n\(body)\n</ablage>"
     }
 }
@@ -280,13 +282,13 @@ extension Library {
     /// Passende Seiten zu einem Auftrag. Bei einer offenen Karte zählt auch ihr Inhalt, sonst sagt „Erkläre das“ zu wenig.
     func shelfPick(_ text: String, focus: AgentFocus) async -> ShelfPick {
         let (files, all) = shelfFiles(for: focus)
-        var question = text
+        var context = ""
         switch focus {
-        case .card(let id): question += "\n" + (note(id)?.fields.map(\.plain).joined(separator: "\n") ?? "")
-        case .cards(let ids): question += "\n" + noteIDs(for: ids.prefix(20)).compactMap { note($0)?.fields.map(\.plain).joined(separator: "\n") }.joined(separator: "\n")
-        case .deck(let id): question += "\n" + (deck(id)?.name ?? "")
+        case .card(let id): context = (note(id)?.fields.map(\.plain).joined(separator: "\n") ?? "")
+        case .cards(let ids): context = noteIDs(for: ids.prefix(20)).compactMap { note($0)?.fields.map(\.plain).joined(separator: "\n") }.joined(separator: "\n")
+        case .deck(let id): context = (deck(id)?.name ?? "")
         default: break
         }
-        return await shelf.pick(question, from: files, all: all)
+        return await shelf.pick(text, context: context, from: files, all: all)
     }
 }

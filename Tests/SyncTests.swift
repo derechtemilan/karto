@@ -179,6 +179,76 @@ class SyncTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: phone.mediaFolder.appending(path: name)), Data("bilddaten".utf8))
     }
 
+    /// Viele neue Bilder: Die Karten kommen sofort, die Bilder danach. Ein Abbruch kostet nur die Dateien, die noch fehlten.
+    func testCardsDoNotWaitForManyPictures() async throws {
+        let mac = try makeDevice("aaaa"), phone = try makeDevice("bbbb")
+        try add("Bilder", to: mac)
+        for i in 0..<30 { XCTAssertNotNil(mac.addMedia(Data("bild \(i)".utf8), name: "bild\(i).png")) }
+        try await sync(mac)
+        func pictures() -> Int { ((try? FileManager.default.contentsOfDirectory(atPath: phone.mediaFolder.path)) ?? []).filter { $0.hasPrefix("bild") }.count }
+        let store = Patchy(FolderStore(folder: cloud))
+        func pass(_ patience: Int?) async throws -> SyncState {
+            let run = SyncRun(core: phone.core, store: store, place: phone.place, media: true, provider: "ordner", patience: patience)
+            var state = run.loadState()
+            let remote = try await run.look(), start = Date.now.timeIntervalSince1970
+            _ = run.verify(remote, &state)
+            guard case .done(_, nil) = try await run.merge(remote, &state, choice: nil, start: start) else { XCTFail("Auswahl oder Warnung nicht erwartet"); return state }
+            phone.reload()
+            return run.loadState()
+        }
+        let first = try await pass(20)
+        XCTAssertEqual(first.waiting, 30); XCTAssertEqual(try fronts(phone), ["Bilder"]); XCTAssertEqual(pictures(), 0); XCTAssertEqual(store.media, 0)
+
+        // Nach zwölf Dateien reißt die Verbindung ab. Zwischendurch lernt man und gleicht noch einmal ab.
+        let run = SyncRun(core: phone.core, store: store, place: phone.place, media: true, provider: "ordner")
+        store.limit = 12
+        do { try await run.fetchMedia(try await run.look()); XCTFail("Hätte abbrechen müssen") } catch {}
+        store.limit = .max
+        XCTAssertEqual(pictures(), 12, "Geladene Bilder sind gleich zu sehen")
+        try add("Unterwegs", to: phone)
+        let second = try await pass(5)
+        XCTAssertEqual(second.waiting, 18); XCTAssertEqual(pictures(), 12)
+
+        let counted = Seen()
+        try await run.fetchMedia(try await run.look()) { done, all in counted.note(done, all) }
+        XCTAssertEqual(store.media, 30, "Keine Datei wird zweimal geladen"); XCTAssertEqual(counted.last?.1, 18); XCTAssertEqual(counted.last?.0, 18)
+        let third = try await pass(20)
+        XCTAssertNil(third.waiting); XCTAssertEqual(pictures(), 30); XCTAssertEqual(store.media, 30)
+        XCTAssertEqual(try Data(contentsOf: phone.mediaFolder.appending(path: "bild7.png")), Data("bild 7".utf8))
+
+        // Der Mac bekommt die Karte von unterwegs, und seine Bilder bleiben.
+        try await sync(mac); try await sync(phone); try await sync(mac)
+        XCTAssertEqual(try fronts(mac), ["Bilder", "Unterwegs"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: mac.mediaFolder.path).filter { $0.hasPrefix("bild") }.count, 30); XCTAssertEqual(pictures(), 30)
+    }
+
+    /// Zuerst die Bilder der Karten, die heute dran sind, dann die übrigen, dann das Archiv, zuletzt was in keiner Karte vorkommt.
+    func testPicturesOfDueCardsComeFirstAndTheArchiveLast() async throws {
+        let mac = try makeDevice("aaaa"), phone = try makeDevice("bbbb")
+        for name in ["a-frei.png", "b-archiv.png", "c-neu.png", "d & heute.png"] { XCTAssertNotNil(mac.addMedia(Data(name.utf8), name: name)) }
+        try add("<img src=\"b-archiv.png\">", to: mac, deck: "Alt")
+        try add("<img src='c-neu.png'>", to: mac, deck: "Neues")
+        try add("<img src=\"d &amp; heute.png\">", to: mac, deck: "Heute")
+        mac.archive(try XCTUnwrap(mac.flatDecks.first { $0.path == "Alt" }))
+        let session = ReviewSession(library: mac, deckID: try XCTUnwrap(mac.flatDecks.first { $0.path == "Heute" }).id)
+        mac.session = session; session.revealNow(); session.answer(.again); mac.session = nil
+        XCTAssertNil(mac.errorMessage)
+        try await sync(mac)
+
+        let store = Patchy(FolderStore(folder: cloud))
+        let run = SyncRun(core: phone.core, store: store, place: phone.place, media: true, provider: "ordner", patience: 0, lanes: 1)
+        var state = run.loadState(), order: [String] = []
+        let remote = try await run.look()
+        _ = try await run.merge(remote, &state, choice: nil, start: Date.now.timeIntervalSince1970)
+        for _ in 0..<4 {
+            let before = Set(try FileManager.default.contentsOfDirectory(atPath: phone.mediaFolder.path))
+            store.limit = store.media + 1
+            do { try await run.fetchMedia(remote) } catch {}
+            order += Set(try FileManager.default.contentsOfDirectory(atPath: phone.mediaFolder.path)).subtracting(before).sorted()
+        }
+        XCTAssertEqual(order, ["d & heute.png", "c-neu.png", "b-archiv.png", "a-frei.png"])
+    }
+
     /// Ein großer Import: 10.000 Karten gehen einmal ganz hoch, danach nur noch die Änderungen.
     func testTenThousandCards() async throws {
         let mac = try makeDevice("aaaa"), phone = try makeDevice("bbbb")
@@ -247,4 +317,26 @@ private final class Blind: CloudStore, @unchecked Sendable {
     func download(_ name: String, to file: URL) async throws { try await inner.download(name, to: file) }
     func upload(_ file: URL, as name: String) async throws { try await inner.upload(file, as: name) }
     func delete(_ name: String) async throws { try await inner.delete(name) }
+}
+
+/// Ein Speicher, der nach einer Zahl von Bildern keine mehr liefert.
+private final class Patchy: CloudStore, @unchecked Sendable {
+    private let inner: FolderStore, lock = NSLock()
+    private var loaded = 0
+    var limit = Int.max
+    var media: Int { lock.withLock { loaded } }
+    init(_ inner: FolderStore) { self.inner = inner }
+    func list() async throws -> [CloudItem] { try await inner.list() }
+    func download(_ name: String, to file: URL) async throws {
+        if name.hasPrefix("m-") { try lock.withLock { if loaded >= limit { throw URLError(.networkConnectionLost) }; loaded += 1 } }
+        try await inner.download(name, to: file)
+    }
+    func upload(_ file: URL, as name: String) async throws { try await inner.upload(file, as: name) }
+    func delete(_ name: String) async throws { try await inner.delete(name) }
+}
+private final class Seen: @unchecked Sendable {
+    private let lock = NSLock()
+    private var top: (Int, Int)?
+    var last: (Int, Int)? { lock.withLock { top } }
+    func note(_ done: Int, _ all: Int) { lock.withLock { if done >= top?.0 ?? 0 { top = (done, all) } } }
 }

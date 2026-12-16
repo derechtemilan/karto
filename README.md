@@ -43,6 +43,8 @@ Archivierte Stapel zählen nirgends mit. Archivieren: Titel einer Karte gedrück
 
 Prüfungstermin und Lernzeit stehen auf der Seite eines Stapels, die Lernzeit auch im Menü beim Lernen. Die Lernzeit gilt nur auf diesem iPhone.
 
+Sind viele Bilder und Töne neu, gleicht Karto erst die Karten ab und lädt die Dateien danach, zuerst für Karten, die heute dran sind, das Archiv zuletzt (`SyncRun.fetchMedia`). Auf dem iPhone läuft das über `Mobile/BackgroundLoad.swift` auch im Hintergrund weiter. Nach einem Abbruch fehlen nur die Dateien, die noch nicht da waren.
+
 Anki überträgt Einstellungen nur als Ganzes, das zuletzt geänderte Gerät gewinnt. `SyncRun` führt Archiv und Termine deshalb nach jedem Abgleich einzeln zusammen.
 
 `Widget/` enthält drei Widgets für den Home-Bildschirm: übrige Karten, Analyse und beides zusammen. Die App hinterlegt ihre Zahlen im gemeinsamen Ordner `group.app.karto`, samt den Zahlen der nächsten Tage.
@@ -62,7 +64,7 @@ Icons: `scripts/import-icons.py` übernimmt MingCute-Symbole.
 
 Tests: `xcodebuild test -project Karto.xcodeproj -scheme Karto`, für das iPhone `-scheme KartoMobile` mit einem Simulator als Ziel, und `swift test` in `Packages/AnkiCore`.
 
-Veröffentlichen: `./scripts/publish.sh 1.1 "- Neue Ablage"` setzt die Version, baut und notarisiert die DMG und stellt sie als Release auf GitHub. Karto sucht dort einmal am Tag und über „Nach Updates suchen“ im Profilmenü. Seit 1.2.1 lädt es ein gefundenes Update von selbst und zeigt über dem Profil ein Banner, ein Klick startet neu. Eingesetzt wird nur, was mit demselben Developer-ID-Zertifikat signiert ist.
+Veröffentlichen: `./scripts/publish.sh 1.1 "- Neue Ablage"` setzt die Version, baut und notarisiert die DMG und stellt sie als Release auf GitHub. Karto sucht dort bei jedem Start und danach jede Stunde und über „Nach Updates suchen“ im Profilmenü. Seit 1.2.1 lädt es ein gefundenes Update von selbst und zeigt über dem Profil ein Banner, ein Klick startet neu. Eingesetzt wird nur, was mit demselben Developer-ID-Zertifikat signiert ist.
 
 Texte: Der deutsche Text ist der Schlüssel, die Übersetzung steht in `App/Resources/Localizable.xcstrings`. Neue Texte brauchen dort einen englischen Eintrag, im Code stehen sie in `L("…")`, wenn sie als String weitergereicht werden.
 
