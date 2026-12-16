@@ -17,7 +17,7 @@ Gemessen am 16.12.2026 am Mac. Er ersetzt die zwei Wochen Probelauf auf einer ec
 | Zufallsauswahl, Chi-Quadrat mit 3.000 Ziehungen (Grenze 98,4) | Auswahl 57,2, erste Karte 49,8 | bestanden, Anki 76,2 und 48,7 |
 | Sync, neue zufällige Abläufe | 308 | 0 |
 
-**Höchstabstand nach „Nochmal“:** Ohne Schritte nach einem Fehler und mit FSRS überschreitet Ankis Kern den eingestellten Höchstabstand, KartoCore hält ihn ein. Der Test prüft das bei jeder der 174 Stellen. Ob es so bleibt, entscheidet Milan.
+**Höchstabstand nach „Nochmal“:** Ohne Schritte nach einem Fehler und mit FSRS überschreitet Ankis Kern den eingestellten Höchstabstand, KartoCore hält ihn ein. Der Test prüft das bei jeder der 174 Stellen. Das bleibt so (Entscheidung von Milan, 16.12.2026).
 
 **Gefunden und behoben** (KartoCore, Branch `import-tags`, `ec906f3`): Beim Import galt die Schreibweise der Schlagwörter aus dem Paket statt der vorhandenen. Außerdem stand `templates.usn` nach dem Heben alter Dateien auf −1 statt 0, ohne Folgen.
 
