@@ -1,6 +1,6 @@
 # Eigener Kern für das iPhone: Plan
 
-Stand 16.12.2026. Etappe 0 bis 6 sind umgesetzt, Ergebnisse in `docs/messungen/`. Etappe 0 bis 5 sind auf Mac und iPhone gemessen, offen ist die Messung von Etappe 6 auf dem iPhone. Von Etappe 7 ist die Umstellung der iPhone-App fertig. Keine Rechtsberatung.
+Stand 16.12.2026. Etappe 0 bis 6 sind umgesetzt, Ergebnisse in `docs/messungen/`. Alle sind auf Mac und iPhone gemessen, kein Wert liegt über der Grenze. Von Etappe 7 ist die Umstellung der iPhone-App fertig. Keine Rechtsberatung.
 
 ## Ziel
 

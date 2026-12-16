@@ -21,4 +21,4 @@ Gemessen am 16.12.2026 am Mac. Er ersetzt die zwei Wochen Probelauf auf einer ec
 
 **Gefunden und behoben** (KartoCore, Branch `import-tags`, `ec906f3`): Beim Import galt die Schreibweise der Schlagwörter aus dem Paket statt der vorhandenen. Außerdem stand `templates.usn` nach dem Heben alter Dateien auf −1 statt 0, ohne Folgen.
 
-**Offen:** Sync-Tempo auf dem iPhone. Beim Sync kann eine Notiz `Wichtig` tragen, während die Liste `wichtig` führt. Das hat nur Folgen für die Anzeige des Schlagworts.
+**Offen:** Beim Sync kann eine Notiz `Wichtig` tragen, während die Liste `wichtig` führt. Das hat nur Folgen für die Anzeige des Schlagworts.

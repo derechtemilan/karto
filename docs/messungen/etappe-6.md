@@ -2,7 +2,30 @@
 
 Gemessen am 15.12.2026. `KartoCore` führt die Sammlung direkt mit der Kopie aus der Cloud zusammen, ohne Ankis Sync-Server. Speicherort, Dateiaufbau und Dateinamen in der Cloud sind unverändert. Die orange App gleicht nur gegen einen Testordner ab, die echte Cloud bleibt bis Etappe 7 unberührt.
 
-**Offen: die Messung auf dem iPhone 14 Pro.**
+## Tempo und Speicher auf dem iPhone 14 Pro
+
+Gemessen am Morgen des 16.12.2026 mit der fertigen Fassung (KartoCore `import-tags`), je drei Läufe abwechselnd, Median. Debug-Bau der App, der Kern jeweils optimiert. Je Zelle Anki / KartoCore, Zeiten in ms. Der Sync läuft gegen einen Ordner auf dem Gerät, ohne Netz.
+
+| | 4.000 Karten | 50.000 Karten |
+| --- | --- | --- |
+| Stapel laden | 0,8 / 0,2 | 9,6 / 1,0 |
+| Widerrufen | 1,6 / 0,8 | 10,6 / 1,6 |
+| Bewerten bis zur nächsten Karte | 1,6 / 0,8 | 10,6 / 1,7 |
+| Widgets berechnen | 12,6 / 4,1 | 151,5 / 29,4 |
+| Statistik | 6,6 / 3,6 | 78,1 / 22,5 |
+| Suche nach allen Karten | 1,7 / 2,5 | 26,8 / 14,6 |
+| Sync nach einer kleinen Änderung | 445,9 / 49,3 | 776,7 / 455,8 |
+| Erster Sync | 528,3 / 88,4 | 1668,5 / 981,4 |
+| Sammlung öffnen | 3,3 / 2,7 | 12,9 / 7,6 |
+| Suche nach fälligen Karten | 0,7 / 0,9 | 10,4 / 6,5 |
+| Sammlung importieren | 76,1 / 44,6 | 326,3 / 294,7 |
+| Suche nach einem Wort | 1,0 / 1,2 | 11,8 / 10,9 |
+| Lernen starten | 8,2 / 7,4 | 7,5 / 7,4 |
+| Speicher beim Einlesen (MB) | 44,5 / 43,8 | 74,9 / 75,2 |
+| Speicher beim Lernen (MB) | 49,6 / 46,4 | 81,5 / 78,0 |
+| Speicher bei der Statistik (MB) | 50,6 / 47,6 | 188,3 / 85,1 |
+
+Kein Wert liegt über der Grenze. Langsamer sind nur drei Suchen bei 4.000 Karten, um höchstens eine Millisekunde. Die App-Tests bestehen auf dem Gerät (8 von 8).
 
 ## Qualität
 
