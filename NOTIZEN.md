@@ -1,6 +1,6 @@
 # Notizen für die nächste Runde
 
-Gesammelt am 14.12.2026. Der Umbauplan dazu steht in [PLAN.md](PLAN.md).
+Gesammelt am 14.12.2026 und seitdem umgesetzt, auch Runde 3. Die Notizen bleiben als Archiv stehen und beschreiben den Stand von damals. Was entschieden wurde, steht in [PLAN.md](PLAN.md).
 
 ## 1. Hover und Verständlichkeit
 - Im Lernmodus ist unklar, was die Zahlen oben rechts (z. B. 17, 3, 0) und der Pfeil bedeuten.
@@ -89,7 +89,7 @@ Nicht übernehmen: Punkt-Trennungen und Erklärsätze aus der Nutzungskarte.
 
 ---
 
-# Runde 3 (gesammelt am 14.12.2026, noch nicht umgesetzt)
+# Runde 3 (gesammelt und umgesetzt am 14.12.2026)
 
 Die Screenshots stammen aus einem Zwischenstand von 19:00 Uhr, nicht aus der letzten Version.
 

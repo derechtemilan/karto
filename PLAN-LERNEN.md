@@ -1,6 +1,6 @@
 # Interaktiv lernen mit KI: Plan
 
-Stand 15.12.2026. Etappe 1 und 3 sind umgesetzt, der Rest wartet auf Freigabe. Gestaltung nach den Regeln in [PLAN.md](PLAN.md).
+Stand 16.12.2026. Etappe 1 und 3 sind umgesetzt und veröffentlicht, Etappe 2, 4 und 5 warten auf Freigabe. Gestaltung nach den Regeln in [PLAN.md](PLAN.md).
 
 ## Ziel
 
@@ -146,11 +146,11 @@ Termin, Timer und Ablage sind auf dem Mac fertig. Beim Bauen entschieden:
 - Dokumente eines Kapitels erscheinen auch im Überstapel. Die Ablage zeigt höchstens 10, der Rest klappt auf.
 - Karten lassen sich aus einem oder aus allen Dokumenten erstellen.
 
-Offen: Die iPhone-App kennt Termin, Timer und Ablage noch nicht.
+Die iPhone-App hat Termin und Lernzeit auch. Die Ablage gibt es nur auf dem Mac.
 
 ## iPhone
 
-Termin, Timer und Freihändig ohne KI gehen dort auch. Prüfen und Gespräch nicht, weil der Agent über Programme auf dem Mac läuft. Gerade unterwegs wäre das aber am schönsten. Nach Etappe 4 lohnt ein Versuch mit Apples Modell direkt auf dem Gerät, geprüft mit denselben 40 Testantworten.
+Termin und Lernzeit sind dort umgesetzt, Freihändig ohne KI ginge auch. Prüfen und Gespräch nicht, weil der Agent über Programme auf dem Mac läuft. Gerade unterwegs wäre das aber am schönsten. Nach Etappe 4 lohnt ein Versuch mit Apples Modell direkt auf dem Gerät, geprüft mit denselben 40 Testantworten.
 
 ## Nicht dabei
 
