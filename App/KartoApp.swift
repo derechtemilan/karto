@@ -122,7 +122,7 @@ struct KartoCommands: Commands {
             Button("Karten verwalten") { if let id = library.currentDeckID { library.go(.manage(id)) } }.keyboardShortcut("k", modifiers: [.command, .shift]).disabled(library.currentDeckID == nil)
             Button("Optionen") { if let id = library.currentDeckID { library.go(.options(id)) } }
                 .keyboardShortcut("o", modifiers: [.command, .shift]).disabled(library.currentDeckID == nil)
-            Button("Notiztypen") { library.sheet = .noteTypes }
+            Button("Notiztypen") { library.sheet = .noteTypes() }
         }
     }
 

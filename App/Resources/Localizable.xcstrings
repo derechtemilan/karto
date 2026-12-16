@@ -6794,6 +6794,17 @@
         }
       }
     },
+    "Notiztypen verwalten" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage note types"
+          }
+        }
+      }
+    },
     "Nur erinnern" : {
       "extractionState" : "manual",
       "localizations" : {

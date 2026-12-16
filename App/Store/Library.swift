@@ -23,7 +23,7 @@ enum Sheet: Identifiable {
     case customStudy(Int64)
     case exam(Int64)
     case shelf(file: Int, page: Int)
-    case noteTypes
+    case noteTypes(Int64? = nil)
     case occlusion(deck: Int64?)
     case newDeck(parent: Int64?)
     case deckText(Int64)

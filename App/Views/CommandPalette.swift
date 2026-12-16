@@ -16,7 +16,7 @@ struct CommandPalette: View {
             .init(id: "import", title: L("Importieren"), glyph: .importFile) { library.pickImport() },
             .init(id: "export", title: L("Exportieren"), glyph: .exportFile) { library.sheet = .export(deck: library.currentDeckID) },
             .init(id: "agent", title: L("Agent"), glyph: .chat) { library.showAgent = true },
-            .init(id: "types", title: L("Notiztypen"), glyph: .noteTypes) { library.sheet = .noteTypes },
+            .init(id: "types", title: L("Notiztypen"), glyph: .noteTypes) { library.sheet = .noteTypes() },
             .init(id: "today", title: L("Heute"), glyph: .today) { library.go(.today) },
             .init(id: "cards", title: L("Alle Karten"), glyph: .cards) { library.go(.cards) },
             .init(id: "stats", title: L("Analyse"), glyph: .stats) { library.go(.stats) },

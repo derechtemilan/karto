@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct NoteTypesSheet: View {
+    var initial: Int64?
     @Environment(Library.self) private var library
     @Environment(\.closeSheet) private var dismiss
     @State private var selected: Int64?
@@ -10,15 +11,16 @@ struct NoteTypesSheet: View {
     @State private var template = 0
 
     var body: some View {
+        let grouped = library.groupedNoteTypes
         SheetFrame(title: L("Notiztypen"), width: 980) {
             HStack(spacing: 0) {
                 ScrollView {
                     VStack(spacing: 1) {
-                        ForEach(library.noteTypes) { item in
-                            Button { selected = item.id } label: {
-                                HStack { Text(item.name).font(.system(size: 13)).lineLimit(1); Spacer(); Text(item.count, format: .number).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit() }.padding(.horizontal, 10).frame(height: 32)
-                            }.buttonStyle(WashButtonStyle(selected: item.id == selected, radius: 8))
+                        ForEach(grouped.standard) { item in row(item) }
+                        if !grouped.standard.isEmpty && !grouped.custom.isEmpty {
+                            Hairline().padding(.horizontal, 10).padding(.vertical, 6)
                         }
+                        ForEach(grouped.custom) { item in row(item) }
                     }.padding(8)
                 }.frame(width: 230)
                 Hairline(vertical: true)
@@ -31,17 +33,20 @@ struct NoteTypesSheet: View {
             Button("Schließen") { dismiss() }.buttonStyle(QuietButtonStyle())
             Button("Sichern") { save() }.buttonStyle(PrimaryButtonStyle()).disabled(type == original || type == nil)
         }
-        .onAppear { selected = library.noteTypes.first?.id }
+        .onAppear { selected = initial ?? grouped.standard.first?.id ?? library.noteTypes.first?.id }
         .onChange(of: selected) { load() }
     }
 
+    private func row(_ item: NoteTypeInfo) -> some View {
+        Button { selected = item.id } label: {
+            HStack { Text(item.name).font(.system(size: 13)).lineLimit(1); Spacer(); Text(item.count, format: .number).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit() }.padding(.horizontal, 10).frame(height: 32)
+        }.buttonStyle(WashButtonStyle(selected: item.id == selected, radius: 8))
+    }
+
     private func askDelete() {
-        guard let type, let id = selected else { return }
-        library.confirmation = .init(title: L("\(type.name) löschen?"), detail: L("Alle Karten mit diesem Notiztyp werden mit gelöscht."), button: L("Löschen")) {
-            library.rebuild {
-                library.change(L("Gelöscht")) { try $0.removeNoteType(id) }
-                selected = library.noteTypes.first?.id
-            }
+        guard let id = selected else { return }
+        library.askDeleteNoteType(id) {
+            selected = library.groupedNoteTypes.standard.first?.id ?? library.noteTypes.first?.id
         }
     }
 
@@ -110,10 +115,8 @@ struct NoteTypesSheet: View {
         if type.rebuilds(original) { library.rebuild(store) } else { store() }
     }
     private func duplicate() {
-        guard var copy = type else { return }
-        let original = copy.id
-        copy.name += L(" Kopie")
-        if let id = library.change(nil, { try $0.addNoteType(copy, like: original) }) { selected = id }
+        guard let id = selected, let copyID = library.duplicateNoteType(id) else { return }
+        selected = copyID
     }
 }
 

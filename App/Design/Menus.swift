@@ -17,17 +17,20 @@ struct MenuEntry: Identifiable {
     var glyph: Glyph?
     var tint: Color?
     var children: [MenuEntry] = []
+    /// Zusätzliche Aktionen hinter einem dezenten „…“-Knopf beim Hovern, während ein Klick auf die Zeile normal auswählt.
+    var extras: [MenuEntry] = []
     var action: @MainActor () -> Void = {}
 
     static var divider: MenuEntry { .init(kind: .divider) }
     static func header(_ title: String) -> MenuEntry { .init(kind: .header, title: title) }
-    static func item(_ title: String, keys: String = "", opensPage: Bool = false, checked: Bool = false, destructive: Bool = false, enabled: Bool = true, glyph: Glyph? = nil, tint: Color? = nil, action: @escaping @MainActor () -> Void) -> MenuEntry {
-        .init(title: title, keys: keys, opensPage: opensPage, checked: checked, destructive: destructive, enabled: enabled, glyph: glyph, tint: tint, action: action)
+    static func item(_ title: String, keys: String = "", opensPage: Bool = false, checked: Bool = false, destructive: Bool = false, enabled: Bool = true, glyph: Glyph? = nil, tint: Color? = nil, extras: [MenuEntry] = [], action: @escaping @MainActor () -> Void) -> MenuEntry {
+        .init(title: title, keys: keys, opensPage: opensPage, checked: checked, destructive: destructive, enabled: enabled, glyph: glyph, tint: tint, extras: extras, action: action)
     }
     static func menu(_ title: String, glyph: Glyph? = nil, @MenuBuilder _ children: () -> [MenuEntry]) -> MenuEntry {
         let items = children()
         return .init(title: title, enabled: !items.isEmpty, glyph: glyph, children: items)
     }
+    var submenu: [MenuEntry] { children.isEmpty ? extras : children }
     var selectable: Bool { kind == .item && enabled }
 }
 
@@ -84,7 +87,13 @@ final class Menus {
     /// SwiftUI meldet den Zeiger manchmal noch, wenn das Menü schon zu ist. Dann gibt es die Zeile nicht mehr.
     func hover(_ index: Int) {
         guard let entry = entries[safe: index] else { return }
-        row = index; subrow = nil; open = entry.children.isEmpty ? nil : index
+        row = index; subrow = nil
+        if open != index { open = entry.children.isEmpty ? nil : index }
+    }
+    func toggleExtras(_ index: Int) {
+        guard let entry = entries[safe: index], !entry.extras.isEmpty else { return }
+        row = index; subrow = nil
+        open = open == index ? nil : index
     }
     func hover(sub index: Int) {
         guard let open, entries[safe: open]?.children.indices.contains(index) == true else { return }
@@ -112,7 +121,7 @@ final class Menus {
         if event.modifierFlags.contains(.command) { close(); return false }
         // In der Stapelauswahl wird getippt, nur Esc gehört dem Menü.
         if decks != nil { if event.keyCode == 53 { close(); return true }; return false }
-        let sub = subrow == nil ? nil : open.flatMap { entries[safe: $0]?.children }, inSub = sub != nil
+        let sub = subrow == nil ? nil : open.flatMap { entries[safe: $0]?.submenu }, inSub = sub != nil
         let list = sub ?? entries, current = inSub ? subrow : row
         func step(_ by: Int) {
             var i = current ?? (by > 0 ? -1 : list.count)
@@ -134,8 +143,8 @@ final class Menus {
         return true
     }
     private func enter(_ index: Int?, _ list: [MenuEntry]) {
-        guard let index, list.indices.contains(index), !list[index].children.isEmpty, open == nil || subrow == nil else { return }
-        open = index; subrow = list[index].children.firstIndex(where: \.selectable)
+        guard let index, list.indices.contains(index), !list[index].submenu.isEmpty, open == nil || subrow == nil else { return }
+        open = index; subrow = list[index].submenu.firstIndex(where: \.selectable)
     }
 }
 
@@ -216,16 +225,16 @@ struct MenuLayer: View {
                     Color.clear.contentShape(.rect)
                     Group {
                         if let decks = menus.decks { DeckTreePanel(request: decks, limit: box.size.height - 16) }
-                        else { MenuPanel(entries: menus.entries, row: menus.row, limit: box.size.height - 16) { menus.hover($0) } run: { if let entry = menus.entries[safe: $0] { menus.run(entry) } } }
+                        else { MenuPanel(entries: menus.entries, row: menus.row, open: menus.open, limit: box.size.height - 16) { menus.hover($0) } run: { if let entry = menus.entries[safe: $0] { menus.run(entry) } } more: { menus.toggleExtras($0) } }
                     }
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
                         .offset(x: origin.x, y: origin.y)
                         .onChange(of: CGRect(origin: CGPoint(x: origin.x + shift.x, y: origin.y + shift.y), size: size), initial: true) { menus.frames = [$1] + menus.frames.dropFirst() }
                         .opacity(size == .zero ? 0 : 1)
-                    if let open = menus.open, let children = menus.entries[safe: open]?.children, size != .zero {
+                    if let open = menus.open, let children = menus.entries[safe: open]?.submenu, !children.isEmpty, size != .zero {
                         let right = origin.x + size.width - 3, fits = right + subsize.width < box.size.width - 8
                         let y = origin.y + MenuPanel.offset(of: open, in: menus.entries)
-                        MenuPanel(entries: children, row: menus.subrow, limit: box.size.height - 16) { menus.hover(sub: $0) } run: { if let entry = children[safe: $0] { menus.run(entry) } }
+                        MenuPanel(entries: children, row: menus.subrow, open: nil, limit: box.size.height - 16) { menus.hover(sub: $0) } run: { if let entry = children[safe: $0] { menus.run(entry) } } more: { _ in }
                             .onGeometryChange(for: CGSize.self) { $0.size } action: { subsize = $0 }
                             .offset(x: fits ? right : max(8, origin.x - subsize.width + 3), y: max(8, min(y, box.size.height - subsize.height - 8)))
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { _ in
@@ -255,15 +264,18 @@ struct MenuLayer: View {
 private struct MenuPanel: View {
     let entries: [MenuEntry]
     let row: Int?
+    let open: Int?
     let limit: CGFloat
     let hover: (Int) -> Void
     let run: (Int) -> Void
+    let more: (Int) -> Void
 
     private static func height(_ entry: MenuEntry) -> CGFloat { entry.kind == .divider ? 13 : entry.kind == .header ? 28 : 32 }
     static func offset(of index: Int, in entries: [MenuEntry]) -> CGFloat { entries.prefix(index).reduce(0) { $0 + height($1) } }
     private var content: CGFloat { Self.offset(of: entries.count, in: entries) }
     /// Platz für Haken oder Symbole nur, wenn es welche gibt.
     private var icons: Bool { entries.contains { $0.glyph != nil } }
+    private var hasExtras: Bool { entries.contains { !$0.extras.isEmpty } }
 
     var body: some View {
         ScrollView {
@@ -285,21 +297,42 @@ private struct MenuPanel: View {
         case .divider: Color.primary.opacity(0.1).frame(height: 1).padding(.horizontal, 10).frame(height: 13)
         case .header: Text(entry.title).font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 10).frame(height: 28)
         case .item:
-            Button { run(i) } label: {
-                HStack(spacing: 10) {
-                    if icons { ZStack { if let glyph = entry.glyph { Icon(glyph, size: 16, filled: entry.tint != nil).foregroundStyle(entry.tint ?? (entry.destructive ? Theme.danger : .primary)) } }.frame(width: 16) }
-                    Text(entry.title).font(.system(size: 13)).lineLimit(1)
-                    Spacer(minLength: 24)
-                    if !entry.children.isEmpty || entry.opensPage { Icon(.right, size: 16).foregroundStyle(.secondary) }
-                    else if entry.checked { Icon(.check, size: 15) }
-                    else if !entry.keys.isEmpty { Text(entry.keys).font(.system(size: 12.5)).foregroundStyle(entry.destructive ? Theme.danger : .secondary) }
+            let active = row == i || open == i
+            HStack(spacing: 4) {
+                Button { run(i) } label: {
+                    HStack(spacing: 10) {
+                        if icons { ZStack { if let glyph = entry.glyph { Icon(glyph, size: 16, filled: entry.tint != nil).foregroundStyle(entry.tint ?? (entry.destructive ? Theme.danger : .primary)) } }.frame(width: 16) }
+                        Text(entry.title).font(.system(size: 13)).lineLimit(1)
+                        Spacer(minLength: 16)
+                        if !entry.children.isEmpty || entry.opensPage { Icon(.right, size: 16).foregroundStyle(.secondary) }
+                        else if entry.checked { Icon(.check, size: 15) }
+                        else if !entry.keys.isEmpty { Text(entry.keys).font(.system(size: 12.5)).foregroundStyle(entry.destructive ? Theme.danger : .secondary) }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 32, maxHeight: 32)
+                    .contentShape(.rect)
                 }
-                .foregroundStyle(entry.destructive ? Theme.danger : .primary)
-                .padding(.horizontal, 10).frame(height: 32)
-                .background(row == i ? (entry.destructive ? Theme.danger.opacity(0.18) : .primary.opacity(0.09)) : .clear, in: .rect(cornerRadius: 10))
-                .opacity(entry.enabled ? 1 : 0.4).contentShape(.rect)
+                .buttonStyle(.plain).disabled(!entry.enabled)
+                if hasExtras {
+                    Group {
+                        if !entry.extras.isEmpty && active {
+                            Button { more(i) } label: {
+                                Icon(.more, size: 15).foregroundStyle(.secondary)
+                                    .frame(width: 24, height: 24)
+                                    .background(open == i ? Color.primary.opacity(0.14) : .clear, in: .rect(cornerRadius: 6))
+                                    .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L("Mehr"))
+                        } else {
+                            Color.clear.frame(width: 24, height: 24)
+                        }
+                    }
+                }
             }
-            .buttonStyle(.plain).disabled(!entry.enabled)
+            .foregroundStyle(entry.destructive ? Theme.danger : .primary)
+            .padding(.leading, 10).padding(.trailing, hasExtras ? 4 : 10).frame(height: 32)
+            .background(active ? (entry.destructive ? Theme.danger.opacity(0.18) : .primary.opacity(0.09)) : .clear, in: .rect(cornerRadius: 10))
+            .opacity(entry.enabled ? 1 : 0.4)
             .onHover { if $0, entry.enabled { hover(i) } }
             .accessibilityAddTraits(entry.checked ? .isSelected : [])
         }

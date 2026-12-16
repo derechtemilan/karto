@@ -36,7 +36,14 @@ struct ComposeView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 4) {
                             DeckMenuButton(deck: $library.draft.deck, strong: true)
-                            ChoiceButton(title: type?.name ?? L("Typ")) { for item in library.noteTypes { MenuEntry.item(item.name, checked: item.id == draft.type) { choose(item.id) } } }
+                            ChoiceButton(title: type?.name ?? L("Typ")) {
+                                let grouped = library.groupedNoteTypes
+                                for item in grouped.standard { typeEntry(item, selected: draft.type) }
+                                if !grouped.standard.isEmpty && !grouped.custom.isEmpty { MenuEntry.divider }
+                                for item in grouped.custom { typeEntry(item, selected: draft.type) }
+                                MenuEntry.divider
+                                MenuEntry.item(L("Notiztypen verwalten"), opensPage: true) { library.sheet = .noteTypes(draft.type) }
+                            }
                             Spacer(minLength: 8)
                             if let controller { FormatBar(controller: controller, cloze: isCloze).opacity(editing || !draft.isEmpty ? 1 : 0.35) }
                         }
@@ -63,7 +70,27 @@ struct ComposeView: View {
         .onAppear(perform: start)
         // Typ und damit auch die Vorschau richten sich nach dem gewählten Stapel.
         .onChange(of: library.draft.deck) { if controller != nil, let id = library.usualType(in: library.draft.deck) { choose(id) } }
+        .onChange(of: library.sheet == nil) { _, closed in
+            guard closed, controller != nil else { return }
+            let id = library.noteTypes.contains { $0.id == library.draft.type } ? library.draft.type : (library.groupedNoteTypes.standard.first?.id ?? library.noteTypes.first?.id ?? 0)
+            choose(id)
+        }
         .background { if !library.keysBusy, library.marked.isEmpty { Button("") { library.back() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) } }
+    }
+
+    private func typeEntry(_ item: NoteTypeInfo, selected: Int64) -> MenuEntry {
+        MenuEntry.item(item.name, checked: item.id == selected, extras: [
+            .item(L("Bearbeiten"), glyph: .edit) { library.sheet = .noteTypes(item.id) },
+            .item(L("Kopieren"), glyph: .copy) {
+                if let copyID = library.duplicateNoteType(item.id) { choose(copyID) }
+            },
+            .divider,
+            .item(L("Löschen"), destructive: true, enabled: library.noteTypes.count > 1, glyph: .delete) {
+                library.askDeleteNoteType(item.id) {
+                    if library.draft.type == item.id, let fallback = library.groupedNoteTypes.standard.first?.id ?? library.noteTypes.first?.id { choose(fallback) }
+                }
+            },
+        ]) { choose(item.id) }
     }
 
     private func start() {

@@ -76,7 +76,14 @@ struct ImportSheet: View {
             }
             VStack(spacing: 0) {
                 FormRow(title: L("Stapel")) { DeckPicker(deck: $csvDeck) }
-                FormRow(title: L("Notiztyp")) { ChoiceButton(title: library.noteTypes.first { $0.id == csvType }?.name ?? "", filled: true) { for item in library.noteTypes { MenuEntry.item(item.name, checked: item.id == csvType) { csvType = item.id; Task { await inspect() } } } } }
+                FormRow(title: L("Notiztyp")) {
+                    ChoiceButton(title: library.noteTypes.first { $0.id == csvType }?.name ?? "", filled: true) {
+                        let grouped = library.groupedNoteTypes
+                        for item in grouped.standard { MenuEntry.item(item.name, checked: item.id == csvType) { csvType = item.id; Task { await inspect() } } }
+                        if !grouped.standard.isEmpty && !grouped.custom.isEmpty { MenuEntry.divider }
+                        for item in grouped.custom { MenuEntry.item(item.name, checked: item.id == csvType) { csvType = item.id; Task { await inspect() } } }
+                    }
+                }
             }.padding(.horizontal, -16)
         } else { ProgressView().frame(maxWidth: .infinity, minHeight: 80) }
     }

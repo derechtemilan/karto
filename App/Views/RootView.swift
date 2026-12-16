@@ -111,7 +111,7 @@ struct SheetContent: View {
         case .customStudy(let id): CustomStudySheet(deckID: id)
         case .exam(let id): ExamSheet(deckID: id)
         case .shelf(let file, let page): ShelfPageSheet(nr: file, start: page)
-        case .noteTypes: NoteTypesSheet()
+        case .noteTypes(let id): NoteTypesSheet(initial: id)
         case .occlusion(let deck): OcclusionSheet(initialDeck: deck)
         case .newDeck(let parent): DeckNameSheet(parent: parent)
         case .deckText(let id): DeckTextSheet(deckID: id)

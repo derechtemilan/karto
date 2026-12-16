@@ -143,7 +143,7 @@ private struct DataPage: View {
             FormRow(title: L("Stapel oder Sammlung weitergeben")) { Button("Exportieren") { library.sheet = .export(deck: nil) }.buttonStyle(QuietButtonStyle()) }
         }
         Block(title: L("Wartung")) {
-            FormRow(title: L("Notiztypen")) { Button("Bearbeiten") { library.sheet = .noteTypes }.buttonStyle(QuietButtonStyle()) }
+            FormRow(title: L("Notiztypen")) { Button("Bearbeiten") { library.sheet = .noteTypes() }.buttonStyle(QuietButtonStyle()) }
             FormRow(title: L("Datenbank")) {
                 if !status.isEmpty { Text(status).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(3) }
                 Button("Prüfen") {
