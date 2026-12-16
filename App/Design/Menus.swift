@@ -315,14 +315,7 @@ private struct MenuPanel: View {
                 if hasExtras {
                     Group {
                         if !entry.extras.isEmpty && active {
-                            Button { more(i) } label: {
-                                Icon(.more, size: 15).foregroundStyle(.secondary)
-                                    .frame(width: 24, height: 24)
-                                    .background(open == i ? Color.primary.opacity(0.14) : .clear, in: .rect(cornerRadius: 6))
-                                    .contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(L("Mehr"))
+                            MoreButton(active: open == i) { more(i) }
                         } else {
                             Color.clear.frame(width: 24, height: 24)
                         }
@@ -336,5 +329,23 @@ private struct MenuPanel: View {
             .onHover { if $0, entry.enabled { hover(i) } }
             .accessibilityAddTraits(entry.checked ? .isSelected : [])
         }
+    }
+}
+
+private struct MoreButton: View {
+    let active: Bool
+    let action: () -> Void
+    @State private var hovering = false
+    var body: some View {
+        Button(action: action) {
+            Icon(.more, size: 15)
+                .foregroundStyle(hovering || active ? .primary : .secondary)
+                .frame(width: 24, height: 24)
+                .background(active ? Color.primary.opacity(0.14) : hovering ? Color.primary.opacity(0.11) : .clear, in: .rect(cornerRadius: 7))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityLabel(L("Mehr"))
     }
 }
