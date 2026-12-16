@@ -12,6 +12,14 @@ typealias NativeColor = UIColor
 final class MediaScheme: NSObject, WKURLSchemeHandler {
     var page = ""
     let media: URL
+    /// Bild einer angefangenen Karte, das noch nicht in den Medien liegt. Im Feld steht nur der Name, sonst liefe das ganze Bild bei jedem Buchstaben durch Kern und Webansicht.
+    /// WebKit fragt auf dem Hauptthread an, gesetzt wird es ebenfalls dort.
+    nonisolated(unsafe) private static var loose: (name: String, data: Data, type: String)?
+    @MainActor static func show(loose data: Data, type: String) -> String {
+        let name = "__karto-vorschau-\(UUID().uuidString)"
+        loose = (name, data, type); return name
+    }
+    @MainActor static func dropLoose() { loose = nil }
     private static let mathjax = Bundle.karto.url(forResource: "mathjax", withExtension: "js", subdirectory: "Web").flatMap { try? Data(contentsOf: $0) }
     init(media: URL) { self.media = media }
 
@@ -25,6 +33,8 @@ final class MediaScheme: NSObject, WKURLSchemeHandler {
         } else if name == ["__karto", "mathjax.js"] {
             type = "text/javascript"
             data = Self.mathjax
+        } else if name.count == 1, let loose = Self.loose, loose.name == name[0] {
+            (data, type) = (loose.data, loose.type)
         } else if name.count == 1, let file = name.first, file != "..", !file.hasPrefix(".") {
             let path = media.appending(path: file)
             type = UTType(filenameExtension: path.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
@@ -38,7 +48,7 @@ final class MediaScheme: NSObject, WKURLSchemeHandler {
             }
         }
         let response = HTTPURLResponse(url: url, statusCode: data == nil ? 404 : 200, httpVersion: "HTTP/1.1",
-                                       headerFields: ["Content-Type": type, "Cache-Control": "no-store"])!
+                                       headerFields: ["Content-Type": type, "Cache-Control": name.isEmpty ? "no-store" : "private, max-age=3600"])!
         task.didReceive(response)
         task.didReceive(data ?? Data())
         task.didFinish()
@@ -62,6 +72,30 @@ private final class ReadySignal: NSObject, WKScriptMessageHandler {
     }
 }
 
+private final class HeightSignal: NSObject, WKScriptMessageHandler {
+    weak var controller: CardWebController?
+    init(_ controller: CardWebController) { self.controller = controller }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if let value = (message.body as? NSNumber)?.doubleValue {
+            MainActor.assumeIsolated { self.controller?.reportedHeight(value) }
+        }
+    }
+}
+
+private final class PictureSignal: NSObject, WKScriptMessageHandler {
+    weak var controller: CardWebController?
+    init(_ controller: CardWebController) { self.controller = controller }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let found = message.body as? [String: Any], let source = found["src"] as? String else { return }
+        MainActor.assumeIsolated {
+            guard let card = self.controller else { return }
+            func text(_ key: String) -> String { found[key] as? String ?? "" }
+            PictureStage.shared.show(.init(owner: ObjectIdentifier(card), media: card.scheme.media, source: source, name: text("name"), masks: text("masks"), ground: text("ground"), filter: text("filter"),
+                                           width: found["w"] as? Double ?? 0, height: found["h"] as? Double ?? 0))
+        }
+    }
+}
+
 @MainActor
 final class CardWebController: NSObject, WKNavigationDelegate {
     let scheme: MediaScheme
@@ -71,7 +105,12 @@ final class CardWebController: NSObject, WKNavigationDelegate {
     var onBackground: ((NativeColor?) -> Void)?
     /// Höhe des Inhalts, für Karten im Chat.
     var onHeight: ((CGFloat) -> Void)?
+    /// Meldet sich, sobald Formeln und Layout fertig sind.
+    var onReady: (() -> Void)?
     private var serial = 0
+    private var loadedCSS: String?
+    private var lastBody: String?
+    private var pageLoaded = false
     private static let store = WKWebsiteDataStore.nonPersistent()
 
     // MARK: Vorrat
@@ -89,7 +128,8 @@ final class CardWebController: NSObject, WKNavigationDelegate {
     }
     /// Leert die Seite, damit Ton und Skripte der letzten Karte enden, und hebt sie auf.
     func giveBack() {
-        onPlay = nil; onBackground = nil; onHeight = nil
+        onPlay = nil; onBackground = nil; onHeight = nil; onReady = nil
+        loadedCSS = nil; lastBody = nil; pageLoaded = false
         show("<!doctype html>")
         if Self.spare == nil { web.removeFromSuperview(); Self.spare = self }
     }
@@ -100,7 +140,7 @@ final class CardWebController: NSObject, WKNavigationDelegate {
     private var cover: UIView?
     #endif
 
-    init(media: URL, scrolls: Bool = true) {
+    init(media: URL, scrolls: Bool = true, zoom: CGFloat = 1) {
         scheme = MediaScheme(media: media)
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(scheme, forURLScheme: "karto-card")
@@ -110,6 +150,7 @@ final class CardWebController: NSObject, WKNavigationDelegate {
         web = scrolls ? WKWebView(frame: .zero, configuration: config) : StillWebView(frame: .zero, configuration: config)
         super.init()
         web.setValue(false, forKey: "drawsBackground")
+        if zoom != 1 { web.pageZoom = zoom }
         #else
         config.allowsInlineMediaPlayback = true
         web = WKWebView(frame: .zero, configuration: config)
@@ -126,25 +167,34 @@ final class CardWebController: NSObject, WKNavigationDelegate {
         #endif
         web.navigationDelegate = self
         config.userContentController.add(ReadySignal(self), name: "kartoReady")
+        config.userContentController.add(HeightSignal(self), name: "kartoHeight")
+        config.userContentController.add(PictureSignal(self), name: "kartoPicture")
     }
 
-    func show(_ html: String) {
-        guard html != scheme.page else { return }
+    func show(_ html: String, swapCSS: String? = nil, swapBody: String? = nil) {
+        if let swapCSS, let swapBody, pageLoaded, loadedCSS == swapCSS,
+           (!swapBody.contains("<script") || swapBody.contains("imageOcclusion.setup")) {
+            guard swapBody != lastBody else { return }
+            lastBody = swapBody
+            scheme.page = html
+            let literal = String(decoding: (try? JSONEncoder().encode(swapBody)) ?? Data(), as: UTF8.self)
+            web.evaluateJavaScript("window.kartoSwap && window.kartoSwap(\(literal))")
+            return
+        }
+        guard html != scheme.page else { onReady?(); return }
         #if os(iOS)
         hold()
         #endif
+        loadedCSS = swapCSS
+        lastBody = swapBody
+        pageLoaded = false
         scheme.page = html
         serial += 1
         web.load(URLRequest(url: URL(string: "karto-card://card/?\(serial)")!))
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if onHeight != nil { Task { [weak self] in
-            // Formeln und Bilder kommen etwas später dazu.
-            for wait in [0.0, 0.25, 0.9] {
-                try? await Task.sleep(for: .seconds(wait))
-                if let height = try? await self?.web.evaluateJavaScript("document.body.getBoundingClientRect().height * .82") as? Double { self?.onHeight?(height) }
-            }
-        } }
+        pageLoaded = true
+        if onHeight != nil { webView.evaluateJavaScript("window.kartoMeasure?.()") }
         guard let onBackground else { return }
         let script = "[document.documentElement, document.body].map(e => getComputedStyle(e).backgroundColor).find(c => !/, 0\\)$|transparent/.test(c)) ?? ''"
         webView.evaluateJavaScript(script) { value, _ in
@@ -159,11 +209,19 @@ final class CardWebController: NSObject, WKNavigationDelegate {
         UIColor(red: rgb[0], green: rgb[1], blue: rgb[2], alpha: 1)
         #endif
     }
+    fileprivate func reportedHeight(_ height: Double) {
+        #if os(macOS)
+        onHeight?(ceil(CGFloat(height) * web.pageZoom))
+        #else
+        onHeight?(ceil(CGFloat(height)))
+        #endif
+    }
     /// Die Seite meldet sich, sobald Formeln gesetzt sind und nichts mehr springt.
     fileprivate func ready() {
         #if os(iOS)
         reveal()
         #endif
+        onReady?()
     }
 
     func typedAnswer() async -> String? {
@@ -202,21 +260,98 @@ private final class StillWebView: WKWebView {
     override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
 }
 
-/// Karte in voller Gestaltung, so hoch wie ihr Inhalt.
+/// Karte in voller Gestaltung, sauber gerahmt und so hoch wie ihr Inhalt.
 struct CardSnippet: View {
     @Environment(Library.self) private var library
+    @Environment(\.colorScheme) private var scheme
     let card: RenderedCard
     @State private var controller: CardWebController?
-    @State private var height: CGFloat = 90
-    private static let limit: CGFloat = 420
+    @State private var height: CGFloat = 0
+    @State private var ready = false
+    @State private var background: Color?
+    @State private var showAll = false
+    @State private var hoverMore = false
+    private static let limit: CGFloat = 520, zoom: CGFloat = 0.84
+
+    private var surface: Color { background ?? Theme.side }
+    private var clipped: Bool { !showAll && height > Self.limit }
+    private var shownHeight: CGFloat {
+        guard height > 0 else { return 72 }
+        return showAll ? height : min(height, Self.limit)
+    }
+
     var body: some View {
-        Group { if let controller { CardWebView(controller: controller, html: CardRenderer.page(card, answer: true, typed: nil, library: library, compact: true)) } else { Color.clear } }
-            .frame(height: min(height, Self.limit))
-            .onAppear {
-                let new = CardWebController(media: library.mediaFolder, scrolls: false)
-                new.onHeight = { height = max(40, $0) }
-                controller = new
+        VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
+                Group {
+                    if let controller {
+                        CardWebView(controller: controller, html: CardRenderer.page(card, answer: true, typed: nil, library: library, compact: true))
+                            .opacity(ready ? 1 : 0)
+                            .animation(.easeOut(duration: 0.16), value: ready)
+                    } else {
+                        Color.clear
+                    }
+                }
+                .frame(height: shownHeight)
+                .clipped()
+
+                if clipped {
+                    LinearGradient(colors: [surface.opacity(0), surface.opacity(0.92), surface], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 64)
+                        .allowsHitTesting(false)
+                    Button { withAnimation(.snappy(duration: 0.24, extraBounce: 0)) { showAll = true } } label: {
+                        HStack(spacing: 5) {
+                            Text("Mehr anzeigen")
+                            Icon(.down, size: 13)
+                        }
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(hoverMore ? .primary : .secondary)
+                        .padding(.horizontal, 12).frame(height: 26)
+                        .background(Theme.surface, in: .capsule)
+                        .overlay(Capsule().strokeBorder(Theme.line))
+                        .shadow(color: .black.opacity(hoverMore ? 0.1 : 0.06), radius: 4, y: 1)
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hoverMore = $0 }
+                    .padding(.bottom, 10)
+                }
             }
+            if showAll, height > Self.limit {
+                Hairline()
+                Button { withAnimation(.snappy(duration: 0.24, extraBounce: 0)) { showAll = false } } label: {
+                    HStack(spacing: 5) {
+                        Text("Weniger anzeigen")
+                        Icon(.down, size: 13).rotationEffect(.degrees(180))
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity).frame(height: 30)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(WashButtonStyle(radius: 0))
+            }
+        }
+        .background(surface)
+        .clipShape(.rect(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line))
+        .onAppear {
+            let new = CardWebController(media: library.mediaFolder, scrolls: false, zoom: Self.zoom)
+            new.onHeight = { measured in
+                let next = max(44, measured)
+                if abs(next - height) > 1 {
+                    if ready { withAnimation(.snappy(duration: 0.2, extraBounce: 0)) { height = next } } else { height = next }
+                }
+            }
+            new.onBackground = { color in background = color.map(Color.init(nsColor:)) }
+            new.onReady = { ready = true }
+            controller = new
+        }
+        .onChange(of: card) { ready = false; showAll = false }
+        .onChange(of: scheme) { background = nil }
+        .onDisappear {
+            controller?.onHeight = nil; controller?.onBackground = nil; controller?.onReady = nil
+            controller = nil
+        }
     }
 }
 
@@ -226,13 +361,17 @@ struct CardSnippet: View {
 struct CardWebView: NSViewRepresentable {
     let controller: CardWebController
     let html: String
+    var swapCSS: String? = nil
+    var swapBody: String? = nil
     func makeNSView(context: Context) -> WKWebView { controller.web }
-    func updateNSView(_ view: WKWebView, context: Context) { controller.show(html) }
+    func updateNSView(_ view: WKWebView, context: Context) { controller.show(html, swapCSS: swapCSS, swapBody: swapBody) }
 }
 #else
 struct CardWebView: UIViewRepresentable {
     let controller: CardWebController
     let html: String
+    var swapCSS: String? = nil
+    var swapBody: String? = nil
     // Ein eigener Rahmen, weil SwiftUI die Ansicht beim Übergang neu anlegen kann. Die Webansicht zieht dann mit um.
     func makeUIView(context: Context) -> UIView { UIView() }
     func updateUIView(_ view: UIView, context: Context) {
@@ -242,7 +381,7 @@ struct CardWebView: UIViewRepresentable {
             web.frame = view.bounds; web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             view.addSubview(web)
         }
-        controller.show(html)
+        controller.show(html, swapCSS: swapCSS, swapBody: swapBody)
     }
 }
 
@@ -298,12 +437,11 @@ extension CardWebController: UIGestureRecognizerDelegate {
 
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
-    /// Ein Tippen gilt der Karte, außer es trifft etwas Bedienbares darauf.
+    /// Ein Tippen gilt der Karte, außer es trifft etwas Bedienbares oder ein Bild darauf.
     @objc func tapped(_ tap: UITapGestureRecognizer) {
-        guard let onTap else { return }
         let point = tap.location(in: web), zoom = web.scrollView.zoomScale
-        let script = "!!document.elementFromPoint(\(point.x / zoom),\(point.y / zoom))?.closest('a,button,input,textarea,select,audio,video,summary,label,[onclick],[role=button],[contenteditable]')"
-        web.evaluateJavaScript(script) { hit, _ in if hit as? Bool != true { onTap() } }
+        let script = "(e=>!!e&&(window.kartoOpen?.(e)||!!e.closest('a,button,input,textarea,select,audio,video,summary,label,[onclick],[role=button],[contenteditable]')))(document.elementFromPoint(\(point.x / zoom),\(point.y / zoom)))"
+        web.evaluateJavaScript(script) { [weak self] hit, _ in if hit as? Bool != true { self?.onTap?() } }
     }
 }
 #endif
@@ -323,7 +461,12 @@ struct CardPreview: View {
     var body: some View {
         Group {
             if let controller {
-                CardWebView(controller: controller, html: CardRenderer.page(card, answer: answer, typed: nil, library: library))
+                CardWebView(
+                    controller: controller,
+                    html: CardRenderer.page(card, answer: answer, typed: nil, library: library),
+                    swapCSS: card.css,
+                    swapBody: CardRenderer.bodyHTML(card, answer: answer, typed: nil, library: library)
+                )
             } else { Color.clear }
         }
         #if os(macOS)
@@ -340,6 +483,7 @@ struct CardPreview: View {
         .onChange(of: controller == nil) { wire() }
         .onDisappear { player.stop() }
         .onChange(of: insets) { wire() }
+        .showsPictures(of: controller)
         #endif
     }
     private func wire() {

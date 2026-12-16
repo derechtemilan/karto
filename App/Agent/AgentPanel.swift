@@ -162,6 +162,14 @@ private struct EntryView: View {
         case .agent:
             VStack(alignment: .leading, spacing: 14) {
                 if !entry.text.isEmpty { Markdown(text: ShelfSource.linked(entry.text, library.shelf)) }
+                if let filled = entry.filled {
+                    HStack(spacing: 10) {
+                        if filled.undone { Text("Zurückgenommen") } else {
+                            HStack(spacing: 6) { Icon(.check, size: 16).foregroundStyle(Theme.due); Text("In die Karte eingetragen") }
+                            Button("Rückgängig") { library.agent.unfill(entry.id, library: library) }.buttonStyle(QuietButtonStyle())
+                        }
+                    }.font(.system(size: 13.5)).foregroundStyle(.secondary)
+                }
                 if let changes = entry.changes { ChangesView(entry: entry, changes: changes) }
                 // Nur das Logo bleibt stehen, alles andere kommt beim Hover.
                 HStack(spacing: 0) {
@@ -186,18 +194,55 @@ private struct ChangesView: View {
     @Environment(Library.self) private var library
     let entry: AgentEntry
     let changes: Changeset
+    @State private var expanded: Set<String> = []
+    @State private var initialized = false
     private var store: AgentStore { library.agent }
 
     var body: some View {
+        let batches = groups
         VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+            ForEach(Array(batches.enumerated()), id: \.offset) { _, group in
+                let expandable = group.rows.compactMap { $0.card != nil ? $0.id : nil }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(group.title).font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(group.title).font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        if expandable.count > 1 {
+                            let openCount = expandable.filter { expanded.contains($0) }.count
+                            let collapse = openCount == expandable.count || (openCount > 0 && expandable.count > 12)
+                            if collapse || expandable.count <= 12 {
+                                Button {
+                                    withAnimation(.snappy(duration: 0.24, extraBounce: 0)) {
+                                        if collapse { expanded.subtract(expandable) } else { expanded.formUnion(expandable) }
+                                    }
+                                } label: {
+                                    Text(collapse ? L("Alle zuklappen") : L("Alle aufklappen"))
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.horizontal, 6).frame(height: 22)
+                                }
+                                .buttonStyle(WashButtonStyle(radius: 6))
+                                .padding(.trailing, -6)
+                            }
+                        }
+                    }
                     Panel(radius: 16) {
                         VStack(spacing: 0) {
                             ForEach(Array(group.rows.enumerated()), id: \.element.id) { i, row in
                                 if i > 0 { Hairline() }
-                                ChangeRow(row: row, accepted: !entry.rejected.contains(row.id), open: entry.status == .open, single: changes.count == 1, expanded: changes.create.count + changes.update.count <= 2) { store.toggle(row.id, in: entry.id) }
+                                ChangeRow(
+                                    row: row,
+                                    accepted: !entry.rejected.contains(row.id),
+                                    open: entry.status == .open,
+                                    single: changes.count == 1,
+                                    expanded: expanded.contains(row.id),
+                                    toggleAccept: { store.toggle(row.id, in: entry.id) },
+                                    toggleExpand: {
+                                        withAnimation(.snappy(duration: 0.24, extraBounce: 0)) {
+                                            if !expanded.insert(row.id).inserted { expanded.remove(row.id) }
+                                        }
+                                    }
+                                )
                             }
                         }
                     }
@@ -219,6 +264,13 @@ private struct ChangesView: View {
             case .discarded: Text(entry.changes?.update.isEmpty == false && entry.before == nil ? "Nicht übernommen" : "Verworfen").font(.system(size: 13.5)).foregroundStyle(.secondary)
             }
         }
+        .onAppear {
+            guard !initialized else { return }
+            initialized = true
+            if changes.create.count + changes.update.count <= 2 {
+                expanded = Set(batches.flatMap(\.rows).compactMap { $0.card != nil ? $0.id : nil })
+            }
+        }
     }
 
     struct Batch { let title: String; var rows: [Row] }
@@ -229,7 +281,7 @@ private struct ChangesView: View {
         var result: [Batch] = []
         func name(_ path: String) -> String { path.replacingOccurrences(of: "::", with: " / ") }
         func add(_ title: String, _ row: Row) { if let i = result.firstIndex(where: { $0.title == title }) { result[i].rows.append(row) } else { result.append(.init(title: title, rows: [row])) } }
-        func texts(_ fields: [String]) -> [String] { fields.map(\.plain.readableMath).filter { !$0.isEmpty } }
+        func texts(_ fields: [String]) -> [String] { fields.map(CardText.summary).filter { !$0.isEmpty } }
         for (i, item) in changes.create.enumerated() {
             let lines = texts(item.fields)
             add(L("Neu in \(name(item.deck))"), .init(id: "c\(i)", title: lines.first ?? "", detail: lines.dropFirst().first ?? "", card: .init(type: item.notetype, fields: item.fields, tags: item.tags)))
@@ -263,39 +315,77 @@ private struct ChangesView: View {
 private struct ChangeRow: View {
     @Environment(Library.self) private var library
     let row: ChangesView.Row
-    let accepted: Bool, open: Bool, single: Bool
-    @State var expanded: Bool
-    let toggle: () -> Void
+    let accepted: Bool, open: Bool, single: Bool, expanded: Bool
+    let toggleAccept: () -> Void
+    let toggleExpand: () -> Void
     @State private var hover = false
     @State private var showsOld = false
+
+    private var canExpand: Bool { row.card != nil }
+    private var interactive: Bool { canExpand || (open && !single) }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
                 if open, !single {
-                    Button(action: toggle) { Icon(accepted ? .done : .empty, size: 18).foregroundStyle(accepted ? .primary : .tertiary) }.buttonStyle(.plain).accessibilityLabel(accepted ? "Nicht übernehmen" : "Übernehmen")
+                    Button(action: toggleAccept) {
+                        Icon(accepted ? .done : .empty, size: 17)
+                            .foregroundStyle(accepted ? .primary : .tertiary)
+                            .frame(width: 22, height: 22)
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.leading, -2).padding(.top, -2)
+                    .accessibilityLabel(accepted ? "Nicht übernehmen" : "Übernehmen")
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(row.title).font(.system(size: 13.5, weight: .medium)).strikethrough(row.struck).lineLimit(2)
-                    if !row.detail.isEmpty, !expanded { Text(row.detail).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(2) }
+                    Text(row.title)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .strikethrough(row.struck)
+                        .lineLimit(expanded ? 1 : 2)
+                    if !row.detail.isEmpty, !expanded {
+                        Text(row.detail)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
                 }
-                Spacer(minLength: 0)
+                Spacer(minLength: 4)
                 if let value = row.value {
                     HStack(spacing: 8) {
                         if !value.old.isEmpty, value.old != value.new { Text(value.old).strikethrough().foregroundStyle(.secondary) }
                         Text(value.new).fontWeight(.medium)
                     }.font(.system(size: 13.5)).fixedSize()
                 }
-                if row.card != nil { Icon(.down, size: 17).foregroundStyle(.secondary).rotationEffect(.degrees(expanded ? 180 : 0)) }
+                if canExpand {
+                    Icon(.down, size: 15)
+                        .foregroundStyle(hover || expanded ? .secondary : .tertiary)
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                        .padding(.top, 1)
+                }
             }
-            .padding(.horizontal, 14).padding(.vertical, 12).contentShape(.rect)
-            .onTapGesture { if row.card != nil { expanded.toggle() } else if open, !single { toggle() } }
+            .padding(.horizontal, 14).padding(.vertical, 11)
+            .background(Theme.wash(hover: hover && interactive))
+            .contentShape(.rect)
+            .onHover { hover = $0 }
+            .onTapGesture {
+                if canExpand { toggleExpand() } else if open, !single { toggleAccept() }
+            }
             if expanded, let card = showsOld ? row.old : row.card, let rendered = render(card) {
-                Hairline()
-                if row.old != nil { HStack { Switcher(options: [(false, L("Neu")), (true, L("Vorher"))], selection: $showsOld); Spacer() }.padding(.horizontal, 12).padding(.vertical, 9) }
-                CardSnippet(card: rendered).id(showsOld)
+                VStack(alignment: .leading, spacing: 8) {
+                    if row.old != nil {
+                        HStack {
+                            Switcher(options: [(false, L("Neu")), (true, L("Vorher"))], selection: $showsOld)
+                            Spacer()
+                        }
+                    }
+                    CardSnippet(card: rendered)
+                }
+                .padding(.horizontal, 12).padding(.bottom, 12).padding(.top, 2)
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
+        .clipped()
         .opacity(accepted ? 1 : 0.45)
     }
     private func render(_ face: ChangesView.Face) -> RenderedCard? {

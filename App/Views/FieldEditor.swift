@@ -7,9 +7,13 @@ struct ActiveCloze: Equatable {
     let id: String
     var number: Int
     var hint: String
-    var numbers: [Int]
-    /// > 0 nur dann, wenn eine weitere Lücke dieselbe Kartennummer teilt und abgespalten werden kann.
-    var nextCard: Int
+    /// Karten der anderen Lücken, jeweils mit einer Lücke als Beispiel.
+    var others: [Other]
+    /// Nummer für eine eigene Karte.
+    var own: Int
+    /// Wird allein abgefragt.
+    var alone: Bool { !others.contains { $0.number == number } }
+    struct Other: Equatable { let number: Int; let text: String }
     var rect: CGRect
 }
 
@@ -110,8 +114,40 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
     @ObservationIgnored private var loadedKey = ""
     @ObservationIgnored private var nonce = UUID().uuidString
     var activeCloze: ActiveCloze?
+    private(set) var pictureSelected = false
+    /// Karte der zuletzt angelegten oder angeklickten Lücke. Die Vorschau zeigt sie dann.
+    private(set) var focusedCard: FocusedCard?
+    struct FocusedCard: Equatable { let number: Int; let turn: Int }
+    private func focus(card: Int) { focusedCard = .init(number: card, turn: (focusedCard?.turn ?? 0) + 1) }
+    /// Eine Leiste ist offen. Esc schließt dann sie und nicht die Seite.
+    var busy: Bool { activeCloze != nil || pictureSelected }
+    /// Formelpalette. Sie bleibt offen, solange die Maus über dem Symbol oder der Palette steht.
+    private(set) var showsFormulas = false
+    @ObservationIgnored private var formulaHover: Set<String> = []
+    @ObservationIgnored private var formulaTask: Task<Void, Never>?
+    func hoverFormulas(_ part: String, _ inside: Bool) {
+        if inside { formulaHover.insert(part) } else { formulaHover.remove(part) }
+        formulaTask?.cancel()
+        formulaTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(inside ? 120 : 320))
+            guard !Task.isCancelled, let self else { return }
+            let open = !self.formulaHover.isEmpty
+            if open { Tips.shared.clear() }
+            if open != self.showsFormulas { self.showsFormulas = open }
+        }
+    }
+    func insertFormula(_ tex: String, slot: String) {
+        let args = String(decoding: (try? JSONEncoder().encode([tex, slot])) ?? Data(), as: UTF8.self)
+        // Erst der Fokus: Ohne ihn setzt WebKit nichts ein.
+        web.window?.makeFirstResponder(web)
+        web.evaluateJavaScript("insertFormula(...\(args))")
+    }
+    /// Die Webansicht setzt den Mauszeiger auch unter einer Leiste der App. Deshalb erfährt sie, welcher gelten soll.
+    func cursor(_ name: String?) {
+        web.evaluateJavaScript("document.documentElement.dataset.cur='\(name ?? "")';0")
+    }
 
-    @ObservationIgnored private let large: Bool
+    @ObservationIgnored let large: Bool
     init(library: Library, large: Bool = false) {
         self.library = library; self.large = large
         scheme = MediaScheme(media: library.mediaFolder)
@@ -136,17 +172,21 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
     func load(names: [String], values: [String], key: String, cloze: Bool = false, canSwitchToCloze: Bool = false) {
         guard key != loadedKey else { return }
         loadedKey = key
-        activeCloze = nil
+        activeCloze = nil; pictureSelected = false
         nonce = UUID().uuidString
         let payload: [String: Any] = [
             "names": names,
             "values": values,
             "cloze": cloze,
             "canCloze": cloze || canSwitchToCloze,
+            "fresh": large,
             "ui": [
                 "placeholder": L("Text eingeben und ein Wort markieren, um eine Lücke zu erstellen …"),
                 "cloze": L("Lücke"),
-                "samePrefix": L("Karte"),
+                "same": L("Zusammen mit „\("§")“"),
+                "small": L("Klein"), "medium": L("Mittel"), "big": L("Groß"), "original": L("Original"),
+                "removePicture": L("Bild entfernen"), "above": L("Über den Text"), "below": L("Unter den Text"),
+                "reverseHint": L("Erstellt zusätzlich eine zweite Karte andersherum"),
             ],
         ]
         let data = (try? JSONSerialization.data(withJSONObject: payload)) ?? Data()
@@ -161,8 +201,8 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
 
     func command(_ name: String, _ value: String = "") {
         let literal = String(decoding: (try? JSONEncoder().encode([name, value])) ?? Data(), as: UTF8.self)
-        web.evaluateJavaScript("run(...\(literal))")
         web.window?.makeFirstResponder(web)
+        web.evaluateJavaScript("run(...\(literal))")
     }
 
     func updateClozeNumber(_ id: String, to number: Int) {
@@ -221,15 +261,18 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
         if let fields = body["fields"] as? [String] { onChange?(fields) }
         if body["switchCloze"] as? Bool == true { onRequestCloze?() }
         if body["clozeClose"] as? Bool == true { activeCloze = nil }
+        if let card = body["gapCard"] as? Int { focus(card: card) }
+        if let picked = body["picture"] as? Bool { pictureSelected = picked }
         if let pop = body["clozePop"] as? [String: Any],
            let id = pop["id"] as? String,
            let number = pop["number"] as? Int,
            let hint = pop["hint"] as? String,
-           let numbers = pop["numbers"] as? [Int],
-           let nextCard = pop["nextCard"] as? Int,
+           let others = pop["others"] as? [[String: Any]],
+           let own = pop["own"] as? Int,
            let x = pop["x"] as? Double, let y = pop["y"] as? Double,
            let w = pop["w"] as? Double, let h = pop["h"] as? Double {
-            activeCloze = ActiveCloze(id: id, number: number, hint: hint, numbers: numbers, nextCard: nextCard, rect: CGRect(x: x, y: y, width: w, height: h))
+            focus(card: number)
+            activeCloze = ActiveCloze(id: id, number: number, hint: hint, others: others.compactMap { item in (item["n"] as? Int).map { .init(number: $0, text: item["text"] as? String ?? "") } }, own: own, rect: CGRect(x: x, y: y, width: w, height: h))
         }
         if let base64 = body["image"] as? String, let data = Data(base64Encoded: base64) {
             let ext = body["ext"] as? String ?? "png"
@@ -251,23 +294,13 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
     :root{
       color-scheme:light dark;--line:#e6e6e6;--face:#fff;--pop:#fff;--pop-line:rgba(0,0,0,.1);
       --accent:#009a57;
-      --c0:#00824a;--c0b:rgba(0,154,87,.11);--c0r:rgba(0,154,87,.30);
-      --c1:#2563eb;--c1b:rgba(37,99,235,.10);--c1r:rgba(37,99,235,.28);
-      --c2:#b45309;--c2b:rgba(217,119,6,.11);--c2r:rgba(217,119,6,.28);
-      --c3:#6d28d9;--c3b:rgba(124,58,237,.10);--c3r:rgba(124,58,237,.28);
-      --c4:#be185d;--c4b:rgba(219,39,119,.10);--c4r:rgba(219,39,119,.28);
-      --c5:#0e7490;--c5b:rgba(8,145,178,.10);--c5r:rgba(8,145,178,.28);
+      --mark:rgba(0,154,87,.13);--ink:#00824a;
     }
     @media (prefers-color-scheme:dark){
       :root{
         --line:#2f2f2f;--face:#252525;--pop:#2d2d2d;--pop-line:rgba(255,255,255,.12);
         --accent:#00b36b;
-        --c0:#34d399;--c0b:rgba(52,211,153,.16);--c0r:rgba(52,211,153,.36);
-        --c1:#60a5fa;--c1b:rgba(96,165,250,.16);--c1r:rgba(96,165,250,.36);
-        --c2:#fbbf24;--c2b:rgba(251,191,36,.16);--c2r:rgba(251,191,36,.36);
-        --c3:#a78bfa;--c3b:rgba(167,139,250,.16);--c3r:rgba(167,139,250,.36);
-        --c4:#f472b6;--c4b:rgba(244,114,182,.16);--c4r:rgba(244,114,182,.36);
-        --c5:#22d3ee;--c5b:rgba(34,211,238,.16);--c5r:rgba(34,211,238,.36);
+        --mark:rgba(0,179,107,.22);--ink:#34d399;
       }
     }
     body{margin:0;padding:2px 24px 8px;font:15px/1.55 -apple-system;background:transparent;color:CanvasText;cursor:default}
@@ -277,53 +310,63 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
     .f:focus{border-color:color-mix(in srgb,CanvasText 32%,transparent)}
     .f.drop{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 5%,var(--face))}
     .f[data-ph]:empty::before{content:attr(data-ph);opacity:.38;pointer-events:none}
-    img{max-width:100%;max-height:200px;border-radius:6px;vertical-align:middle}
+    .ftoggle{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:10px 14px;border-radius:11px;border:1px solid var(--line);background:var(--face);cursor:pointer;user-select:none}
+    .ftoggle span{font-size:13.5px;font-weight:500}
+    .ftoggle small{display:block;font-size:11.5px;font-weight:400;opacity:.55;margin-top:1px}
+    .sw{position:relative;width:34px;height:20px;border-radius:99px;border:0;padding:0;background:color-mix(in srgb,CanvasText 16%,transparent);cursor:pointer;transition:background .15s;flex-shrink:0}
+    .sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.22);transition:transform .15s}
+    .sw[aria-checked="true"]{background:var(--accent)}
+    .sw[aria-checked="true"]::after{transform:translateX(14px)}
+    img{max-width:100%;height:auto;border-radius:6px;vertical-align:middle}
+    .f img{cursor:pointer;-webkit-user-drag:none}
+    .f img::selection{background:transparent}
+    .f img:not([width]):not([style*="width"]){max-height:200px}
 
-    /* Dezente Lücken-Markierung im Karto-Stil */
+    /* Lücken sehen aus wie mit dem Textmarker markiert. Eine Nummer steht nur da, wenn mehrere Karten entstehen. */
     .clz{
-      --fg:var(--c0);--bg:var(--c0b);--br:var(--c0r);
-      display:inline;padding:1px 6px 2px 5px;margin:0 1px;border-radius:5px;
-      background:var(--bg);
+      padding:1px 3px 2px;border-radius:4px;background:var(--mark);
       -webkit-box-decoration-break:clone;box-decoration-break:clone;
-      cursor:pointer;transition:background .12s,box-shadow .12s;
+      cursor:pointer;transition:background .12s;
     }
-    .clz[data-k="1"]{--fg:var(--c1);--bg:var(--c1b);--br:var(--c1r)}
-    .clz[data-k="2"]{--fg:var(--c2);--bg:var(--c2b);--br:var(--c2r)}
-    .clz[data-k="3"]{--fg:var(--c3);--bg:var(--c3b);--br:var(--c3r)}
-    .clz[data-k="4"]{--fg:var(--c4);--bg:var(--c4b);--br:var(--c4r)}
-    .clz[data-k="5"]{--fg:var(--c5);--bg:var(--c5b);--br:var(--c5r)}
-    .clz:hover{box-shadow:inset 0 0 0 1px var(--br)}
-    .clz.active{box-shadow:inset 0 0 0 1.5px var(--fg)}
-    .clz::before{
-      content:attr(data-c);display:inline;margin-right:4px;
-      color:var(--fg);font-size:.72em;font-weight:700;opacity:.82;
-      vertical-align:1px;font-variant-numeric:tabular-nums;
-    }
-    .clz[data-h]:not([data-h=""])::after{
-      content:" · " attr(data-h);font-size:.82em;opacity:.48;
+    .clz:hover{background:color-mix(in srgb,var(--accent) 26%,transparent)}
+    .clz.same{box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent)}
+    .clz.active{background:color-mix(in srgb,var(--accent) 30%,transparent);box-shadow:0 0 0 1.5px var(--accent)}
+    .clz[data-h]:not([data-h=""]){text-decoration:underline dotted var(--ink);text-underline-offset:3px}
+    .multi .clz::after{
+      content:attr(data-c);margin-left:2px;display:inline-block;text-decoration:none;
+      color:var(--ink);font:600 .64em/0 -apple-system;vertical-align:.5em;font-variant-numeric:tabular-nums;
     }
 
-    /* Schwebender Auswahl-Knopf im ruhigen Karto-Menü-Stil */
-    #selbar{
+    /* Schwebende Leisten über markiertem Text und über einem Bild */
+    /* Über einer Leiste der App bestimmt sie den Mauszeiger, sonst setzt ihn die Seite darunter. */
+    html[data-cur="default"] *{cursor:default!important} html[data-cur="text"] *{cursor:text!important}
+    .bar{
       position:fixed;z-index:20;display:none;align-items:center;gap:2px;
       padding:4px;border-radius:12px;background:var(--pop);
-      border:1px solid var(--pop-line);box-shadow:0 8px 24px rgba(0,0,0,.22);
-      transform:translate(-50%,-100%);
+      border:1px solid var(--pop-line);box-shadow:0 6px 20px rgba(0,0,0,.16);
+      transform:translate(-50%,-100%);user-select:none;-webkit-user-select:none;
     }
-    #selbar.show{display:flex}
-    #selbar button{
+    .bar.show{display:flex}
+    .bar button{
       appearance:none;border:0;background:transparent;color:CanvasText;
-      font:500 12.5px/1 -apple-system;padding:6px 10px;border-radius:8px;cursor:pointer;
-      display:inline-flex;align-items:center;gap:5px;white-space:nowrap;
+      font:500 12.5px/1 -apple-system;height:28px;padding:0 10px;border-radius:8px;cursor:pointer;
+      display:inline-flex;align-items:center;white-space:nowrap;
     }
-    #selbar button:hover{background:color-mix(in srgb,CanvasText 9%,transparent)}
-    #selbar .brace{font:600 12px/1 ui-monospace,SFMono-Regular,monospace;opacity:.55}
-    #selbar .sep{width:1px;height:16px;background:var(--pop-line);margin:0 1px}
-    #selbar .sub{opacity:.78;font-weight:400}
+    .bar button:hover{background:color-mix(in srgb,CanvasText 8%,transparent)}
+    .bar button[aria-pressed="true"]{background:color-mix(in srgb,CanvasText 12%,transparent)}
+    .bar .sep{width:1px;height:16px;background:var(--pop-line);margin:0 2px}
+    .bar .icon{padding:0 7px}
+    .bar svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+    #frame{position:fixed;z-index:15;display:none;pointer-events:none;box-sizing:border-box;border:2px solid var(--accent);border-radius:7px}
+    #frame.show{display:block}
+    #drop{position:fixed;z-index:16;display:none;height:3px;border-radius:2px;background:var(--accent);pointer-events:none}
+    #drop.show{display:block} .moving{opacity:.4}
+    #grip{position:absolute;right:-7px;bottom:-7px;width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid var(--pop);box-shadow:0 1px 3px rgba(0,0,0,.3);pointer-events:auto;cursor:nwse-resize}
+    #grip::after{content:"";position:absolute;inset:-8px}
     """
     /// Für die Seite „Neue Karte“: die ersten beiden Felder groß und ruhig.
     private static let largeCSS = """
-    body{font-size:17px;line-height:1.55}.f{padding:14px 16px;border-radius:14px;max-height:none}.f:nth-of-type(1),.f:nth-of-type(2){min-height:88px}label{font-weight:500;font-size:12.5px;margin:18px 2px 7px}
+    body{font-size:17px;line-height:1.55}.f{padding:14px 16px;border-radius:14px;max-height:none}.f:nth-of-type(1),.f:nth-of-type(2){min-height:88px}label{font-weight:500;font-size:12.5px;margin:18px 2px 7px}.f img:not([width]):not([style*="width"]){max-height:420px}
     """
     private static let js = """
     let last=null,activeClz=null,nextId=1;
@@ -365,7 +408,7 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
               const hint=sep===-1?'':decHTML(body.slice(sep+2));
               const n=Math.max(1,+m[1]);
               const id='c'+(nextId++);
-              out+=`<span class="clz" data-id="${id}" data-c="${n}" data-k="${(n-1)%6}" data-h="${escAttr(hint)}">${ans}</span>`;
+              out+=`<span class="clz" data-id="${id}" data-c="${n}" data-h="${escAttr(hint)}" title="${escAttr(hint)}">${ans}</span>`;
               i=end+2;continue;
             }
           }
@@ -375,19 +418,37 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
       return out;
     }
 
-    // Sorgt dafür, dass vor und nach jeder Lücke immer ein Textknoten liegt, damit der Cursor nie eingesperrt ist.
+    // Vor und nach jeder Lücke steht ein unsichtbares Zeichen. Ohne das zieht WebKit den Cursor an der Kante in die Lücke hinein.
+    const isGap=n=>n?.nodeType===1&&n.classList.contains('clz');
+    const bare=t=>t.replace(/\\u200B/g,'');
     function ensureAnchors(root){
       for(const sp of root.querySelectorAll('span.clz')){
         if(!sp.dataset.id)sp.dataset.id='c'+(nextId++);
-        const p=sp.parentNode;if(!p)continue;
-        if(!sp.previousSibling||sp.previousSibling.nodeType!==3||sp.previousSibling.nodeValue.length===0){
-          p.insertBefore(document.createTextNode(ZW),sp);
-        }
-        if(!sp.nextSibling||sp.nextSibling.nodeType!==3||sp.nextSibling.nodeValue.length===0){
-          p.insertBefore(document.createTextNode(ZW),sp.nextSibling);
-        }
+        if(sp.previousSibling?.nodeType!==3)sp.before(document.createTextNode(ZW));
+        if(sp.nextSibling?.nodeType!==3)sp.after(document.createTextNode(ZW));
+      }
+      const sel=getSelection(),walk=document.createTreeWalker(root,4),nodes=[];
+      while(walk.nextNode())nodes.push(walk.currentNode);
+      for(const n of nodes){
+        if(n.parentElement.closest('.clz'))continue;
+        const text=bare(n.nodeValue),lead=isGap(n.previousSibling)?ZW:'',tail=isGap(n.nextSibling)?ZW:'';
+        // Die leere Zeile unter einem Bild braucht das Zeichen, damit der Cursor dort stehen kann.
+        if(!text&&!lead&&!tail&&n.previousSibling?.nodeName==='BR')continue;
+        const want=lead+text+tail;
+        if(n.nodeValue===want)continue;
+        const at=sel.isCollapsed&&sel.anchorNode===n?bare(n.nodeValue.slice(0,sel.anchorOffset)).length:-1;
+        n.nodeValue=want;
+        if(at>=0)sel.collapse(n,Math.min(want.length,lead.length+at));
       }
     }
+    // Die Lücke direkt neben dem Cursor, wenn dazwischen nur das unsichtbare Zeichen liegt.
+    function gapBeside(before){
+      const sel=getSelection();if(!sel.isCollapsed||sel.anchorNode?.nodeType!==3)return null;
+      const n=sel.anchorNode,o=sel.anchorOffset;if(n.parentElement.closest('.clz'))return null;
+      if(bare(before?n.nodeValue.slice(0,o):n.nodeValue.slice(o)))return null;
+      const sp=before?n.previousSibling:n.nextSibling;return isGap(sp)?sp:null;
+    }
+    function enter(sp,end){const sel=getSelection();sel.selectAllChildren(sp);end?sel.collapseToEnd():sel.collapseToStart()}
 
     function placeAfter(sp){
       const p=sp.parentNode;if(!p)return;
@@ -410,7 +471,7 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
         p.insertBefore(prev,sp);
       }
       const r=document.createRange();
-      const pos=prev.nodeValue===ZW?0:prev.nodeValue.length;
+      const pos=prev.nodeValue.endsWith(ZW)?prev.nodeValue.length-1:prev.nodeValue.length;
       r.setStart(prev,pos);r.collapse(true);
       const sel=getSelection();sel.removeAllRanges();sel.addRange(r);
     }
@@ -423,6 +484,7 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
     }
 
     function serialize(el){
+      if(el.dataset.toggle==='1')return el.dataset.val||'';
       const c=el.cloneNode(true);
       const spans=[...c.querySelectorAll('span.clz')].reverse();
       for(const sp of spans){
@@ -459,7 +521,9 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
       return [...set].sort((a,b)=>a-b);
     }
 
-    const send=()=>post({fields:els.map(serialize)});
+    // Nummern helfen nur, wenn die Lücken auf mehrere Karten verteilt sind.
+    const mark=()=>document.body.classList.toggle('multi',allClozeCounts().size>1);
+    const send=()=>{mark();post({fields:els.map(serialize)})};
 
     function cleanEmptyClozes(el){
       for(const sp of [...el.querySelectorAll('span.clz')]){
@@ -471,48 +535,61 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
     }
 
     // Schwebender Auswahl-Knopf direkt über markiertem Text
-    const selbar=document.createElement('div');selbar.id='selbar';
-    const bNew=document.createElement('button');bNew.type='button';
-    const bBrace=document.createElement('span');bBrace.className='brace';bBrace.textContent='{}';
-    const bNewText=document.createElement('span');bNewText.textContent=ui.cloze||'Lücke';
-    bNew.append(bBrace,bNewText);
-    const bSep=document.createElement('span');bSep.className='sep';
-    const bSame=document.createElement('button');bSame.type='button';bSame.className='sub';
-    selbar.append(bNew,bSep,bSame);
-    document.body.appendChild(selbar);
+    const button=(text,act)=>{
+      const b=document.createElement('button');b.type='button';b.textContent=text;
+      b.addEventListener('mousedown',e=>e.preventDefault());b.addEventListener('click',act);return b;
+    };
+    // Leisten hängen neben dem body, damit die Felder dort die ersten Elemente bleiben.
+    const line=()=>{const l=document.createElement('span');l.className='sep';return l};
+    const bar=id=>{const b=document.createElement('div');b.id=id;b.className='bar';document.documentElement.append(b);return b};
+    // Setzt eine Leiste über ein Rechteck oder darunter, je nach Wunsch und Platz.
+    function placeBar(b,rect,below){
+      b.classList.add('show');
+      const w=b.offsetWidth,h=b.offsetHeight;
+      b.style.left=Math.max(w/2+8,Math.min(innerWidth-w/2-8,rect.left+rect.width/2))+'px';
+      const up=rect.top-6,down=rect.bottom+h+10;
+      b.style.top=((below?down<=innerHeight:up<h-6)?Math.min(innerHeight-4,down):Math.max(h,up))+'px';
+    }
+    const selbar=bar('selbar');
+    const bSame=button('',()=>run('cloze','same')),bSep=line();
+    selbar.append(button(ui.cloze||'Lücke',()=>run('cloze','')),bSep,bSame);
 
     function hideSelbar(){selbar.classList.remove('show')}
     function clearActiveCloze(){
-      if(activeClz)activeClz.classList.remove('active');
+      for(const sp of document.querySelectorAll('.clz.active,.clz.same'))sp.classList.remove('active','same');
       activeClz=null;
     }
 
     function openClozePop(sp){
       if(!data.cloze||!sp)return;
-      hideSelbar();
-      if(activeClz&&activeClz!==sp)activeClz.classList.remove('active');
+      hideSelbar();dropPicture();clearActiveCloze();
       activeClz=sp;sp.classList.add('active');
+      for(const other of document.querySelectorAll('.clz'))if(other!==sp&&other.dataset.c===sp.dataset.c)other.classList.add('same');
       if(!sp.dataset.id)sp.dataset.id='c'+(nextId++);
       const cur=Math.max(1,+sp.dataset.c||1);
-      const others=allClozeCounts(sp);
-      const hasSiblings=(others.get(cur)||0)>0;
-      const numSet=new Set([1,cur,...others.keys()]);
-      const numbers=[...numSet].sort((a,b)=>a-b);
-      const maxAll=Math.max(1,...numbers);
-      const nextCard=hasSiblings?maxAll+1:0;
+      const others=new Map();
+      for(const g of document.querySelectorAll('.f .clz'))if(g!==sp&&!others.has(+g.dataset.c))others.set(+g.dataset.c,label(g));
+      const own=others.has(cur)?Math.max(...allUsedNumbers())+1:cur;
       const r=sp.getBoundingClientRect();
       post({
         clozePop:{
           id:sp.dataset.id,
           number:cur,
           hint:sp.dataset.h||'',
-          numbers,
-          nextCard,
+          others:[...others].sort((a,b)=>a[0]-b[0]).map(([n,text])=>({n,text})),
+          own,
           x:r.left,y:r.top,w:r.width,h:r.height
         }
       });
     }
 
+    const label=sp=>{const t=bare(sp.textContent).trim();return t.length>18?t.slice(0,17).trim()+'…':t||'…'};
+    // Auf einer neuen Notiz bleiben die Karten lückenlos nummeriert. An bestehenden hängt der Lernstand an der Nummer.
+    function renumber(){
+      if(!data.fresh||els.some(e=>bare(e.textContent).includes('{{c')))return;
+      const order=[...allClozeCounts().keys()].sort((a,b)=>a-b);
+      for(const sp of document.querySelectorAll('.f .clz'))sp.dataset.c=String(order.indexOf(+sp.dataset.c)+1);
+    }
     function findCloze(id){
       for(const e of els){const sp=e.querySelector(`span.clz[data-id="${id}"]`);if(sp)return sp}
       return null;
@@ -521,13 +598,13 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
     function setClozeNum(id,numStr){
       const sp=findCloze(id);if(!sp)return;
       const n=Math.max(1,+numStr||1);
-      sp.dataset.c=String(n);sp.dataset.k=String((n-1)%6);
+      sp.dataset.c=String(n);renumber();
       send();openClozePop(sp);
     }
 
     function setClozeHint(id,hint){
       const sp=findCloze(id);if(!sp)return;
-      sp.dataset.h=hint||'';
+      sp.dataset.h=sp.title=hint||'';
       send();
     }
 
@@ -536,8 +613,8 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
       const field=sp.closest('.f');
       clearActiveCloze();
       const p=sp.parentNode;
-      if(p){while(sp.firstChild)p.insertBefore(sp.firstChild,sp);sp.remove()}
-      send();field?.focus();
+      if(p){while(sp.firstChild)p.insertBefore(sp.firstChild,sp);sp.remove();p.normalize();ensureAnchors(field)}
+      renumber();send();field?.focus();
     }
 
     function fieldOf(node){
@@ -562,31 +639,176 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
       const used=allUsedNumbers();
       if(data.cloze&&used.length>0){
         const cur=Math.max(...used);
-        bSame.textContent=`+ ${ui.samePrefix||'Karte'} ${cur}`;
+        bSame.textContent=(ui.same||'').replace('§',()=>label([...document.querySelectorAll('.f .clz')].find(g=>+g.dataset.c===cur)||bSame));
         bSep.style.display='';bSame.style.display='';
       }else{
         bSep.style.display='none';bSame.style.display='none';
       }
-      selbar.classList.add('show');
-      const bw=selbar.offsetWidth||90;
-      const x=Math.max(bw/2+10,Math.min(window.innerWidth-bw/2-10,rect.left+rect.width/2));
-      const y=rect.top>44?rect.top-8:rect.bottom+38;
-      selbar.style.left=x+'px';selbar.style.top=y+'px';
+      placeBar(selbar,rect);
     }
 
-    bNew.addEventListener('mousedown',e=>e.preventDefault());
-    bNew.addEventListener('click',()=>run('cloze',''));
-    bSame.addEventListener('mousedown',e=>e.preventDefault());
-    bSame.addEventListener('click',()=>run('cloze','same'));
+    // Bild anklicken: Rahmen mit Griff zum Ziehen, darüber feste Größen. Gespeichert wird nur die Breite am Bild, wie in Anki.
+    let picture=null,drag=null;
+    const frame=document.createElement('div');frame.id='frame';
+    const grip=document.createElement('div');grip.id='grip';frame.append(grip);document.documentElement.append(frame);
+    const picbar=bar('picbar');
+    const sizes=[[ui.small||'Klein',160],[ui.medium||'Mittel',280],[ui.big||'Groß',480],[ui.original||'Original',0]]
+      .map(([name,w])=>{const b=button(name,()=>{setWidth(w);send()});b.dataset.w=w;return b});
+    const bin=button('',()=>{
+      const img=picture,field=img?.closest('.f');dropPicture();if(!img||!field)return;
+      field.focus();const r=document.createRange();r.selectNode(img);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);
+      document.execCommand('delete');if(img.isConnected)img.remove();send();
+    });
+    bin.className='icon';bin.title=ui.removePicture||'';bin.setAttribute('aria-label',ui.removePicture||'');
+    bin.innerHTML='<svg viewBox="0 0 16 16"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.6 9.5h6.8L12 4M6.6 6.8v4M9.4 6.8v4"/></svg>';
+    const arrow=(up,name)=>{
+      const b=button('',()=>{const img=picture;if(!img)return;const f=img.closest('.f');lift(img);up?f.prepend(img):f.append(img);ownLine(img);if(data.cloze)ensureAnchors(f);send();pickPicture(img)});
+      b.className='icon';b.title=name||'';b.setAttribute('aria-label',name||'');
+      b.innerHTML=`<svg viewBox="0 0 16 16"><path d="${up?'M3 2.5h10M8 13.5V6M4.8 9 8 5.8 11.2 9':'M3 13.5h10M8 2.5V10M4.8 7 8 10.2 11.2 7'}"/></svg>`;return b;
+    };
+    picbar.append(...sizes,line(),arrow(true,ui.above),arrow(false,ui.below),line(),bin);
 
-    document.addEventListener('selectionchange',()=>{requestAnimationFrame(updateSelbar)});
+    // Ein Bild steht immer auf einer eigenen Zeile. Im Feld ist das ein <br>, wie in Anki.
+    const blank=n=>n?.nodeType===3&&!n.nodeValue.replace(/[\\s\\u200B]/g,'');
+    const breaks=n=>n?.nodeType===1&&/^(BR|DIV|P|UL|OL|HR|TABLE|H[1-6]|BLOCKQUOTE|PRE)$/.test(n.nodeName);
+    const beside=(n,side)=>{do n=n[side];while(blank(n));return n};
+    const br=()=>document.createElement('br');
+    function ownLine(img,caret){
+      if(img.closest('.clz'))return;
+      const prev=beside(img,'previousSibling'),next=beside(img,'nextSibling');
+      if(prev&&!breaks(prev))img.before(br());
+      if(next){if(!breaks(next))img.after(br());return}
+      if(!caret)return;
+      const t=document.createTextNode(ZW);img.after(br(),t);getSelection().collapse(t,1);
+    }
+    // Nimmt ein Bild heraus, samt der Zeile, die es belegt hat.
+    function lift(img){
+      const prev=beside(img,'previousSibling'),next=beside(img,'nextSibling'),box=img.parentElement;
+      if(next?.nodeName==='BR'&&(!prev||breaks(prev)))next.remove();
+      else if(!next&&prev?.nodeName==='BR')prev.remove();
+      img.remove();
+      if(box!==box.closest('.f')&&!isGap(box)&&!box.textContent.trim()&&!box.querySelector('img'))box.remove();
+    }
+    // Die Stelle zwischen zwei Zeilen, die dem Mauszeiger am nächsten liegt.
+    function gapAt(field,y){
+      const lines=[];let cur=null;
+      for(const n of field.childNodes){
+        if(n.nodeName!=='BR'&&breaks(n)){cur=null;lines.push([n,n]);continue}
+        if(blank(n)&&!cur)continue;
+        if(cur)cur[1]=n;else lines.push(cur=[n,n]);
+        if(n.nodeName==='BR')cur=null;
+      }
+      const spots=lines.map(([a,b])=>{const q=document.createRange();q.setStartBefore(a);q.setEndAfter(b);const t=q.getBoundingClientRect();return {ref:a,top:t.top,bottom:t.bottom}}).filter(t=>t.bottom>t.top);
+      const f=field.getBoundingClientRect(),all=spots.map((t,i)=>({ref:t.ref,y:i?(spots[i-1].bottom+t.top)/2:t.top-3}));
+      all.push({ref:null,y:spots.length?spots[spots.length-1].bottom+3:f.top+f.height/2});
+      return all.reduce((a,b)=>Math.abs(b.y-y)<Math.abs(a.y-y)?b:a);
+    }
+    const dropLine=document.createElement('div');dropLine.id='drop';document.documentElement.append(dropLine);
+    function showDrop(field,y){
+      dropLine.classList.toggle('show',!!field);if(!field)return;
+      const f=field.getBoundingClientRect(),at=Math.max(f.top+2,Math.min(f.bottom-5,gapAt(field,y).y));
+      dropLine.style.left=f.left+12+'px';dropLine.style.width=f.width-24+'px';dropLine.style.top=at-1+'px';
+    }
+    function settle(img,field,ref){
+      if(ref&&ref.parentNode===field)field.insertBefore(img,ref);else field.append(img);
+      ownLine(img);if(data.cloze)ensureAnchors(field);
+    }
+    let move=null;
+    document.addEventListener('mousedown',e=>{
+      if(e.button||e.target.tagName!=='IMG'||!e.target.closest('.f'))return;
+      e.preventDefault();move={img:e.target,x:e.clientX,y:e.clientY,on:false};
+    });
+    document.addEventListener('mousemove',e=>{
+      if(!move)return;
+      if(!move.on){if(Math.hypot(e.clientX-move.x,e.clientY-move.y)<6)return;move.on=true;dropPicture();move.img.classList.add('moving')}
+      move.field=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('.f')||move.field||move.img.closest('.f');
+      showDrop(move.field,e.clientY);
+    });
+    document.addEventListener('mouseup',e=>{
+      const m=move;move=null;if(!m?.on)return;
+      showDrop(null);m.img.classList.remove('moving');if(!m.img.getAttribute('class'))m.img.removeAttribute('class');
+      const {ref}=gapAt(m.field,e.clientY);
+      if(!ref||!ref.contains(m.img)){const home=m.img.closest('.f');lift(m.img);settle(m.img,m.field,ref);if(data.cloze&&home!==m.field)ensureAnchors(home)}
+      moved=true;setTimeout(()=>moved=false,0);send();pickPicture(m.img);
+    });
+    let moved=false;
+
+    const storedWidth=img=>parseInt(img.getAttribute('width')||img.style.width)||0;
+    function placePicture(){
+      if(!picture)return;
+      const field=picture.isConnected&&picture.closest('.f');if(!field){dropPicture();return}
+      const r=picture.getBoundingClientRect(),f=field.getBoundingClientRect();
+      const seen=r.bottom>f.top+8&&r.top<f.bottom-8;
+      frame.classList.toggle('show',seen);
+      if(!seen){picbar.classList.remove('show');return}
+      frame.style.left=r.left-3+'px';frame.style.top=r.top-3+'px';frame.style.width=r.width+6+'px';frame.style.height=r.height+6+'px';
+      const w=storedWidth(picture);
+      for(const b of sizes)b.setAttribute('aria-pressed',String(+b.dataset.w===w));
+      // Beim Ziehen stünde die Leiste im Weg.
+      if(drag)picbar.classList.remove('show');else placeBar(picbar,{left:r.left,width:r.width,top:Math.max(r.top,0),bottom:r.bottom},true);
+    }
+    function pickPicture(img){
+      hideSelbar();if(activeClz){clearActiveCloze();post({clozeClose:true})}
+      if(!picture)post({picture:true});
+      picture=img;placePicture();
+    }
+    function dropPicture(){
+      if(!picture)return;
+      picture=null;drag=null;frame.classList.remove('show');picbar.classList.remove('show');post({picture:false});
+    }
+    function setWidth(w){
+      if(!picture)return;
+      for(const k of ['width','height','max-width','max-height'])picture.style.removeProperty(k);
+      if(!picture.getAttribute('style'))picture.removeAttribute('style');
+      picture.removeAttribute('height');
+      if(w)picture.setAttribute('width',String(Math.round(w)));else picture.removeAttribute('width');
+      placePicture();
+    }
+    grip.addEventListener('pointerdown',e=>{
+      if(!picture)return;e.preventDefault();e.stopPropagation();grip.setPointerCapture(e.pointerId);
+      const f=picture.closest('.f'),c=getComputedStyle(f);
+      drag={x:e.clientX,w:picture.getBoundingClientRect().width,max:f.clientWidth-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight)};
+    });
+    grip.addEventListener('pointermove',e=>{if(drag)setWidth(Math.max(40,Math.min(drag.max,drag.w+e.clientX-drag.x)))});
+    for(const end of ['pointerup','pointercancel'])grip.addEventListener(end,()=>{if(!drag)return;drag=null;placePicture();send()});
+    const pictures=()=>new Set(document.querySelectorAll('.f img'));
+    // Ein frisch eingefügtes Bild ist gleich ausgewählt, damit die Größen sichtbar sind.
+    function pickNew(before){
+      const fresh=[...pictures()].filter(i=>!before.has(i));if(!fresh.length)return;
+      fresh.forEach(i=>ownLine(i,i===fresh[fresh.length-1]));
+      const img=fresh[fresh.length-1],pick=()=>{if(img.isConnected)pickPicture(img)};
+      if(img.complete)pick();else img.addEventListener('load',pick,{once:true});
+    }
+    new ResizeObserver(placePicture).observe(document.body);
+    addEventListener('resize',placePicture);
+
+    // Wer die App-Leisten benutzt, schreibt danach an derselben Stelle weiter.
+    // Verliert die Seite den Fokus, setzt WebKit den Cursor beim Zurückkommen an den Anfang. `held` hält die alte Stelle fest.
+    let spot=null,held=null;
+    addEventListener('blur',()=>{held=spot});
+    for(const t of ['mousedown','keydown'])addEventListener(t,()=>{held=null},true);
+    function refocus(){
+      if(!last?.isConnected)last=els.find(e=>e.dataset.toggle!=='1');
+      const sel=getSelection();
+      if(!held&&document.activeElement===last&&sel.rangeCount&&last.contains(sel.anchorNode))return;
+      const back=held||spot;held=null;
+      last.focus();
+      if(back&&last.contains(back.startContainer)){sel.removeAllRanges();sel.addRange(back)}
+      else{sel.selectAllChildren(last);sel.collapseToEnd()}
+    }
+    document.addEventListener('selectionchange',()=>{
+      const sel=getSelection();if(!held&&sel.rangeCount&&fieldOf(sel.anchorNode))spot=sel.getRangeAt(0).cloneRange();
+      requestAnimationFrame(updateSelbar);
+    });
     document.addEventListener('mousedown',e=>{
       if(!e.target.closest?.('span.clz')&&activeClz){clearActiveCloze();post({clozeClose:true})}
+      if(picture&&e.target!==picture&&!e.target.closest?.('#frame,#picbar'))dropPicture();
     });
     document.addEventListener('keydown',e=>{
       if(e.key==='Escape'&&activeClz){e.preventDefault();clearActiveCloze();post({clozeClose:true})}
+      if(e.key==='Escape'&&picture){e.preventDefault();dropPicture()}
     });
-    window.addEventListener('scroll',()=>{hideSelbar();if(activeClz){clearActiveCloze();post({clozeClose:true})}},true);
+    window.addEventListener('scroll',()=>{hideSelbar();placePicture();if(activeClz){clearActiveCloze();post({clozeClose:true})}},true);
 
     // Drag & Drop Highlight + Einfügen an Mausposition
     let dropEl=null;
@@ -599,21 +821,56 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
       if(dropEl&&dropEl!==target)dropEl.classList.remove('drop');
       dropEl=target;
       if(dropEl)dropEl.classList.add('drop');
+      showDrop(dropEl,y);
     }
     function dropInsert(x,y,html){
       dropHover(-1,-1);
       const target=fieldAt(x,y);if(!target)return;
       last=target;target.focus();
+      // Bilder landen zwischen zwei Zeilen, nie mitten im Wort.
+      const t=document.createElement('template');t.innerHTML=html;
+      const imgs=[...t.content.querySelectorAll('img')];
+      if(imgs.length){
+        const {ref}=gapAt(target,y);let img;
+        for(const i of imgs){img=document.importNode(i);settle(img,target,ref)}
+        send();const pick=()=>{if(img.isConnected)pickPicture(img)};
+        img.complete?pick():img.addEventListener('load',pick,{once:true});
+        html=t.content.textContent.trim();if(!html)return;
+      }
       const sel=getSelection();
       if(document.caretRangeFromPoint){
         const r=document.caretRangeFromPoint(x,y);
         if(r&&target.contains(r.startContainer)){sel.removeAllRanges();sel.addRange(r)}
       }
+      const before=pictures();
       document.execCommand('insertHTML',false,html);
-      send();
+      pickNew(before);send();
     }
 
+    const TOGGLE_NAMES=new Set(['Umgekehrte Richtung hinzufügen','Rückrichtung','Add Reverse']);
     data.names.forEach((n,i)=>{
+      if(TOGGLE_NAMES.has(n)){
+        const initial=(data.values[i]||'').trim();
+        const row=document.createElement('div');
+        row.className='ftoggle';row.dataset.toggle='1';row.dataset.val=initial;
+        let savedVal=initial||'1';
+        const txt=document.createElement('div');
+        const title=document.createElement('span');title.textContent=n;
+        const sub=document.createElement('small');sub.textContent=ui.reverseHint||'';
+        txt.append(title,sub);
+        const sw=document.createElement('button');sw.type='button';sw.className='sw';sw.setAttribute('role','switch');
+        sw.setAttribute('aria-checked',initial?'true':'false');
+        const flip=()=>{
+          const on=sw.getAttribute('aria-checked')!=='true';
+          sw.setAttribute('aria-checked',on?'true':'false');
+          row.dataset.val=on?savedVal:'';
+          send();
+        };
+        row.addEventListener('click',e=>{e.preventDefault();flip()});
+        row.append(txt,sw);
+        els.push(row);document.body.append(row);
+        return;
+      }
       const l=document.createElement('label');l.textContent=n;l.id='l'+i;
       const d=document.createElement('div');
       d.className='f';d.contentEditable='true';d.setAttribute('role','textbox');
@@ -622,34 +879,55 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
       d.innerHTML=parseCloze(data.values[i]||'');
       if(data.cloze)ensureAnchors(d);
       d.addEventListener('input',()=>{
+        dropPicture();
+        if(activeClz){clearActiveCloze();post({clozeClose:true})}
         cleanEmptyClozes(d);
         if(data.cloze)ensureAnchors(d);
         send();
       });
       d.addEventListener('focus',()=>{last=d});
       d.addEventListener('click',e=>{
-        const sp=e.target.closest?.('span.clz');
+        if(e.target.tagName==='IMG'){
+          if(moved)return;
+          d.focus();
+          const r=document.createRange();r.selectNode(e.target);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);
+          pickPicture(e.target);return;
+        }
+        const sp=e.target.closest?.('span.clz'),sel=getSelection();
         if(sp&&d.contains(sp)){
-          const sel=getSelection();
-          if(!sel||sel.isCollapsed)openClozePop(sp);
-          return;
+          if(sel&&!sel.isCollapsed)return;
+          const other=sel?.anchorNode?.parentElement?.closest('span.clz');
+          const edge=other||gapBeside(true);
+          if(edge&&edge!==sp){placeAfter(edge);return}
+          // Auf der Nummer geklickt: Weiterschreiben geht hinter der Lücke weiter, nicht in ihr.
+          const text=document.createRange();text.selectNodeContents(sp);
+          const ends=[...text.getClientRects()].pop();
+          if(ends&&e.clientX>ends.right&&e.clientY>=ends.top-4)placeAfter(sp);
+          openClozePop(sp);return;
         }
-        // Klick rechts hinter der letzten Lücke im Feld: Cursor sauber dahinter setzen.
-        if(e.target===d&&data.cloze){
-          const spans=d.querySelectorAll('span.clz');
-          if(spans.length){
-            const lastSp=spans[spans.length-1],r=lastSp.getBoundingClientRect();
-            if(e.clientX>=r.right&&e.clientY>=r.top-4&&e.clientY<=r.bottom+12){
-              placeAfter(lastSp);
-            }
-          }
-        }
+        if(!data.cloze||!sel?.isCollapsed)return;
+        // Neben einer Lücke geklickt: Der Cursor bleibt draußen.
+        const inside=sel.anchorNode?.parentElement?.closest('span.clz');
+        const left=inside||gapBeside(true),right=inside||gapBeside(false);
+        if(inside){const b=[...inside.getClientRects()].pop();e.clientX>=b.left+b.width/2||e.clientY>b.bottom?placeAfter(inside):placeBefore(inside)}
+        else if(left)placeAfter(left);
+        else if(right)placeBefore(right);
       });
       d.addEventListener('keydown',e=>{
-        if(e.key==='Tab'){e.preventDefault();clearActiveCloze();post({clozeClose:true});els[(i+(e.shiftKey?-1:1)+els.length)%els.length].focus();return}
+        if(e.key==='Tab'){
+          e.preventDefault();dropPicture();clearActiveCloze();post({clozeClose:true});
+          const editable=els.filter(x=>x.dataset.toggle!=='1');
+          const pos=editable.indexOf(d);
+          if(pos>=0)editable[(pos+(e.shiftKey?-1:1)+editable.length)%editable.length].focus();
+          return;
+        }
         if(!data.cloze)return;
         const sel=getSelection();
         if(!sel||sel.rangeCount===0||!sel.isCollapsed)return;
+        // Die unsichtbaren Zeichen dürfen keinen Tastendruck kosten.
+        const plain=!e.shiftKey&&!e.altKey&&!e.metaKey&&!e.ctrlKey;
+        if(plain&&(e.key==='Backspace'||e.key==='ArrowLeft')){const g=gapBeside(true);if(g){enter(g,true);if(e.key==='ArrowLeft')e.preventDefault();return}}
+        if(plain&&(e.key==='Delete'||e.key==='ArrowRight')){const g=gapBeside(false);if(g){enter(g,false);if(e.key==='ArrowRight')e.preventDefault();return}}
         const r=sel.getRangeAt(0);
         const anc=r.startContainer.nodeType===1?r.startContainer:r.startContainer.parentElement;
         const sp=anc?.closest?.('span.clz');
@@ -681,6 +959,7 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
       });
       els.push(d);document.body.append(l,d);
     });
+    mark();
     document.execCommand('defaultParagraphSeparator',false,'div');
     setTimeout(()=>els[0]?.focus(),60);
 
@@ -703,7 +982,7 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
       const inside=anc?.closest?.('span.clz');
       if(inside){openClozePop(inside);return}
       const sp=document.createElement('span');
-      sp.className='clz';sp.dataset.id='c'+(nextId++);sp.dataset.c=String(n);sp.dataset.k=String((n-1)%6);sp.dataset.h='';
+      sp.className='clz';sp.dataset.id='c'+(nextId++);sp.dataset.c=String(n);sp.dataset.h='';
       if(r.collapsed){
         const z=document.createTextNode(ZW);sp.appendChild(z);
         r.insertNode(sp);
@@ -711,6 +990,11 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
         const nr=document.createRange();nr.setStart(z,1);nr.collapse(true);
         sel.removeAllRanges();sel.addRange(nr);
       }else{
+        // Ein mitmarkiertes Leerzeichen gehört nicht in die Lücke.
+        const blank=c=>c!==undefined&&/[\\s\\u200B]/.test(c);
+        while(r.startContainer.nodeType===3&&!r.collapsed&&blank(r.startContainer.nodeValue[r.startOffset]))r.setStart(r.startContainer,r.startOffset+1);
+        while(r.endContainer.nodeType===3&&!r.collapsed&&blank(r.endContainer.nodeValue[r.endOffset-1]))r.setEnd(r.endContainer,r.endOffset-1);
+        if(r.collapsed)return;
         const frag=r.extractContents();
         for(const old of [...frag.querySelectorAll('span.clz')]){
           const p=old.parentNode;while(old.firstChild)p.insertBefore(old.firstChild,old);old.remove();
@@ -720,14 +1004,39 @@ final class FieldEditorController: NSObject, WKScriptMessageHandler, WKNavigatio
         ensureAnchors(last);
         placeAfter(sp);
       }
-      hideSelbar();send();
+      hideSelbar();send();post({gapCard:n});
+    }
+
+    // Setzt eine Formel ein. Steht der Cursor schon in einer, kommt nur das Stück dazu. `slot` ist der Teil, den man gleich überschreibt.
+    function insertFormula(tex,slot){
+      refocus();
+      const sel=getSelection(),chosen=bare(sel.toString());
+      const n=sel.anchorNode,before=n?.nodeType===3?n.nodeValue.slice(0,Math.min(sel.anchorOffset,sel.focusNode===n?sel.focusOffset:sel.anchorOffset)):'';
+      const open=before.lastIndexOf('\\\\(')>before.lastIndexOf('\\\\)')||before.lastIndexOf('\\\\[')>before.lastIndexOf('\\\\]');
+      // Nicht das „a“ in „\\frac“ treffen, nur das für sich stehende.
+      let at=slot?tex.search(new RegExp('(?<![a-zA-Z\\\\\\\\])'+slot+'(?![a-zA-Z])')):-1,length=slot.length;
+      if(chosen&&at>=0){tex=tex.slice(0,at)+chosen+tex.slice(at+slot.length);length=chosen.length}
+      else if(chosen&&!tex)tex=chosen;
+      else if(chosen&&open);
+      else if(chosen)tex=chosen+' '+tex;
+      let lead='',tail='';
+      if(open){if(/\\\\[a-zA-Z]+$/.test(before)&&/^[a-zA-Z]/.test(tex))lead=' ';if(/\\\\[a-zA-Z]+$/.test(tex))tail=' '}
+      else{lead='\\\\(';tail='\\\\)'}
+      document.execCommand('insertText',false,lead+tex+tail);
+      const node=sel.anchorNode,end=sel.anchorOffset;
+      if(node?.nodeType===3){
+        const start=end-tail.length-tex.length;
+        if(at>=0&&start+at>=0)sel.setBaseAndExtent(node,start+at,node,start+at+length);
+        else if(!open&&!chosen&&end-tail.length>=0)sel.collapse(node,end-tail.length);
+      }
+      send();
     }
 
     function run(name,value){
-      if(!last)last=els[0];
-      if(document.activeElement!==last)last.focus();
+      refocus();
       if(name==='cloze'){wrapCloze(value==='same');return}
-      else if(name==='math'){const s=getSelection().toString();document.execCommand('insertText',false,`\\\\(${s}\\\\)`)}
+      if(name==='math'){insertFormula('','');return}
+      if(name==='insertHTML'){const before=pictures();document.execCommand(name,false,value);pickNew(before);send();return}
       else document.execCommand(name,false,value||null);
       send();
     }
@@ -742,7 +1051,7 @@ private struct FieldEditorWeb: NSViewRepresentable {
 
 struct FieldEditor: View {
     let controller: FieldEditorController
-    @State private var popSize = CGSize(width: 224, height: 140)
+    @State private var popSize = CGSize(width: 250, height: 40)
 
     var body: some View {
         GeometryReader { box in
@@ -750,111 +1059,72 @@ struct FieldEditor: View {
                 FieldEditorWeb(controller: controller)
                 if let cloze = controller.activeCloze {
                     let x = max(8, min(box.size.width - popSize.width - 8, cloze.rect.midX - popSize.width / 2))
-                    let fitsBelow = cloze.rect.maxY + 8 + popSize.height < box.size.height - 8
-                    let y = fitsBelow ? cloze.rect.maxY + 8 : max(8, cloze.rect.minY - popSize.height - 8)
+                    // Über der Lücke, damit der Satz lesbar bleibt.
+                    let above = cloze.rect.minY - popSize.height - 6
+                    let y = above > -6 ? max(0, above) : cloze.rect.maxY + 8
                     ClozePopover(cloze: cloze, controller: controller)
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { popSize = $0 }
                         .offset(x: x, y: y)
+                }
+                // Das Formelskript lädt schon im Hintergrund, damit die Palette sofort da ist.
+                Color.clear.frame(width: 0, height: 0).task { try? await Task.sleep(for: .seconds(0.6)); if !Task.isCancelled { _ = FormulaBoard.shared } }
+                if controller.showsFormulas {
+                    FormulaPalette { controller.insertFormula($0, slot: $1) }
+                        .onHover { controller.hoverFormulas("palette", $0); controller.cursor($0 ? "default" : nil) }
+                        .onDisappear { controller.cursor(nil) }
+                        .padding(.horizontal, 16)
+                        .frame(maxWidth: .infinity, alignment: controller.large ? .trailing : .leading)
                 }
             }
         }
     }
 }
 
-/// Natives Karto-Popover für eine angeklickte Lücke im selben Stil wie alle Menüs.
+/// Schlanke Leiste über einer angeklickten Lücke: Karte, Tipp, entfernen.
 private struct ClozePopover: View {
     let cloze: ActiveCloze
     let controller: FieldEditorController
     @State private var hint = ""
-    @State private var hoverRemove = false
-
-    private var showCardPicker: Bool { cloze.numbers.count > 1 || cloze.nextCard > 0 }
+    @State private var overBar = false
+    @State private var overHint = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if showCardPicker {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L("Karte"))
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 5) {
-                            ForEach(cloze.numbers, id: \.self) { n in
-                                CardNumPill(label: "\(n)", selected: n == cloze.number) {
-                                    controller.updateClozeNumber(cloze.id, to: n)
-                                }
-                            }
-                            if cloze.nextCard > 0 {
-                                CardNumPill(label: "+ \(cloze.nextCard)", selected: false, muted: true) {
-                                    controller.updateClozeNumber(cloze.id, to: cloze.nextCard)
-                                }
-                            }
-                        }
+        HStack(spacing: 4) {
+            // Bei einer einzigen Lücke gibt es nichts zu wählen.
+            if !cloze.others.isEmpty {
+                ChoiceButton(title: cloze.others.first { $0.number == cloze.number }.map { L("Mit „\($0.text)“") } ?? L("Eigene Karte")) {
+                    MenuEntry.item(L("Eigene Karte"), checked: cloze.alone) { if !cloze.alone { controller.updateClozeNumber(cloze.id, to: cloze.own) } }
+                    for other in cloze.others {
+                        MenuEntry.item(L("Zusammen mit „\(other.text)“"), checked: other.number == cloze.number) { controller.updateClozeNumber(cloze.id, to: other.number) }
                     }
                 }
-                .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 10)
+                .fixedSize()
+                separator
             }
             TextField(L("Tipp (optional)"), text: $hint)
-                .textFieldStyle(.plain)
-                .font(.system(size: 13))
-                .padding(.horizontal, 9).padding(.vertical, 7)
-                .background(.primary.opacity(0.055), in: .rect(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.08)))
-                .padding(.horizontal, 8).padding(.top, showCardPicker ? 0 : 8).padding(.bottom, 6)
+                .textFieldStyle(.plain).font(.system(size: 13))
+                .padding(.horizontal, 6).frame(width: 132, height: 28)
+                .onHover { overHint = $0 }
                 .onSubmit { controller.closeClozePopover(refocus: true) }
                 .onExitCommand { controller.closeClozePopover(refocus: true) }
                 .onChange(of: hint) { _, value in
                     if value != cloze.hint { controller.updateClozeHint(cloze.id, to: value) }
                 }
-            Color.primary.opacity(0.1).frame(height: 1).padding(.horizontal, 10).padding(.vertical, 5)
-            Button { controller.removeCloze(cloze.id) } label: {
-                HStack(spacing: 9) {
-                    Icon(.delete, size: 15)
-                    Text(L("Lücke entfernen")).font(.system(size: 13))
-                    Spacer(minLength: 0)
-                }
-                .foregroundStyle(Theme.danger)
-                .padding(.horizontal, 10).frame(height: 32)
-                .background(hoverRemove ? Theme.danger.opacity(0.14) : .clear, in: .rect(cornerRadius: 10))
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .onHover { hoverRemove = $0 }
+            separator
+            IconButton(.delete, L("Lücke entfernen"), size: 15) { controller.removeCloze(cloze.id) }
         }
-        .padding(5)
-        .frame(width: 224)
-        .background(Theme.menu)
-        .clipShape(.rect(cornerRadius: 15))
-        .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.primary.opacity(0.1)))
-        .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
+        .padding(.horizontal, 5).frame(height: 38)
+        .background(Theme.menu, in: .rect(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.primary.opacity(0.1)))
+        .shadow(color: .black.opacity(0.16), radius: 10, y: 5)
+        .onHover { overBar = $0 }
+        .onChange(of: overHint ? "text" : overBar ? "default" : nil) { _, name in controller.cursor(name) }
+        .onDisappear { controller.cursor(nil) }
         .onAppear { hint = cloze.hint }
         .onChange(of: cloze.id) { _, _ in hint = cloze.hint }
     }
-}
 
-private struct CardNumPill: View {
-    let label: String
-    let selected: Bool
-    var muted = false
-    let action: () -> Void
-    @State private var hover = false
-
-    var body: some View {
-        Button(action: action) {
-            Text(label)
-                .font(.system(size: 12, weight: selected ? .semibold : .medium))
-                .monospacedDigit()
-                .foregroundStyle(selected ? Theme.canvas : muted ? .secondary : .primary)
-                .padding(.horizontal, 9).frame(minWidth: 28, minHeight: 26, maxHeight: 26)
-                .background(
-                    selected ? Theme.solid : Color.primary.opacity(hover ? 0.1 : 0.055),
-                    in: .rect(cornerRadius: 7)
-                )
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-    }
+    private var separator: some View { Color.primary.opacity(0.1).frame(width: 1, height: 16) }
 }
 
 struct FormatBar: View {
@@ -866,7 +1136,7 @@ struct FormatBar: View {
             tool(.italic, L("Kursiv"), "⌘I", "i") { controller.command("italic") }
             tool(.underline, L("Unterstrichen"), "⌘U", "u") { controller.command("underline") }
             tool(.list, L("Liste")) { controller.command("insertUnorderedList") }
-            tool(.formula, L("Formel"), "⌘M", "m") { controller.command("math") }
+            tool(.formula, L("Formel"), "⌘M", "m") { controller.command("math") }.onHover { controller.hoverFormulas("symbol", $0) }
             tool(.picture, L("Bild oder Ton")) { controller.insertMedia() }
             if cloze { tool(.cloze, L("Lücke"), "⇧⌘C", "c", [.command, .shift]) { controller.command("cloze") } }
         }

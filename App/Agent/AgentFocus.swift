@@ -97,10 +97,12 @@ enum AgentFocus: Hashable {
 struct AgentContext {
     let text: String
     let notes: Set<Int64>
+    /// Kennung der neuen Karte, die gerade geschrieben wird und noch nicht in der Sammlung liegt.
+    static let draftID = "neu"
 
     private static let noteLimit = 250, textLimit = 120_000
 
-    init(_ focus: AgentFocus, library: Library) {
+    init(_ focus: AgentFocus, library: Library, draft: NoteDraft? = nil) {
         func tagged(_ name: String, _ body: String) -> String { body.isEmpty ? "" : "<\(name)>\n\(body)\n</\(name)>" }
         var parts = [tagged("stapel", library.flatDecks.filter { !$0.filtered }.map { "\($0.path) | \($0.total) Karten | \($0.new) neu, \($0.learn) lernen, \($0.due) fällig" }.joined(separator: "\n"))]
         let aboutSettings: Bool = switch focus { case .settings, .options: true; default: false }
@@ -109,6 +111,11 @@ struct AgentContext {
             parts.append(tagged("tags", library.tags.prefix(200).joined(separator: " ")))
         }
         parts.append("<offen>\(focus.title(library))</offen>")
+        if let draft, let type = library.noteType(draft.type) {
+            let card: [String: Any] = ["note_id": Self.draftID, "type": type.name, "deck": library.deck(draft.deck)?.path ?? "", "feldnamen": type.fields.map(\.name),
+                                       "fields": type.fields.indices.map { draft.fields[safe: $0] ?? "" }, "tags": draft.tags]
+            if let data = try? JSONSerialization.data(withJSONObject: card) { parts.append(tagged("neue_karte", String(decoding: data, as: UTF8.self))) }
+        }
 
         // Karten
         var cards: [Int64] = []
@@ -166,6 +173,11 @@ extension Library {
     fileprivate func summary(of deck: Int64) -> String {
         guard let draft = try? presetDraft(for: deck) else { return "" }
         return Setting.all.filter(\.perDeck).map { "\($0.key) = \($0.read(draft))" }.joined(separator: ", ")
+    }
+    /// Die offene Seite „Neue Karte“, wenn der Agent in ihre Felder schreiben kann.
+    var openDraft: NoteDraft? {
+        guard session == nil, route == .compose, let type = noteType(draft.type), !type.occlusion else { return nil }
+        return draft
     }
     /// Bezug des Agenten passend zur offenen Ansicht.
     var agentFocus: AgentFocus {

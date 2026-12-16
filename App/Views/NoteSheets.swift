@@ -40,6 +40,7 @@ struct NotePreview: View {
     let type: NoteType?
     let fields: [String]
     let tags: [String]
+    var focus: FieldEditorController.FocusedCard?
     @State private var ordinal = 0
     @State private var sideOverride: Bool?
 
@@ -53,6 +54,16 @@ struct NotePreview: View {
     }
     /// Bei Lückentext und Bildverdeckung startet die Vorschau auf der Vorderseite (mit […] bzw. grünen Verdeckungen).
     private var defaultAnswer: Bool { type?.cloze != true && type?.occlusion != true }
+    /// Was eine Karte abfragt, für den Satz unter der Vorschau.
+    private func asked(_ number: Int) -> String {
+        var texts: [String] = []
+        for field in fields {
+            for match in field.matches(of: /\{\{c(\d+)::(.*?)(?:::.*?)?\}\}/) where Int(match.1) == number {
+                texts.append(String(String(match.2).plain.prefix(30)))
+            }
+        }
+        return texts.joined(separator: ", ")
+    }
     private var showAnswer: Bool { sideOverride ?? defaultAnswer }
 
     var body: some View {
@@ -66,6 +77,7 @@ struct NotePreview: View {
             if rendered != nil {
                 HStack(spacing: 8) {
                     if options.count > 1 {
+                        if type?.cloze == true { Text(L("Karte")).font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(1).fixedSize() }
                         Switcher(options: options, selection: Binding(get: { current }, set: { ordinal = $0 }))
                     }
                     Spacer(minLength: 8)
@@ -79,11 +91,16 @@ struct NotePreview: View {
             Group {
                 if let card = rendered {
                     CardPreview(card: card, answer: showAnswer)
+                    if options.count > 1, type?.cloze == true, type?.occlusion != true {
+                        Text(L("Diese Karte fragt „\(asked(current + 1))“ ab. Die anderen Lücken haben eigene Karten."))
+                            .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 24).padding(.vertical, 16)
+                    }
                 } else {
                     Text("Vorschau").font(.system(size: 13)).foregroundStyle(.tertiary).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }
+        .onChange(of: focus) { _, card in if let card { ordinal = card.number - 1 } }
         .onChange(of: type?.id) { _, _ in sideOverride = nil; ordinal = 0 }
     }
 }

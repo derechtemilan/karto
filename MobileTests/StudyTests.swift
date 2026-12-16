@@ -2,6 +2,7 @@
 #if !KARTO_KERN
 import AnkiCore
 #endif
+import SwiftUI
 import XCTest
 
 @MainActor
@@ -113,6 +114,30 @@ final class StudyTests: XCTestCase {
         XCTAssertEqual(library.deck(maths.id)?.total, maths.total)
         library.unarchive(try XCTUnwrap(library.archive.first))
         XCTAssertEqual(library.totalReady, before); XCTAssertTrue(library.archive.isEmpty)
+    }
+
+    /// Tippen auf ein Bild zeigt es groß, Tippen daneben deckt weiter die Antwort auf.
+    func testPictureOpensLarge() async throws {
+        final class Tap: UITapGestureRecognizer { var point = CGPoint.zero; override func location(in view: UIView?) -> CGPoint { point } }
+        let library = try makeLibrary()
+        let picture = UIGraphicsImageRenderer(size: .init(width: 300, height: 200)).image { UIColor.systemOrange.setFill(); $0.fill(.init(x: 0, y: 0, width: 300, height: 200)) }
+        try XCTUnwrap(picture.pngData()).write(to: library.mediaFolder.appending(path: "bild.png"))
+        let controller = CardWebController(media: library.mediaFolder), html = CardRenderer.page(RenderedCard(question: "Was ist das?<br><img src=\"bild.png\">"), answer: false, typed: nil, library: library)
+        var taps = 0; controller.onTap = { taps += 1 }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first), window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: CardWebView(controller: controller, html: html).showsPictures(of: controller)); window.makeKeyAndVisible()
+        defer { PictureStage.shared.close(); window.isHidden = true }
+        try await Task.sleep(for: .seconds(3))
+        let found = try await controller.web.evaluateJavaScript("(r=>[r.left+r.width/2,r.top+r.height/2,r.left+5,r.bottom+60])(document.querySelector('#qa img').getBoundingClientRect())") as? [Double], spot = try XCTUnwrap(found)
+        let tap = Tap(); tap.point = .init(x: spot[2], y: spot[3]); controller.tapped(tap); try await Task.sleep(for: .seconds(0.5))
+        XCTAssertEqual(taps, 1); XCTAssertNil(PictureStage.shared.picture)
+        tap.point = .init(x: spot[0], y: spot[1]); controller.tapped(tap); try await Task.sleep(for: .seconds(2.5))
+        XCTAssertEqual(taps, 1, "Das Bild gilt nicht als Tippen auf die Karte"); XCTAssertNotNil(PictureStage.shared.picture)
+        XCTAssertNotNil(window.rootViewController?.presentedViewController)
+        let web = try XCTUnwrap(PictureStage.shared.web), width = try await web.evaluateJavaScript("parseFloat(b.style.width)") as? Double
+        XCTAssertEqual(try XCTUnwrap(width), window.bounds.width, accuracy: 1, "So breit wie der Bildschirm"); XCTAssertGreaterThan(web.scrollView.maximumZoomScale, 4)
+        let shot = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }); shot.lifetime = .keepAlways; add(shot)
+        PictureStage.shared.close(); try await Task.sleep(for: .seconds(1)); XCTAssertNil(window.rootViewController?.presentedViewController)
     }
 
     /// Die Lernzeit ruht, solange etwas über der Karte liegt, und lässt die offene Karte noch fertig machen.

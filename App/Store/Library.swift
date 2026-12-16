@@ -92,9 +92,11 @@ final class Library {
     var optionsJump: Setting.Section?
     /// Offene Karte der Seite „Neue Karte“. Bleibt erhalten, wenn man zwischendurch woanders hinsieht.
     var draft = NoteDraft()
+    /// Steigt, wenn der Agent in die Felder geschrieben hat. Der offene Editor lädt sie dann neu.
+    var draftRevision = 0
     var hasModal: Bool { sheet != nil || confirmation != nil || question != nil || errorMessage != nil }
     /// true, solange Tasten der Seite darunter ruhen müssen.
-    var keysBusy: Bool { typing || renaming != nil || showPalette || hasModal || Menus.shared.owner != nil || agent.popup != nil }
+    var keysBusy: Bool { typing || renaming != nil || showPalette || hasModal || Menus.shared.owner != nil || agent.popup != nil || PictureStage.shared.picture != nil }
     var showAgent = false
     var showPalette = false
     var selection = Set<Int64>()
@@ -359,6 +361,11 @@ extension String {
             .replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
             .replacingOccurrences(of: "&nbsp;", with: " ").replacingOccurrences(of: "&amp;", with: "&")
             .replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&#39;", with: "'").replacingOccurrences(of: "&apos;", with: "'")
+            .replacingOccurrences(of: "&ndash;", with: "–").replacingOccurrences(of: "&mdash;", with: "—")
+            .replacingOccurrences(of: "&rarr;", with: "→").replacingOccurrences(of: "&larr;", with: "←")
+            .replacingOccurrences(of: "&times;", with: "×").replacingOccurrences(of: "&minus;", with: "−")
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

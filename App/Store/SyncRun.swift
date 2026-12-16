@@ -101,6 +101,41 @@ struct SyncRun: Sendable {
     /// Merkt alles, was seit dem letzten sicheren Sync geändert wurde, wieder als nicht übertragen vor.
     func remark(_ state: SyncState) throws { try core.link(with: copy, place: place).remark(since: state.confirmedTime) }
 
+    // MARK: Selbst entscheiden
+
+    /// Was `safeChoice` über die Sammlung auf diesem Gerät wissen muss.
+    struct Local: Sendable {
+        /// Ändert sich mit jedem Umbau an Notiztypen.
+        var schema: Int64
+        /// Gibt es hier Änderungen, die noch nicht in der Cloud sind?
+        var unsent: Bool
+    }
+    /// Der Kern hält die Datei für sich, solange sie offen ist. Darum kurz schließen.
+    func local() throws -> Local {
+        try core.close()
+        defer { try? core.open(place) }
+        let db = try SQLiteFile(place.file, readOnly: true)
+        guard let schema = try db.rows("select scm from col").first?.first.flatMap({ $0 }) else { throw CocoaError(.fileReadCorruptFile) }
+        // Einstellungen zählen nicht: Die gehen immer als Ganzes, und das zuletzt geänderte Gerät gewinnt.
+        let unsent = try ["cards", "notes", "revlog", "decks", "deck_config", "notetypes", "templates", "tags", "graves"].contains {
+            try db.rows("select exists(select 1 from \($0) where usn < 0)").first?.first != 0
+        }
+        return Local(schema: schema, unsent: unsent)
+    }
+
+    /// Passen Cloud und Gerät nach einem Umbau an Notiztypen nicht mehr zusammen, gilt eine Seite ganz.
+    /// Gefragt werden muss nur, wenn dabei etwas verloren ginge. Sonst steht die Antwort fest.
+    func safeChoice(_ remote: Remote, _ state: SyncState) -> SyncChoice? {
+        guard let basis = state.basis, let head = remote.head, state.pending != true, !isLost(remote, state), state.rebuilt != nil || head.name != basis else { return nil }
+        // Termine liegen in den Einstellungen und sollen trotzdem nicht verschwinden.
+        let exams = localSettings(), known = Self.same(exams.book.exams, state.exams?[state.examStamp ?? ""] ?? [])
+        guard let local = try? local() else { return nil }
+        // In der Cloud liegt nichts, was dieses Gerät nicht schon kennt, und umgebaut wurde hier.
+        if head.name == basis { return local.schema == state.rebuilt ? .device : nil }
+        // Umgebaut wurde auf dem anderen Gerät, und hier ist seit dem letzten Abgleich nichts dazugekommen.
+        return local.schema == state.schema && !local.unsent && known ? .cloud : nil
+    }
+
     // MARK: Abgleich
 
     func merge(_ remote: Remote, _ state: inout SyncState, choice: SyncChoice?, start: Double) async throws -> Outcome {
@@ -159,6 +194,7 @@ struct SyncRun: Sendable {
         noteExams(&state)
         state.pending = nil
         state.usn = stamp()?.usn
+        state.schema = stamp()?.schema; state.rebuilt = nil
         state.core = core.name
         state.last = Date.now.timeIntervalSince1970
         try save(state)

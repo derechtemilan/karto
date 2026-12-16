@@ -36,7 +36,8 @@ class SyncTests: XCTestCase {
             try run.remark(state)
         }
         let start = Date.now.timeIntervalSince1970
-        let outcome = try await run.merge(remote, &state, choice: choice, start: start)
+        var outcome = try await run.merge(remote, &state, choice: choice, start: start)
+        if case .needsChoice = outcome, let safe = run.safeChoice(remote, state) { outcome = try await run.merge(remote, &state, choice: safe, start: start) }
         library.reload()
         return outcome
     }
@@ -292,6 +293,40 @@ class SyncTests: XCTestCase {
         cloud = URL(filePath: target)
         try await sync(mac)
         print("E2E", try FileManager.default.contentsOfDirectory(atPath: target).count, "Dateien")
+    }
+
+    /// Löscht einen unbenutzten Notiztyp, wie es `Sync.rebuild` tut.
+    private func removeType(_ library: Library) throws {
+        let run = run(library, FolderStore(folder: cloud)), before = try run.local().schema
+        XCTAssertNotNil(library.change { try $0.removeNoteType(try XCTUnwrap(library.noteTypes.last { $0.count == 0 }).id) })
+        let after = try run.local().schema; XCTAssertNotEqual(after, before)
+        var state = run.loadState(); state.rebuilt = after; try run.save(state)
+    }
+
+    /// Ein gelöschter Notiztyp kommt ohne Rückfrage auf das andere Gerät, und nichts geht verloren.
+    func testRebuildTravelsWithoutAsking() async throws {
+        let mac = try makeDevice("aaaa"), phone = try makeDevice("bbbb")
+        try add("Alt", to: mac); try await sync(mac); try await sync(phone); try await sync(mac)
+        let types = mac.noteTypes.count
+        try removeType(mac); try add("Danach", to: mac)
+        guard case .done = try await sync(mac) else { return XCTFail("Mac fragt") }
+        guard case .done = try await sync(phone) else { return XCTFail("iPhone fragt") }
+        XCTAssertEqual(phone.noteTypes.count, types - 1); XCTAssertEqual(try fronts(phone), ["Alt", "Danach"])
+        try add("Vom iPhone", to: phone); try await sync(phone); try await sync(mac)
+        XCTAssertEqual(try fronts(mac), ["Alt", "Danach", "Vom iPhone"])
+    }
+
+    /// Wo beim Ersetzen etwas verloren ginge, entscheidet weiter der Nutzer.
+    func testRebuildAsksWhenSomethingWouldBeLost() async throws {
+        let mac = try makeDevice("aaaa"), phone = try makeDevice("bbbb")
+        try add("Alt", to: mac); try await sync(mac); try await sync(phone); try await sync(mac)
+        try removeType(mac)
+        try add("Unterwegs", to: phone); try await sync(phone)
+        guard case .needsChoice = try await sync(mac) else { return XCTFail("Karte vom iPhone überschrieben") }
+        try await sync(mac, choice: .device)
+        try add("Noch nicht übertragen", to: phone)
+        guard case .needsChoice = try await sync(phone) else { return XCTFail("Karte auf dem iPhone verworfen") }
+        XCTAssertTrue(try fronts(phone).contains("Noch nicht übertragen"))
     }
 
     func testDifferentCollectionsAskFirst() async throws {

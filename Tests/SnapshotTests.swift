@@ -220,6 +220,61 @@ final class SnapshotTests: XCTestCase {
         XCTAssertNil(library.errorMessage)
     }
 
+    /// Fotografiert Lückentext und Bilder im Editor. Läuft nur mit TEST_RUNNER_KARTO_SHOTS=<Ordner>, die Karten sind Beispiele.
+    func testEditorShots() async throws {
+        guard let folder = ProcessInfo.processInfo.environment["KARTO_SHOTS"] else { throw XCTSkip("Nur auf Wunsch") }
+        let library = try Library(root: FileManager.default.temporaryDirectory.appending(path: "karto-editor-\(UUID().uuidString)"))
+        Samples.install(in: library)
+        let picture = NSImage(size: .init(width: 900, height: 560), flipped: false) { box in
+            NSGradient(colors: [.systemTeal, .systemIndigo])?.draw(in: box, angle: 40); NSColor.white.setFill(); NSBezierPath(ovalIn: box.insetBy(dx: 300, dy: 130)).fill(); return true
+        }
+        try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(picture.tiffRepresentation))?.representation(using: .png, properties: [:])).write(to: library.mediaFolder.appending(path: "zelle.png"))
+        NSApplication.shared.setActivationPolicy(.accessory)
+        let host = NSHostingView(rootView: RootView().environment(library).frame(minWidth: 980, minHeight: 640))
+        let window = NSWindow(contentRect: .init(x: 60, y: 60, width: 1240, height: 800), styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.contentView = host; window.orderBack(nil)
+        defer { window.close() }
+        let types = library.groupedNoteTypes.standard
+        let cloze = try XCTUnwrap(types.first { library.noteType($0.id).map { $0.cloze && !$0.occlusion } == true }).id, basic = try XCTUnwrap(types.first).id
+        let text = "Die {{c1::Mitochondrien}} sind die {{c2::Kraftwerke::Bauwerk}} der Zelle. Sie stellen {{c1::ATP}} bereit und haben eine {{c3::doppelte Membran}}."
+        func editor() -> EditorWebView? {
+            func find(_ view: NSView) -> EditorWebView? { (view as? EditorWebView) ?? view.subviews.lazy.compactMap(find).first }
+            return window.contentView.flatMap(find)
+        }
+        let scenes: [(String, Int64, [String], String)] = [
+            ("luecke-leer", cloze, ["", ""], "0"),
+            ("luecke", cloze, [text, "Zellbiologie, Kapitel 2"], "document.activeElement.blur();0"),
+            ("luecke-auswahl", cloze, [text, ""], "{const t=[...els[0].childNodes].filter(n=>n.nodeType===3&&n.nodeValue.includes('Zelle'))[0],r=document.createRange(),i=t.nodeValue.indexOf('Zelle');r.setStart(t,i);r.setEnd(t,i+5);getSelection().removeAllRanges();getSelection().addRange(r);updateSelbar()};0"),
+            ("luecke-offen", cloze, [text, ""], "document.querySelectorAll('.clz')[1].click();0"),
+            ("luecke-offen-geteilt", cloze, [text, ""], "document.querySelectorAll('.clz')[0].click();0"),
+            ("luecke-neu", cloze, ["Hallo {{c1::Was}} geht? Hier ein Test.", ""], "{const t=els[0].lastChild,i=t.nodeValue.indexOf('Test');els[0].focus();getSelection().setBaseAndExtent(t,i,t,i+4);run('cloze','');document.querySelectorAll('.clz')[1].click()};0"),
+            ("bild", basic, ["Was zeigt das Bild?", "Eine Zelle<br><img src=\"zelle.png\">"], "0"),
+            ("bild-im-text", cloze, ["<img src=\"zelle.png\" width=\"200\">" + text, ""], "document.querySelector('.f img').click();0"),
+            ("bild-gewaehlt", basic, ["Was zeigt das Bild?", "Eine Zelle<br><img src=\"zelle.png\" width=\"320\">"], "document.querySelector('.f img').click();0"),
+        ]
+        let only = ProcessInfo.processInfo.environment["KARTO_ONLY"]
+        for dark in [false, true] {
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            for (name, type, fields, script) in scenes where only.map(name.hasPrefix) ?? true {
+                library.go(.today); try await Task.sleep(for: .seconds(0.3))
+                library.draft = NoteDraft(deck: library.flatDecks[0].id, type: type, fields: fields)
+                library.compose(in: library.flatDecks[0].id)
+                for _ in 0..<4 { keepDrawing(window); try await Task.sleep(for: .seconds(0.3)) }
+                _ = try await editor()?.evaluateJavaScript(script)
+                for _ in 0..<3 { keepDrawing(window); try await Task.sleep(for: .seconds(0.3)) }
+                try shoot(window).write(to: URL(filePath: folder).appending(path: "\(name)-\(dark ? "dunkel" : "hell").png"))
+            }
+            let controller = FieldEditorController(library: library, large: true)
+            let panel = NSHostingView(rootView: VStack(alignment: .trailing, spacing: 14) { FormatBar(controller: controller, cloze: true).padding(.horizontal, 16); FieldEditor(controller: controller) }.padding(.top, 20).background(Theme.canvas).environment(library))
+            window.contentView = panel
+            controller.load(names: ["Text", "Extra"], values: [text, ""], key: "formel", cloze: true)
+            controller.hoverFormulas("symbol", true)
+            for _ in 0..<8 { keepDrawing(window); try await Task.sleep(for: .seconds(0.3)) }
+            try shoot(window).write(to: URL(filePath: folder).appending(path: "formeln-\(dark ? "dunkel" : "hell").png"))
+            controller.hoverFormulas("symbol", false); window.contentView = host
+        }
+    }
+
     /// Ein Stapel mit Kapiteln, Prüfung und Unterlagen.
     private func uni(in library: Library, days: Int = 12) async -> Int64 {
         if !library.flatDecks.contains(where: { $0.path == "Mikroökonomie" }) {

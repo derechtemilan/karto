@@ -12,6 +12,27 @@ final class LibraryTests: XCTestCase {
     private func deck(_ name: String, _ library: Library) throws -> Deck { try XCTUnwrap(library.flatDecks.first { $0.path == name }) }
     private func cards(_ query: String, _ library: Library) throws -> [Int64] { try library.search(query, sort: "noteCrt", reverse: false) }
 
+    func testStandardNoteTypesAppearOncePerSlot() throws {
+        let names = ["Basic", "Basic (type in the answer)", "Basic+", "Bildverdeckung", "Einfach", "Einfach (Antwort eintippen)",
+                     "Einfach (und die umgekehrte Richtung)", "Einfach (und wahlweise die umgekehrte Richtung)", "Einfach-66c4d", "Image Occlusion", "Lückentext"]
+        let types = names.enumerated().map { NoteTypeInfo(id: Int64($0.offset + 1), name: $0.element, count: 0) }
+
+        let german = Library.grouped(types, language: "de")
+        XCTAssertEqual(german.standard.map(\.name), ["Einfach", "Einfach (und die umgekehrte Richtung)", "Einfach (und wahlweise die umgekehrte Richtung)",
+                                                     "Einfach (Antwort eintippen)", "Lückentext", "Bildverdeckung"])
+        XCTAssertEqual(Set(german.custom.map(\.name)), ["Basic", "Basic (type in the answer)", "Basic+", "Einfach-66c4d", "Image Occlusion"])
+
+        let english = Library.grouped(types, language: "en")
+        XCTAssertEqual(english.standard.map(\.name), ["Basic", "Einfach (und die umgekehrte Richtung)", "Einfach (und wahlweise die umgekehrte Richtung)",
+                                                      "Basic (type in the answer)", "Lückentext", "Image Occlusion"])
+        XCTAssertEqual(english.standard.count + english.custom.count, types.count, "Kein Typ geht verloren")
+
+        let library = try makeLibrary()
+        // Kartos Kern legt den Typ für Bildverdeckung erst mit der ersten solchen Karte an.
+        XCTAssertGreaterThanOrEqual(library.groupedNoteTypes.standard.count, 5, "Kartos eigene Typen füllen jeden Platz")
+        XCTAssertTrue(library.groupedNoteTypes.custom.isEmpty)
+    }
+
     func testActionsForSeveralDecksAreOneUndoStep() throws {
         let library = try makeLibrary()
         for name in ["A", "A::Kapitel", "B", "Ziel"] { library.createDeck(name) }
@@ -222,6 +243,37 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(library.agent.chat.entries.last?.status, .open)
     }
 
+    /// Der Agent schreibt in die offene neue Karte, ohne sie anzulegen.
+    func testAgentFillsTheOpenDraft() throws {
+        let library = try makeLibrary(), store = library.agent
+        let type = try XCTUnwrap(library.groupedNoteTypes.standard.first).id, notes = library.noteTypes.reduce(0) { $0 + $1.count }
+        XCTAssertNil(library.openDraft, "Nur auf der Seite „Neue Karte“")
+        library.compose(in: try deck("Mathematik", library).id); library.draft.type = type; library.draft.fields = ["Frage", ""]
+        let sent = try XCTUnwrap(library.openDraft)
+        XCTAssertTrue(AgentContext(library.agentFocus, library: library, draft: sent).text.contains("<neue_karte>"))
+
+        func answer(_ changes: Changeset) -> UUID { let id = store.propose(changes, allowed: []); store.fillDraft(id, sent: sent, library: library); return id }
+        func entry(_ id: UUID) throws -> AgentEntry { try XCTUnwrap(store.chat.entries.first { $0.id == id }) }
+        let first = answer(Changeset(update: [.init(note_id: "neu", fields: ["Frage", "\\(a^2\\)"], tags: ["mathe"])]))
+        XCTAssertEqual(library.draft.fields, ["Frage", "\\(a^2\\)"]); XCTAssertEqual(library.draft.tags, ["mathe"]); XCTAssertEqual(library.draftRevision, 1)
+        XCTAssertNil(try entry(first).changes, "Nichts mehr freizugeben")
+        XCTAssertEqual(library.noteTypes.reduce(0) { $0 + $1.count }, notes, "Keine Karte angelegt")
+        store.unfill(first, library: library)
+        XCTAssertEqual(library.draft.fields, ["Frage", ""]); XCTAssertEqual(library.draft.tags, [])
+
+        // Inzwischen selbst Geschriebenes bleibt, weitere Karten warten auf die Freigabe.
+        library.draft.fields = ["Meine Frage", ""]
+        let second = answer(Changeset(create: [.init(deck: "Mathematik", notetype: "x", fields: ["a"], tags: [])], update: [.init(note_id: "neu", fields: ["Andere", "Antwort"], tags: [])]))
+        XCTAssertEqual(library.draft.fields, ["Meine Frage", "Antwort"])
+        XCTAssertEqual(try entry(second).changes?.count, 1); XCTAssertEqual(try entry(second).status, .open)
+
+        // Ist die Karte schon hinzugefügt, wird daraus ein gewöhnlicher Vorschlag.
+        library.draft.fields = ["", ""]; library.draft.type = try XCTUnwrap(library.groupedNoteTypes.standard.last).id
+        let third = answer(Changeset(update: [.init(note_id: "neu", fields: ["F", "A"], tags: [])]))
+        XCTAssertEqual(try entry(third).changes?.create.map(\.fields), [["F", "A"]]); XCTAssertNil(try entry(third).filled)
+        XCTAssertNil(library.errorMessage)
+    }
+
     func testOtherProvidersAreUnderstood() throws {
         var gemini = StreamParser()
         XCTAssertTrue(gemini.read(#"{"event":"step_update","step_update":{"step_type":"agent_response","text_delta":"{\"message\":\"Ho"}}"#))
@@ -369,6 +421,52 @@ final class LibraryTests: XCTestCase {
 
     func testPlainText() {
         XCTAssertEqual("Name <b>drei</b>, <span class=\"x\">bitte</span>.<br>Danke &amp; tschüss".plain, "Name drei, bitte. Danke & tschüss")
+        XCTAssertEqual("<div>Eins</div><div>Zwei &ndash; &quot;ok&quot;</div>".plain, "Eins Zwei – \"ok\"")
+    }
+
+    func testReadableMathAndCardSummary() {
+        XCTAssertEqual(#"Partial \(\eta^2\) in a two-way ANOVA?"#.readableMath, "Partial η² in a two-way ANOVA?")
+        XCTAssertEqual(#"\(0.3 \le \eta^2 \le 0.5\): moderate \(\ge 0.5\): strong"#.readableMath, "0.3 ≤ η² ≤ 0.5: moderate ≥ 0.5: strong")
+        XCTAssertEqual(#"\(\text{Partial } \eta_g^2 = \frac{SS_{bg}}{SS_{bg} + SS_w}\)"#.readableMath, "Partial η_g² = SS_bg/(SS_bg + SS_w)")
+        XCTAssertEqual(CardText.summary("<div>{{c1::Varianz::Begriff}} mit \\(\\alpha = 0.05\\)</div>"), "Varianz mit α = 0.05")
+    }
+
+    func testCompactPreviewPageDoesNotAutoScrollOrStealFocus() throws {
+        let library = try makeLibrary()
+        let rendered = RenderedCard(question: "Frage", answer: "Frage<hr id=answer>Antwort", css: "")
+        let compact = CardRenderer.page(rendered, answer: true, typed: nil, library: library, compact: true)
+        XCTAssertFalse(compact.contains("scrollIntoView"))
+        XCTAssertFalse(compact.contains("typeans')?.focus"))
+        XCTAssertTrue(compact.contains("kartoMeasure"))
+        XCTAssertTrue(compact.contains("display:flow-root!important"))
+    }
+
+    func testCompactWebControllerMeasuresZoomedHeightWithoutScrolling() throws {
+        let library = try makeLibrary()
+        let controller = CardWebController(media: library.mediaFolder, scrolls: false, zoom: 0.84)
+        controller.web.frame = NSRect(x: 0, y: 0, width: 320, height: 72)
+        var measured: CGFloat = 0, ready = false
+        controller.onHeight = { measured = $0 }
+        controller.onReady = { ready = true }
+        let rendered = RenderedCard(
+            question: "<div style='height:120px'>Oben</div>",
+            answer: "<div style='height:120px'>Oben</div><hr id=answer><div style='height:240px'>Unten</div>",
+            css: "body.card{background:#f5f7fa}"
+        )
+        controller.show(CardRenderer.page(rendered, answer: true, typed: nil, library: library, compact: true))
+        let deadline = Date().addingTimeInterval(5)
+        while (!ready || measured == 0) && Date() < deadline {
+            RunLoop.main.run(until: .now + 0.05)
+        }
+        XCTAssertTrue(ready)
+        // 120 + ~57 (hr + margin) + 240 + 36 (padding) ≈ 453 CSS px * 0.84 ≈ 380pt
+        XCTAssertGreaterThan(measured, 340)
+        XCTAssertLessThan(measured, 430)
+        var scrollY: Double = -1
+        controller.web.evaluateJavaScript("window.scrollY") { value, _ in scrollY = (value as? NSNumber)?.doubleValue ?? -1 }
+        let scrollDeadline = Date().addingTimeInterval(2)
+        while scrollY < 0 && Date() < scrollDeadline { RunLoop.main.run(until: .now + 0.05) }
+        XCTAssertEqual(scrollY, 0, "Kompakte Vorschau darf nicht nach unten scrollen und den Kopf abschneiden")
     }
 
     func testSteps() {
@@ -416,6 +514,8 @@ extension LibraryTests {
         XCTAssertTrue(library.archive.isEmpty); XCTAssertEqual(try library.search("", sort: "noteCrt", reverse: false).count, all); unchanged()
 
         // Ein eigener Stapel namens Archiv bleibt ein normaler Stapel.
+        // IDs sind Millisekunden. So schnell wie hier bekäme der neue Stapel sonst die des eben gelöschten Archivs.
+        Thread.sleep(forTimeInterval: 0.05)
         library.createDeck("Archiv"); library.archive(try deck("Uni::Recht"))
         XCTAssertNotNil(id("Archiv")); XCTAssertEqual(library.archiveRoot?.path, "Archiv 2"); XCTAssertEqual(library.archive.map(\.name), ["Recht"])
         library.reopen(); XCTAssertEqual(library.archive.map(\.name), ["Recht"], "Auch nach einem Neustart")

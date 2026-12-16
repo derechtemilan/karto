@@ -9,43 +9,47 @@ extension Library {
         return await changeSlow(title, reloading: reloading, work)
     }
 
-    /// Umbauten an Notiztypen und Reparaturen kann der Sync nicht zusammenführen, danach gilt eine Seite ganz.
-    /// Deshalb vorher abgleichen und sichern, damit auf der anderen nichts mehr fehlt.
+    /// Umbauten an Notiztypen und Reparaturen. Ist der Sync an, kümmert er sich darum, dass auf keinem Gerät etwas fehlt.
     func rebuild(_ work: @escaping @MainActor () -> Void) {
         let sync = Sync.shared
         guard sync.enabled, sync.unavailable == nil else { return work() }
-        confirmation = .init(title: L("Erst synchronisieren?"), detail: L("Diese Änderung kann der Sync nicht zusammenführen. Karto gleicht jetzt ab, sichert und ändert dann. Beim nächsten Sync wählst du „Mac behalten“."), button: L("Synchronisieren und ändern"), destructive: false) {
-            Task {
-                await sync.settle()
-                await sync.now()
-                guard sync.problem == nil, !sync.choosing else { return }
-                do { try self.backup() } catch { self.errorMessage = error.localizedDescription; return }
-                work()
-            }
-        }
+        Task { await sync.rebuild(work) }
     }
 
     func noteType(_ id: Int64) -> NoteType? { try? core.noteType(id) }
 
-    /// Standard-Notiztypen oben in fester Folge, eigene und importierte darunter.
-    private static let standardNoteTypeOrder: [String: Int] = [
-        "Einfach": 0, "Basic": 0,
-        "Einfach (und die umgekehrte Richtung)": 1, "Einfach (beide Richtungen)": 1, "Basic (and reversed card)": 1,
-        "Einfach (und wahlweise die umgekehrte Richtung)": 2, "Basic (optional reversed card)": 2,
-        "Einfach (Antwort eintippen)": 3, "Basic (type in the answer)": 3,
-        "Lückentext": 4, "Cloze": 4,
-        "Bild abdecken": 5, "Bildverdeckung": 5, "Image Occlusion": 5,
+    /// Genau ein Eintrag je Karto-Standardplatz oben in fester Folge (passend zur App-Sprache).
+    /// Doppelte importierte Varianten (z. B. englisch + deutsch) und eigene Typen stehen unter dem Trennstrich.
+    private static let standardSlotsDE: [[String]] = [
+        ["Einfach", "Basic"],
+        ["Einfach (beide Richtungen)", "Einfach (und die umgekehrte Richtung)", "Basic (both directions)", "Basic (and reversed card)"],
+        ["Einfach (Rückrichtung auf Wunsch)", "Einfach (und wahlweise die umgekehrte Richtung)", "Basic (optional reversed card)"],
+        ["Einfach (Antwort eintippen)", "Basic (type in the answer)"],
+        ["Lückentext", "Cloze"],
+        ["Bild abdecken", "Bildverdeckung", "Image Occlusion"],
     ]
-    var groupedNoteTypes: (standard: [NoteTypeInfo], custom: [NoteTypeInfo]) {
-        var standard: [NoteTypeInfo] = [], custom: [NoteTypeInfo] = []
-        for item in noteTypes {
-            if Self.standardNoteTypeOrder[item.name] != nil { standard.append(item) } else { custom.append(item) }
+    private static let standardSlotsEN: [[String]] = [
+        ["Basic", "Einfach"],
+        ["Basic (both directions)", "Basic (and reversed card)", "Einfach (beide Richtungen)", "Einfach (und die umgekehrte Richtung)"],
+        ["Basic (optional reversed card)", "Einfach (Rückrichtung auf Wunsch)", "Einfach (und wahlweise die umgekehrte Richtung)"],
+        ["Basic (type in the answer)", "Einfach (Antwort eintippen)"],
+        ["Cloze", "Lückentext"],
+        ["Image Occlusion", "Bild abdecken", "Bildverdeckung"],
+    ]
+    var groupedNoteTypes: (standard: [NoteTypeInfo], custom: [NoteTypeInfo]) { Self.grouped(noteTypes, language: Language.current) }
+    static func grouped(_ noteTypes: [NoteTypeInfo], language: String) -> (standard: [NoteTypeInfo], custom: [NoteTypeInfo]) {
+        let slots = language == "en" ? standardSlotsEN : standardSlotsDE
+        var standard: [NoteTypeInfo] = []
+        var chosen = Set<Int64>()
+        for names in slots {
+            if let match = names.lazy.compactMap({ name in noteTypes.first { $0.name == name } }).first {
+                standard.append(match)
+                chosen.insert(match.id)
+            }
         }
-        standard.sort {
-            let a = Self.standardNoteTypeOrder[$0.name] ?? 99, b = Self.standardNoteTypeOrder[$1.name] ?? 99
-            return a != b ? a < b : $0.name.localizedStandardCompare($1.name) == .orderedAscending
-        }
-        custom.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let custom = noteTypes
+            .filter { !chosen.contains($0.id) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         return (standard, custom)
     }
 
@@ -57,8 +61,8 @@ extension Library {
     }
 
     func askDeleteNoteType(_ id: Int64, after: @escaping @MainActor () -> Void = {}) {
-        guard noteTypes.count >= 2, let name = noteTypes.first(where: { $0.id == id })?.name else { return }
-        confirmation = .init(title: L("\(name) löschen?"), detail: L("Alle Karten mit diesem Notiztyp werden mit gelöscht."), button: L("Löschen")) {
+        guard noteTypes.count >= 2, let type = noteTypes.first(where: { $0.id == id }) else { return }
+        confirmation = .init(title: L("\(type.name) löschen?"), detail: type.count == 0 ? L("Keine Karte benutzt diesen Notiztyp.") : L("Alle Karten mit diesem Notiztyp werden mit gelöscht."), button: L("Löschen")) {
             self.rebuild {
                 self.change(L("Gelöscht")) { try $0.removeNoteType(id) }
                 after()

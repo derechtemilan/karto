@@ -447,6 +447,291 @@ final class InteractionTests: XCTestCase {
         XCTAssertEqual(sizes, [1], "Editor")
     }
 
+    /// Notiztyp löschen bei eingeschaltetem Sync: eine verständliche Frage, danach erledigt Karto den Rest selbst.
+    func testDeletingANoteTypeNeverAsksAboutSync() async throws {
+        let cloud = FileManager.default.temporaryDirectory.appending(path: "karto-cloud-\(UUID().uuidString)")
+        setenv("KARTO_SYNC_FOLDER", cloud.path, 1)
+        // Ohne den Ordner liefe der Abgleich gegen die echte Cloud.
+        guard ProcessInfo.processInfo.environment["KARTO_SYNC_FOLDER"] == cloud.path else { return XCTFail("Kein Testordner") }
+        let sync = Sync.shared; XCTAssertFalse(sync.enabled)
+        sync.attach(library); sync.enabled = true
+        defer { sync.enabled = false; unsetenv("KARTO_SYNC_FOLDER") }
+        await pause(0.2); await sync.settle()
+        await sync.now(); XCTAssertNil(sync.problem)
+        let type = try XCTUnwrap(library.noteTypes.last { $0.count == 0 })
+        library.askDeleteNoteType(type.id)
+        let question = try XCTUnwrap(library.confirmation); XCTAssertEqual(question.detail, "Keine Karte benutzt diesen Notiztyp.")
+        library.confirmation = nil; question.action()
+        for _ in 0..<50 where library.noteTypes.contains(type) || sync.running { await pause(0.1) }
+        await pause(0.5); await sync.settle()
+        XCTAssertFalse(library.noteTypes.contains(type)); XCTAssertNil(library.confirmation); XCTAssertNil(library.errorMessage)
+        XCTAssertFalse(sync.choosing); XCTAssertNil(sync.problem); XCTAssertFalse(sync.dirty, "Schon übertragen")
+    }
+
+    /// Ein Klick auf ein Bild zeigt es groß. Solange es offen ist, gelten Tasten nur ihm, und Abdeckungen bleiben darauf liegen.
+    func testPictureOpensLarge() async throws {
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 600, pixelsHigh: 300, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSAttributedString(string: "Herz Lunge Niere", attributes: [.font: NSFont.boldSystemFont(ofSize: 60), .foregroundColor: NSColor.black]).draw(at: .init(x: 20, y: 110)); NSGraphicsContext.current = nil
+        let name = "Übung 50% a#b.png"
+        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: library.mediaFolder.appending(path: name))
+        library.createDeck("Anatomie"); let id = try deck("Anatomie")
+        XCTAssertNotNil(library.addOcclusion(image: library.mediaFolder.appending(path: name), masks: [.init(x: 0.36, y: 0.3, width: 0.3, height: 0.4)], hideAll: true, header: "", deck: id))
+        let stage = PictureStage.shared; defer { stage.close() }
+        library.study(id); await pause(1.5)
+        let session = try XCTUnwrap(library.session), card = session.controller.web
+        let frame = card.convert(card.bounds, to: nil)
+        let found = try await card.evaluateJavaScript("(r=>[r.left+r.width/2,r.top+r.height/2,r.width])(document.querySelector('#qa img').getBoundingClientRect())") as? [Double], spot = try XCTUnwrap(found)
+        // Im Hintergrund gilt der erste Klick auf eine Webansicht nur dem Fenster, darum klickt hier die Seite selbst.
+        func open() async { _ = try? await card.evaluateJavaScript("document.elementFromPoint(\(spot[0]),\(spot[1])).dispatchEvent(new MouseEvent('click',{bubbles:true}));0"); await pause(0.8) }
+        func js(_ code: String) async throws -> Any? { try await XCTUnwrap(stage.web).evaluateJavaScript(code) }
+        func width() async throws -> Double { let value = try await js("parseFloat(b.style.width)") as? Double; return try XCTUnwrap(value) }
+
+        _ = try await card.evaluateJavaScript("document.body.click()"); await pause(0.3); XCTAssertNil(stage.picture, "Neben dem Bild passiert nichts")
+        await open(); XCTAssertNotNil(stage.picture); XCTAssertTrue(library.keysBusy)
+        if let folder = ProcessInfo.processInfo.environment["KARTO_BILD"] { try shoot().write(to: URL(filePath: folder).appending(path: "bild.png")) }
+        let natural = try await js("b.querySelector('img').naturalWidth") as? Int; XCTAssertEqual(natural, 600, "Auch mit Sonderzeichen im Namen")
+        let masks = try await js("b.querySelectorAll('svg rect.mask').length") as? Int; XCTAssertEqual(masks, 1, "Die Antwort bleibt verdeckt")
+        let fit = try await width(); XCTAssertGreaterThan(fit, spot[2] * 1.2)
+
+        // Im verdeckten Testfenster steht die Animation still.
+        _ = try await js("b.style.transition='none';0")
+        await press("3", code: 20); XCTAssertEqual(session.answered, 0)
+        await press("+", code: 30); await pause(0.4); var now = try await width(); XCTAssertEqual(now, fit * 1.5, accuracy: 2)
+        await press("0", code: 29); await pause(0.4); now = try await width(); XCTAssertEqual(now, fit, accuracy: 2)
+        // Ein Klick ins Bild zoomt an dieser Stelle, Ziehen verschiebt, ein zweiter Klick passt wieder ein.
+        await click(620, 400); await pause(0.4); now = try await width(); XCTAssertEqual(now, fit * 2.5, accuracy: 3)
+        if let folder = ProcessInfo.processInfo.environment["KARTO_BILD"] { try shoot().write(to: URL(filePath: folder).appending(path: "bild-zoom.png")) }
+        let before = try await js("parseFloat(b.style.left)") as? Double ?? 0
+        await drag(from: 600, to: 700); let after = try await js("parseFloat(b.style.left)") as? Double ?? 0
+        XCTAssertEqual(after - before, 100, accuracy: 2); now = try await width(); XCTAssertEqual(now, fit * 2.5, accuracy: 3, "Ziehen zoomt nicht")
+        await click(620, 400); await pause(0.4); now = try await width(); XCTAssertEqual(now, fit, accuracy: 2)
+
+        XCTAssertNotNil(stage.picture); await press(" ", code: 49); XCTAssertNil(stage.picture, "Leertaste schließt"); XCTAssertFalse(session.showsAnswer, "und deckt nicht auf")
+        await open(); XCTAssertNotNil(stage.picture); await press("\u{1b}", code: 53); XCTAssertNil(stage.picture); XCTAssertNotNil(library.session, "Esc schließt nur das Bild")
+        await open(); await click(30, 700); XCTAssertNil(stage.picture, "Klick daneben schließt")
+        await open(); await click(640, 772); let larger = try await js("z") as? Double; XCTAssertEqual(larger, 1.5, "Knopf vergrößert")
+        await click(1240 - 30, 30); XCTAssertNil(stage.picture, "Knopf schließt")
+        await pause(0.3); await press(" ", code: 49); await pause(0.3); XCTAssertTrue(session.showsAnswer, "Danach gelten die Tasten wieder der Karte")
+    }
+
+    private typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+    private func shoot() throws -> Data {
+        let capture = unsafeBitCast(try XCTUnwrap(dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage")), to: Capture.self)
+        let image = try XCTUnwrap(capture(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0)).takeRetainedValue()
+        return try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+    }
+
+    /// Tippen neben einem großen Bild: Die Vorschau reicht nur seinen Namen weiter und lädt es nicht neu.
+    func testOcclusionPreviewStaysFast() async throws {
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1000, pixelsHigh: 400, bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        for i in 0..<(rep.bytesPerRow * rep.pixelsHigh) { rep.bitmapData?[i] = .random(in: 0...255) }
+        let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        // Kartos Kern legt den Notiztyp erst mit der ersten solchen Karte an.
+        let file = library.root.appending(path: "bild.png"); try png.write(to: file)
+        library.createDeck("Bilder"); XCTAssertNotNil(library.addOcclusion(image: file, masks: [.init(x: 0, y: 0, width: 0.1, height: 0.1)], hideAll: true, header: "", deck: try deck("Bilder")))
+        let type = try XCTUnwrap(library.groupedNoteTypes.standard.lazy.compactMap { self.library.noteType($0.id) }.first { $0.occlusion })
+        let masks = Library.occlusionText(masks: [.init(x: 0.2, y: 0.2, width: 0.3, height: 0.3)], hideAll: true)
+        let controller = CardWebController(media: library.mediaFolder)
+        let host = NSWindow(contentRect: .init(x: 80, y: 80, width: 460, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false; host.contentView = controller.web; host.orderBack(nil); defer { host.close(); MediaScheme.dropLoose() }
+        func write(_ header: String, source: String) throws {
+            var fields = type.fields.map { _ in "" }; fields[0] = masks; fields[1] = "<img src=\"\(source)\">"; fields[2] = header
+            let card = try CardRenderer.render(note: Note(typeID: type.id, tags: [], fields: fields), ordinal: 0, type: type, library: library)
+            controller.show(CardRenderer.page(card, answer: false, typed: nil, library: library), swapCSS: card.css, swapBody: CardRenderer.bodyHTML(card, answer: false, typed: nil, library: library))
+        }
+        func perKey(_ source: String) throws -> Duration { try ContinuousClock().measure { for i in 0..<10 { try write("Was \(i)", source: source) } } / 10 }
+
+        let name = MediaScheme.show(loose: png, type: "image/png")
+        try write("W", source: name); await pause(1.5)
+        let width = try await controller.web.evaluateJavaScript("window.bild=document.querySelector('#qa img');bild.naturalWidth") as? Int
+        XCTAssertEqual(width, 1000)
+        let short = try perKey(name); await pause(0.5)
+        let kept = try await controller.web.evaluateJavaScript("document.querySelector('#qa img')===bild&&document.getElementById('qa').textContent.includes('Was 9')&&!!document.querySelector('#image-occlusion-container svg rect')") as? Bool
+        XCTAssertEqual(kept, true, "Text neu, Bild und Verdeckung bleiben")
+        if ProcessInfo.processInfo.environment["KARTO_TEMPO"] != nil {
+            let long = try ContinuousClock().measure { try write("Was", source: "data:image/png;base64," + png.base64EncodedString()) }
+            print("TIPPEN Bild \(png.count / 1000) KB: vorher \(long), jetzt \(short)")
+        }
+        XCTAssertLessThan(short, .milliseconds(8))
+    }
+
+    func testTypingAroundGaps() async throws {
+        let controller = FieldEditorController(library: library)
+        var fields: [String] = []
+        controller.onChange = { fields = $0 }
+        let host = KeyWindow(contentRect: .init(x: 80, y: 80, width: 500, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false; host.contentView = controller.web; host.orderBack(nil); defer { host.close() }
+        host.makeFirstResponder(controller.web)
+        func key(_ text: String, _ code: UInt16 = 0) async {
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                host.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: host.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!)
+            }
+            await pause(0.1)
+        }
+        func click(_ js: String) async throws {
+            _ = try await controller.web.evaluateJavaScript("""
+            (()=>{const [x,y]=\(js),o={clientX:x,clientY:y,bubbles:true,detail:1,cancelable:true},at=document.elementFromPoint(x,y);
+            at.dispatchEvent(new MouseEvent('mousedown',o));const r=document.caretRangeFromPoint(x,y),s=getSelection();s.removeAllRanges();s.addRange(r);
+            at.dispatchEvent(new MouseEvent('mouseup',o));at.dispatchEvent(new MouseEvent('click',o))})();0
+            """)
+            await pause(0.3)
+        }
+        let rect = "(()=>{const r=document.querySelectorAll('.clz')[N].getBoundingClientRect();return [X,r.top+r.height/2]})()"
+        func spot(_ n: Int, _ x: String) -> String { rect.replacingOccurrences(of: "N", with: "\(n)").replacingOccurrences(of: "X", with: x) }
+        for (name, text, aim, wanted) in [
+            ("hinter der letzten", "Das {{c1::ist}} ein {{c2::Test}}", spot(1, "r.right+2"), "Das {{c1::ist}} ein {{c2::Test}}xy z"),
+            ("vor Text", "Das {{c2::Test}}das", spot(0, "r.right+1"), "Das {{c2::Test}}xy zdas"),
+            ("vor Leerzeichen", "Das {{c2::Test}} das", spot(0, "r.right+1"), "Das {{c2::Test}}xy z das"),
+            ("auf der Nummer", "Das {{c1::ist}} {{c2::Test}} das", spot(1, "r.right-2"), "Das {{c1::ist}} {{c2::Test}}xy z das"),
+            ("vor der ersten", "{{c1::Das}} ist", spot(0, "r.left-2"), "xy z{{c1::Das}} ist"),
+            ("zwischen zweien", "{{c1::Das}}{{c2::ist}} so", spot(0, "r.right"), "{{c1::Das}}xy z{{c2::ist}} so"),
+        ] {
+            controller.load(names: ["Text"], values: [text], key: UUID().uuidString, cloze: true); await pause(0.8)
+            try await click(aim)
+            for c in ["x", "y", " ", "z"] { await key(c) }
+            XCTAssertEqual(fields.first?.replacingOccurrences(of: "&nbsp;", with: " "), wanted, name)
+        }
+        // Löschen und Pfeile kosten an der Kante keinen Druck extra.
+        controller.load(names: ["Text"], values: ["Das {{c1::Test}} hier"], key: "kante", cloze: true); await pause(0.8)
+        try await click(spot(0, "r.right+1")); await key("\u{7f}", 51)
+        XCTAssertEqual(fields.first, "Das {{c1::Tes}} hier")
+        // Ein mitmarkiertes Leerzeichen bleibt draußen.
+        controller.load(names: ["Text"], values: ["Das ist hier"], key: "leer", cloze: true); await pause(0.8)
+        _ = try await controller.web.evaluateJavaScript("{const t=els[0].firstChild;getSelection().setBaseAndExtent(t,4,t,8)}0"); controller.command("cloze"); await pause(0.2)
+        XCTAssertEqual(fields.first, "Das {{c1::ist}} hier")
+    }
+
+    /// Bilder stehen auf einer eigenen Zeile und lassen sich umsetzen, ohne leere Zeilen zu hinterlassen.
+    func testPicturesGetTheirOwnLine() async throws {
+        let controller = FieldEditorController(library: library)
+        var fields: [String] = []
+        controller.onChange = { fields = $0 }
+        let host = NSWindow(contentRect: .init(x: 80, y: 80, width: 500, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false; host.contentView = controller.web; host.orderBack(nil); defer { host.close() }
+        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")!
+        try png.write(to: library.mediaFolder.appending(path: "a.png"))
+        func js(_ code: String) async throws { _ = try await controller.web.evaluateJavaScript(code + ";0"); await pause(0.25) }
+        func load(_ text: String) async { controller.load(names: ["Text"], values: [text], key: UUID().uuidString, cloze: true); await pause(0.8) }
+
+        await load("Hallo {{c1::du}} da")
+        try await js("els[0].focus();getSelection().collapse(els[0].firstChild,0)")
+        controller.command("insertHTML", "<img src=\"a.png\">"); await pause(0.3)
+        XCTAssertEqual(fields.first, "<img src=\"a.png\"><br>Hallo {{c1::du}} da")
+        // Mitten im Text aus einer älteren Karte: nach unten, wieder nach oben.
+        await load("<img src=\"a.png\">Hallo {{c1::du}} da")
+        try await js("document.querySelector('.f img').click()")
+        try await js("picbar.querySelectorAll('.icon')[1].click()")
+        XCTAssertEqual(fields.first, "Hallo {{c1::du}} da<br><img src=\"a.png\">")
+        try await js("picbar.querySelectorAll('.icon')[0].click()")
+        XCTAssertEqual(fields.first, "<img src=\"a.png\"><br>Hallo {{c1::du}} da")
+        // Ziehen zwischen zwei Zeilen.
+        await load("<img src=\"a.png\" width=\"60\"><br>Eins<br>Zwei")
+        try await js("""
+        {const img=document.querySelector('.f img'),b=img.getBoundingClientRect(),q=document.createRange();q.selectNode([...els[0].childNodes].find(n=>n.nodeValue==='Zwei'));const z=q.getBoundingClientRect();
+        const go=(t,x,y)=>img.dispatchEvent(new MouseEvent(t,{clientX:x,clientY:y,bubbles:true,cancelable:true}));
+        go('mousedown',b.left+5,b.top+5);go('mousemove',b.left+20,b.top+40);go('mousemove',z.left+5,z.top+1);go('mouseup',z.left+5,z.top+1)}
+        """)
+        XCTAssertEqual(fields.first, "Eins<br><img src=\"a.png\" width=\"60\"><br>Zwei")
+    }
+
+    /// Auf neuen Notizen bleiben die Karten lückenlos, an bestehenden hängt der Lernstand an der Nummer.
+    func testCardNumbersStayCompactOnNewNotes() async throws {
+        for (large, wanted) in [(true, "{{c1::a}} {{c1::b}} {{c2::c}}"), (false, "{{c1::a}} {{c1::b}} {{c3::c}}")] {
+            let controller = FieldEditorController(library: library, large: large)
+            var fields: [String] = []
+            controller.onChange = { fields = $0 }
+            controller.web.frame = .init(x: 0, y: 0, width: 500, height: 300)
+            controller.load(names: ["Text"], values: ["{{c1::a}} {{c2::b}} {{c3::c}}"], key: "n", cloze: true); await pause(1)
+            _ = try await controller.web.evaluateJavaScript("document.querySelectorAll('.clz')[1].click();0"); await pause(0.2)
+            controller.updateClozeNumber(try XCTUnwrap(controller.activeCloze).id, to: 1); await pause(0.2)
+            XCTAssertEqual(fields.first, wanted)
+        }
+    }
+
+    /// Ein echter Klick in die Palette, auch wenn der Editor den Fokus gerade nicht hat.
+    func testFormulaClickReachesTheField() async throws {
+        let controller = FieldEditorController(library: library, large: true)
+        var fields: [String] = []
+        controller.onChange = { fields = $0 }
+        window.contentView = NSHostingView(rootView: VStack(alignment: .trailing, spacing: 14) { FormatBar(controller: controller); FieldEditor(controller: controller) }.padding(.top, 60).environment(library!))
+        let board = FormulaBoard.shared.web
+        for (value, wanted) in [("", #"\(\frac{a}{b}\)"#), ("Bruch", #"Bruch\(\frac{a}{b}\)"#)] {
+            controller.load(names: ["Text", "B"], values: [value, ""], key: "k\(value)"); await pause(1)
+            _ = try await controller.web.evaluateJavaScript("els[0].focus();getSelection().selectAllChildren(els[0]);getSelection().collapseToEnd();0"); await pause(0.2)
+            controller.hoverFormulas("symbol", true); await pause(0.8)
+            for _ in 0..<20 { if try await board.evaluateJavaScript("document.body.classList.contains('ready')") as? Bool == true { break }; await pause(0.2) }
+            let found = try await board.evaluateJavaScript("(()=>{const r=document.querySelector('button').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()") as? [Double], p = try XCTUnwrap(found)
+            let at = board.convert(NSPoint(x: p[0], y: board.isFlipped ? p[1] : board.frame.height - p[1]), to: nil), content = try XCTUnwrap(window.contentView)
+            XCTAssertTrue(content.hitTest(try XCTUnwrap(content.superview).convert(at, from: nil)) === board, "Nichts liegt über der Palette")
+            XCTAssertFalse(board.acceptsFirstResponder)
+            window.makeFirstResponder(nil); await pause(0.2)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+                type == .leftMouseDown ? board.mouseDown(with: event) : board.mouseUp(with: event)
+            }
+            await pause(0.5)
+            XCTAssertEqual(fields.first?.replacingOccurrences(of: "&nbsp;", with: " "), wanted)
+            controller.hoverFormulas("symbol", false); await pause(0.5)
+        }
+    }
+
+    /// Jeder Druck in der Palette setzt genau ein Zeichen ein, auch schnell, leicht verwackelt und ohne Fokus im Editor.
+    func testEveryFormulaClickCounts() async throws {
+        let controller = FieldEditorController(library: library, large: true)
+        var fields: [String] = []
+        controller.onChange = { fields = $0 }
+        window.contentView = NSHostingView(rootView: VStack(alignment: .trailing, spacing: 14) { FormatBar(controller: controller); FieldEditor(controller: controller) }.padding(.top, 60).environment(library!))
+        let board = FormulaBoard.shared.web
+        controller.load(names: ["Text", "B"], values: ["", ""], key: "viele"); await pause(1)
+        controller.hoverFormulas("symbol", true); await pause(0.8)
+        for _ in 0..<20 { if try await board.evaluateJavaScript("document.body.classList.contains('ready')") as? Bool == true { break }; await pause(0.2) }
+        let found = try await board.evaluateJavaScript("[...document.querySelectorAll('.signs button')].map(b=>{const r=b.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})") as? [[Double]], spots = try XCTUnwrap(found)
+        for (n, p) in spots.enumerated() {
+            if n % 3 == 0 { window.makeFirstResponder(nil) }
+            let at = board.convert(NSPoint(x: p[0], y: board.isFlipped ? p[1] : board.frame.height - p[1]), to: nil)
+            for (type, shift) in [(NSEvent.EventType.leftMouseDown, 0.0), (.leftMouseDragged, 14), (.leftMouseUp, 20)] {
+                window.sendEvent(NSEvent.mouseEvent(with: type, location: .init(x: at.x + shift, y: at.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: n, clickCount: 1, pressure: 1)!)
+            }
+            await pause(0.12)
+        }
+        await pause(0.4)
+        let text = fields.first ?? ""
+        XCTAssertEqual(text.matches(of: /\\[a-zA-Z]+/).count, spots.count, text)
+        XCTAssertEqual(text.components(separatedBy: #"\("#).count, 2, "Alles in einer Formel")
+    }
+
+    /// Die Palette setzt ganze Formeln und baut in einer offenen weiter.
+    func testFormulaPalette() async throws {
+        let controller = FieldEditorController(library: library)
+        var fields: [String] = []
+        controller.onChange = { fields = $0 }
+        let host = NSWindow(contentRect: .init(x: 80, y: 80, width: 500, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false; host.contentView = controller.web; host.orderBack(nil); defer { host.close() }
+        func fresh(_ text: String) async throws {
+            controller.load(names: ["Text"], values: [text], key: UUID().uuidString); await pause(0.8)
+            _ = try await controller.web.evaluateJavaScript("els[0].focus();getSelection().selectAllChildren(els[0]);getSelection().collapseToEnd();0")
+        }
+        func selected() async throws -> String? { try await controller.web.evaluateJavaScript("getSelection().toString()") as? String }
+        try await fresh("Bruch")
+        controller.insertFormula(#"\frac{a}{b}"#, slot: "a"); await pause(0.2)
+        XCTAssertEqual(fields.first, #"Bruch\(\frac{a}{b}\)"#)
+        let slot = try await selected(); XCTAssertEqual(slot, "a", "Der erste Teil ist markiert und wird überschrieben")
+        controller.insertFormula(#"\alpha"#, slot: ""); await pause(0.2)
+XCTAssertEqual(fields.first?.replacingOccurrences(of: "&nbsp;", with: " "), #"Bruch\(\frac{\alpha }{b}\)"#, "Ein Zeichen ersetzt den markierten Teil")
+        try await fresh("")
+        controller.insertFormula(#"\beta"#, slot: ""); await pause(0.1); controller.insertFormula(#"\leq"#, slot: ""); await pause(0.2)
+        XCTAssertEqual(fields.first?.replacingOccurrences(of: "&nbsp;", with: " "), #"\(\beta\leq \)"#)
+
+        var picked: [String] = []
+        let board = FormulaBoard.shared; board.insert = { picked = [$0, $1] }
+        for _ in 0..<30 { await pause(0.15); if try await board.web.evaluateJavaScript("document.body.classList.contains('ready')") as? Bool == true { break } }
+        let state = try await board.web.evaluateJavaScript("[document.querySelectorAll('button').length,document.querySelectorAll('button mjx-container svg').length,document.querySelectorAll('[data-mml-node=merror]').length]") as? [Int]
+        XCTAssertEqual(state, [44, 44, 0], "Alle Formeln sind gesetzt")
+        _ = try await board.web.evaluateJavaScript("document.querySelector('button').click();0"); await pause(0.2)
+        XCTAssertEqual(picked, [#"\frac{a}{b}"#, "a"])
+    }
+
     func testAutoReveal() async throws {
         let math = try deck("Mathematik")
         try library.set(Setting(rawValue: "question_seconds")!, to: "1", deck: math)
@@ -486,7 +771,7 @@ final class InteractionTests: XCTestCase {
         let host = NSWindow(contentRect: .init(x: 80, y: 80, width: 500, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
         host.isReleasedWhenClosed = false; host.contentView = controller.web; host.orderBack(nil); defer { host.close() }
         let note = try XCTUnwrap(library.note(noteID))
-        controller.load(names: ["Vorderseite", "Rückseite"], values: note.fields, key: "a"); await pause(1)
+        controller.load(names: ["Vorderseite", "Rückseite"], values: note.fields, key: "a", canSwitchToCloze: true); await pause(1)
         _ = try await controller.web.evaluateJavaScript("els[0].focus();getSelection().selectAllChildren(els[0]);getSelection().collapseToEnd();document.execCommand('insertText',false,' & mehr');0")
         await pause(0.2)
         XCTAssertTrue(fields.first?.hasSuffix(" &amp; mehr") == true, "\(fields)")
@@ -497,5 +782,39 @@ final class InteractionTests: XCTestCase {
         _ = try await controller.web.evaluateJavaScript("last=els[1];post({image:'\(png)',ext:'png'});0"); await pause(0.5)
         XCTAssertTrue(fields.last?.contains("<img src=\"karto-") == true, "\(fields)")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: library.mediaFolder.path).filter { $0.hasSuffix(".png") }.count, 1)
+        // Das neue Bild ist ausgewählt. Größen landen als Breite am Bild, sonst ändert sich nichts.
+        XCTAssertTrue(controller.pictureSelected)
+        _ = try await controller.web.evaluateJavaScript("sizes[1].click();0"); await pause(0.2)
+        XCTAssertTrue(fields.last?.contains("width=\"280\"") == true, "\(fields)")
+        // Ziehen am Griff, begrenzt auf die Breite des Felds.
+        _ = try await controller.web.evaluateJavaScript("grip.setPointerCapture=()=>{};for(const [t,x] of [['pointerdown',300],['pointermove',250],['pointerup',250]])grip.dispatchEvent(new PointerEvent(t,{clientX:x,bubbles:true}));0"); await pause(0.2)
+        XCTAssertTrue(fields.last?.contains("width=\"230\"") == true, "\(fields)")
+        _ = try await controller.web.evaluateJavaScript("sizes[3].click();0"); await pause(0.2)
+        XCTAssertFalse(fields.last?.contains("width=") == true || fields.last?.contains("style=") == true, "\(fields)")
+        _ = try await controller.web.evaluateJavaScript("bin.click();0"); await pause(0.2)
+        XCTAssertFalse(fields.last?.contains("<img") == true, "\(fields)"); XCTAssertFalse(controller.pictureSelected)
+    }
+
+    /// Markierung, Nummern und Tipps sind nur Anzeige. Gespeichert wird genau Ankis Schreibweise.
+    func testClozeMarksStayOutOfTheFields() async throws {
+        let controller = FieldEditorController(library: library)
+        var fields: [String] = []
+        controller.onChange = { fields = $0 }
+        let host = NSWindow(contentRect: .init(x: 80, y: 80, width: 500, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false; host.contentView = controller.web; host.orderBack(nil); defer { host.close() }
+        let text = "Die {{c1::Mitochondrien}} sind die {{c2::Kraftwerke::Bauwerk}} der Zelle."
+        controller.load(names: ["Text"], values: [text], key: "c", cloze: true); await pause(1)
+        func js(_ code: String) async throws -> Any? { let value = try await controller.web.evaluateJavaScript(code); await pause(0.2); return value }
+        _ = try await js("send();0"); XCTAssertEqual(fields, [text])
+        var multi = try await js("document.body.classList.contains('multi')") as? Bool; XCTAssertEqual(multi, true)
+        _ = try await js("document.querySelectorAll('.clz')[1].click();0")
+        let open = try XCTUnwrap(controller.activeCloze); XCTAssertEqual(open.number, 2); XCTAssertEqual(open.hint, "Bauwerk")
+        XCTAssertTrue(open.alone); XCTAssertEqual(open.others, [.init(number: 1, text: "Mitochondrien")]); XCTAssertEqual(controller.focusedCard?.number, 2, "Die Vorschau zeigt die Karte der Lücke")
+        controller.updateClozeNumber(open.id, to: 1); await pause(0.2)
+        XCTAssertEqual(fields, ["Die {{c1::Mitochondrien}} sind die {{c1::Kraftwerke::Bauwerk}} der Zelle."])
+        multi = try await js("document.body.classList.contains('multi')") as? Bool; XCTAssertEqual(multi, false, "Eine Karte braucht keine Nummern")
+        let joined = try XCTUnwrap(controller.activeCloze); XCTAssertFalse(joined.alone); XCTAssertEqual(joined.own, 2, "Zurück auf eine eigene Karte"); XCTAssertEqual(controller.focusedCard?.number, 1)
+        controller.removeCloze(open.id); await pause(0.2)
+        XCTAssertEqual(fields, ["Die {{c1::Mitochondrien}} sind die Kraftwerke der Zelle."])
     }
 }

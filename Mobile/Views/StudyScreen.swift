@@ -39,7 +39,7 @@ struct StudyScreen: View {
         ZStack {
             ground.ignoresSafeArea()
             if session.resting { rest } else if session.queued == nil { finished } else {
-                CardWebView(controller: session.controller, html: session.html).ignoresSafeArea()
+                CardWebView(controller: session.controller, html: session.html).ignoresSafeArea().showsPictures(of: session.controller)
             }
         }
         .overlay(alignment: .top) { if session.queued != nil { fade(.top, Self.bar + 28) } }
@@ -57,7 +57,7 @@ struct StudyScreen: View {
         .statusBarHidden()
         .onAppear { session.controller.onTap = { [weak session] in session?.reveal() } }
         .onChange(of: library.revision) { session.refresh() }
-        .onChange(of: asksDelete || wantsMore || showsCounts || asksTime) { library.keysBusy = $1 }
+        .onChange(of: asksDelete || wantsMore || showsCounts || asksTime || PictureStage.shared.picture != nil) { library.keysBusy = $1 }
         .sensoryFeedback(.impact(weight: .light), trigger: session.showsAnswer) { $1 }
         .sensoryFeedback(.impact(weight: .medium), trigger: session.answered)
         .sensoryFeedback(.success, trigger: session.queued == nil) { $1 }

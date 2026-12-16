@@ -27,4 +27,8 @@ struct SyncState: Codable, Sendable {
     var examStamp: String?
     /// Lernkern des letzten Abgleichs, siehe `LearningCore.name`. Fehlt er, war es Ankis.
     var core: String?
+    /// Aufbau der Sammlung nach dem letzten Abgleich. Optional, damit alte Dateien lesbar bleiben.
+    var schema: Int64?
+    /// Aufbau nach einem Umbau an Notiztypen, der noch in die Cloud muss, siehe `SyncRun.safeChoice`.
+    var rebuilt: Int64?
 }

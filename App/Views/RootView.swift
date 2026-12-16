@@ -26,12 +26,14 @@ struct RootView: View {
             }
         }
         .overlay { if library.showPalette { CommandPalette() } }
-        .overlay { ModalLayer() }
+        // Ein großes Bild liegt auch über Dialogen. Deren Tasten ruhen so lange.
+        .overlay { ModalLayer().disabled(PictureStage.shared.picture != nil) }
         .overlay(alignment: .bottom) { notice }
         .overlay {
             if dropping { RoundedRectangle(cornerRadius: 12).strokeBorder(.primary.opacity(0.5), lineWidth: 2).padding(6).allowsHitTesting(false) }
         }
         .overlay { AgentPopupLayer() }
+        .overlay { PictureLayer() }
         // In einem ruhigen Moment die Webansicht für die nächste Karte bereitlegen.
         .task(id: library.session == nil) {
             guard library.session == nil, (try? await Task.sleep(for: .seconds(0.8))) != nil else { return }

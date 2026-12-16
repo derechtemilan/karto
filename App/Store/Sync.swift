@@ -128,12 +128,20 @@ final class Sync {
             }
             if choice != nil || state.core ?? "anki" != library.core.name { try library.backup() }
             let seen = library.revision
-            let (outcome, next) = try await Task.detached { [state] in
-                var state = state
-                let outcome = try await run.merge(remote, &state, choice: choice, start: start)
-                return (outcome, state)
-            }.value
-            state = next
+            func merge(_ choice: SyncChoice?) async throws -> SyncRun.Outcome {
+                let (outcome, next) = try await Task.detached { [state] in
+                    var state = state
+                    let outcome = try await run.merge(remote, &state, choice: choice, start: start)
+                    return (outcome, state)
+                }.value
+                state = next
+                return outcome
+            }
+            var outcome = try await merge(choice)
+            if case .needsChoice = outcome, let safe = run.safeChoice(remote, state) {
+                try library.backup()
+                outcome = try await merge(safe)
+            }
             switch outcome {
             case .needsChoice:
                 choosing = true
@@ -155,6 +163,25 @@ final class Sync {
             problem = error.localizedDescription
             if !quiet { library.errorMessage = L("Sync: \(error.localizedDescription)") }
         }
+    }
+
+    /// Baut Notiztypen um. Der Sync kann das nicht zusammenführen, danach gilt eine Seite ganz.
+    /// Darum vorher abgleichen und sichern und das Ergebnis gleich übertragen. Ohne Netz geht es beim nächsten Abgleich mit.
+    func rebuild(_ work: @MainActor () -> Void) async {
+        guard let library else { return work() }
+        await settle()
+        await now()
+        guard !choosing else { library.toast = L("Sync wartet auf deine Entscheidung"); return }
+        if problem != nil { library.errorMessage = nil }
+        do { try library.backup() } catch { library.errorMessage = error.localizedDescription; return }
+        guard let (_, key) = try? await makeStore() else { return work() }
+        let run = SyncRun(core: library.core, store: FolderStore(folder: library.root), place: library.place, media: false, provider: key)
+        work()
+        var state = run.loadState()
+        guard state.basis != nil, let local = try? run.local() else { return }
+        state.rebuilt = local.schema
+        try? run.save(state)
+        await now(quiet: true, anytime: true)
     }
 
     /// Holt offene Bilder und Töne neben dem Lernen. Danach übernimmt sie ein kurzer Abgleich.

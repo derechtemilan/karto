@@ -304,21 +304,23 @@ private struct MenuPanel: View {
                         if icons { ZStack { if let glyph = entry.glyph { Icon(glyph, size: 16, filled: entry.tint != nil).foregroundStyle(entry.tint ?? (entry.destructive ? Theme.danger : .primary)) } }.frame(width: 16) }
                         Text(entry.title).font(.system(size: 13)).lineLimit(1)
                         Spacer(minLength: 16)
-                        if !entry.children.isEmpty || entry.opensPage { Icon(.right, size: 16).foregroundStyle(.secondary) }
-                        else if entry.checked { Icon(.check, size: 15) }
-                        else if !entry.keys.isEmpty { Text(entry.keys).font(.system(size: 12.5)).foregroundStyle(entry.destructive ? Theme.danger : .secondary) }
+                        if !entry.children.isEmpty || entry.opensPage {
+                            Icon(.right, size: 16).foregroundStyle(.secondary).frame(width: hasExtras && entry.extras.isEmpty ? 24 : nil, height: 24)
+                        } else if entry.checked {
+                            Icon(.check, size: 15)
+                        } else if !entry.keys.isEmpty {
+                            Text(entry.keys).font(.system(size: 12.5)).foregroundStyle(entry.destructive ? Theme.danger : .secondary)
+                        }
                     }
                     .frame(maxWidth: .infinity, minHeight: 32, maxHeight: 32)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain).disabled(!entry.enabled)
-                if hasExtras {
-                    Group {
-                        if !entry.extras.isEmpty && active {
-                            MoreButton(active: open == i) { more(i) }
-                        } else {
-                            Color.clear.frame(width: 24, height: 24)
-                        }
+                if hasExtras && !entry.extras.isEmpty {
+                    if active {
+                        MoreButton(active: open == i) { more(i) }
+                    } else {
+                        Color.clear.frame(width: 24, height: 24)
                     }
                 }
             }

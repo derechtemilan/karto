@@ -27,7 +27,8 @@ struct ComposeView: View {
     @State private var occlusionMasks: [CGRect] = []
     @State private var occlusionHeader = ""
     @State private var occlusionHideAll = true
-    @State private var occlusionDataURL = ""
+    /// Name, unter dem die Vorschau das gewählte Bild lädt.
+    @State private var occlusionPreview = ""
 
     private var isOcclusion: Bool { type?.occlusion == true }
     private var isCloze: Bool { type?.cloze == true && type?.occlusion != true }
@@ -60,12 +61,12 @@ struct ComposeView: View {
         isOcclusion ? (occlusionURL != nil && !occlusionMasks.isEmpty) : !library.draft.isEmpty
     }
     private var hasPreviewContent: Bool {
-        isOcclusion ? !occlusionDataURL.isEmpty : !library.draft.isEmpty
+        isOcclusion ? !occlusionPreview.isEmpty : !library.draft.isEmpty
     }
     private var previewFields: [String] {
         guard isOcclusion else { return library.draft.fields }
         let shapes = Library.occlusionText(masks: occlusionMasks, hideAll: occlusionHideAll)
-        let img = occlusionDataURL.isEmpty ? "" : "<img src=\"\(occlusionDataURL)\">"
+        let img = occlusionPreview.isEmpty ? "" : "<img src=\"\(occlusionPreview)\">"
         let count = max(3, type?.fields.count ?? 5)
         var values = Array(repeating: "", count: count)
         values[0] = shapes
@@ -111,21 +112,15 @@ struct ComposeView: View {
 
                         VStack(alignment: .leading, spacing: 10) {
                             if let problem { HStack(spacing: 8) { Icon(.warning, size: 16).foregroundStyle(Theme.warning); Text(problem).font(.system(size: 13)) } }
-                            if isCloze {
-                                let info = clozeSummary
-                                if info.gaps > 0 {
-                                    HStack(spacing: 6) {
-                                        Icon(.cloze, size: 14).foregroundStyle(.secondary)
-                                        Text(clozeLabel(info.gaps, info.cards)).font(.system(size: 12.5)).foregroundStyle(.secondary).monospacedDigit()
-                                    }
-                                } else if !draft.isEmpty {
-                                    Text(L("Markiere ein Wort für eine Lücke")).font(.system(size: 12.5)).foregroundStyle(.tertiary)
-                                }
-                            }
                             HStack {
                                 if !isOcclusion { TagField(tags: $library.draft.tags) }
                                 Spacer()
-                                Button("Mit Agent schreiben") { library.agent.draft = L("Erstelle 10 Karten zu "); library.showAgent = true; library.composing += 1 }.buttonStyle(QuietButtonStyle())
+                                if isCloze, !draft.isEmpty {
+                                    let info = clozeSummary
+                                    Text(info.gaps > 0 ? clozeLabel(info.gaps, info.cards) : L("Markiere ein Wort für eine Lücke"))
+                                        .font(.system(size: 12.5)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1).padding(.trailing, 8)
+                                }
+                                Button("Mit Agent schreiben") { library.agent.draft = isOcclusion ? L("Erstelle 10 Karten zu ") : L("Fülle diese Karte aus: "); library.showAgent = true; library.composing += 1 }.buttonStyle(QuietButtonStyle())
                             }
                         }
                         .padding(.horizontal, 24).padding(.vertical, 16)
@@ -133,12 +128,13 @@ struct ComposeView: View {
                     .frame(maxWidth: 760).frame(maxWidth: .infinity)
                     if beside {
                         Hairline(vertical: true)
-                        NotePreview(type: type, fields: previewFields, tags: draft.tags).frame(width: min(460, box.size.width * 0.42))
+                        NotePreview(type: type, fields: previewFields, tags: draft.tags, focus: controller?.focusedCard).frame(width: min(460, box.size.width * 0.42))
                     }
                 }
             }
         }
         .onAppear(perform: start)
+        .onChange(of: library.draftRevision) { if controller != nil { show(library.draft.fields); editing = true; problem = nil } }
         .onChange(of: occlusionURL) { _, url in updateOcclusionPreview(url) }
         // Typ und damit auch die Vorschau richten sich nach dem gewählten Stapel.
         .onChange(of: library.draft.deck) { if controller != nil, let id = library.usualType(in: library.draft.deck) { choose(id) } }
@@ -147,7 +143,7 @@ struct ComposeView: View {
             let id = library.noteTypes.contains { $0.id == library.draft.type } ? library.draft.type : (library.groupedNoteTypes.standard.first?.id ?? library.noteTypes.first?.id ?? 0)
             choose(id)
         }
-        .background { if !library.keysBusy, library.marked.isEmpty, controller?.activeCloze == nil { Button("") { library.back() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) } }
+        .background { if !library.keysBusy, library.marked.isEmpty, controller?.busy != true { Button("") { library.back() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) } }
     }
 
     private var occlusionArea: some View {
@@ -163,7 +159,7 @@ struct ComposeView: View {
                             Button(L("Letzte entfernen")) { occlusionMasks.removeLast() }.buttonStyle(QuietButtonStyle())
                         }
                         Button(L("Anderes Bild")) {
-                            occlusionURL = nil; occlusionImage = nil; occlusionMasks = []; occlusionDataURL = ""
+                            occlusionURL = nil; occlusionImage = nil; occlusionMasks = []; occlusionPreview = ""
                         }.buttonStyle(QuietButtonStyle())
                     }
                 }
@@ -177,7 +173,7 @@ struct ComposeView: View {
     }
 
     private func updateOcclusionPreview(_ url: URL?) {
-        guard let url else { occlusionDataURL = ""; return }
+        guard let url else { occlusionPreview = ""; MediaScheme.dropLoose(); return }
         let ext = url.pathExtension.lowercased()
         let webMime: String? = switch ext {
         case "png": "image/png"
@@ -188,14 +184,14 @@ struct ComposeView: View {
         default: nil
         }
         if let mime = webMime, let data = try? Data(contentsOf: url) {
-            occlusionDataURL = "data:\(mime);base64,\(data.base64EncodedString())"
+            occlusionPreview = MediaScheme.show(loose: data, type: mime)
         } else if let img = occlusionImage,
                   let tiff = img.tiffRepresentation,
                   let rep = NSBitmapImageRep(data: tiff),
                   let png = rep.representation(using: .png, properties: [:]) {
-            occlusionDataURL = "data:image/png;base64,\(png.base64EncodedString())"
+            occlusionPreview = MediaScheme.show(loose: png, type: "image/png")
         } else {
-            occlusionDataURL = ""
+            occlusionPreview = ""
         }
     }
 
@@ -248,7 +244,7 @@ struct ComposeView: View {
             let count = occlusionMasks.count
             if library.addOcclusion(image: url, masks: occlusionMasks, hideAll: occlusionHideAll, header: occlusionHeader, deck: draft.deck) != nil {
                 added += count
-                occlusionURL = nil; occlusionImage = nil; occlusionMasks = []; occlusionHeader = ""; occlusionDataURL = ""
+                occlusionURL = nil; occlusionImage = nil; occlusionMasks = []; occlusionHeader = ""; occlusionPreview = ""
             }
             return
         }
@@ -275,7 +271,7 @@ extension Library {
         while true {
             let counts = Dictionary(grouping: (try? core.recentTypes("deck:" + quoted(path), limit: 20)) ?? []) { $0 }
             if let best = counts.max(by: { $0.value.count < $1.value.count }) { return best.key }
-            guard let cut = path.range(of: "::", options: .backwards) else { return noteTypes.first { ["Einfach", "Basic"].contains($0.name) }?.id }
+            guard let cut = path.range(of: "::", options: .backwards) else { return groupedNoteTypes.standard.first?.id }
             path = String(path[..<cut.lowerBound])
         }
     }

@@ -1458,6 +1458,17 @@
         }
       }
     },
+    "Alle aufklappen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expand all"
+          }
+        }
+      }
+    },
     "Alle Karten": {
       "extractionState": "manual",
       "localizations": {
@@ -1575,6 +1586,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hide all"
+          }
+        }
+      }
+    },
+    "Alle zuklappen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse all"
           }
         }
       }
@@ -2250,6 +2272,17 @@
         }
       }
     },
+    "Bausteine": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Building blocks"
+          }
+        }
+      }
+    },
     "Bearbeiten": {
       "extractionState": "manual",
       "localizations": {
@@ -2433,6 +2466,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Image occlusion"
+          }
+        }
+      }
+    },
+    "Bild entfernen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove image"
           }
         }
       }
@@ -3185,6 +3229,17 @@
         }
       }
     },
+    "Diese Karte fragt „%@“ ab. Die anderen Lücken haben eigene Karten.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This card asks for “%@”. The other clozes have their own cards."
+          }
+        }
+      }
+    },
     "Diesen Chat löschen": {
       "extractionState": "manual",
       "localizations": {
@@ -3302,6 +3357,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wrong email or password"
+          }
+        }
+      }
+    },
+    "Eigene Karte": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Own card"
           }
         }
       }
@@ -3544,6 +3610,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Created"
+          }
+        }
+      }
+    },
+    "Erstellt zusätzlich eine zweite Karte andersherum": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also creates a second card in reverse"
           }
         }
       }
@@ -4054,6 +4130,17 @@
         }
       }
     },
+    "Fülle diese Karte aus: ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fill in this card: "
+          }
+        }
+      }
+    },
     "Für diese Adresse gibt es schon ein Konto": {
       "extractionState": "manual",
       "localizations": {
@@ -4322,6 +4409,28 @@
         }
       }
     },
+    "Griechisch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Greek"
+          }
+        }
+      }
+    },
+    "Groß": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large"
+          }
+        }
+      }
+    },
     "Grün": {
       "extractionState": "manual",
       "localizations": {
@@ -4582,6 +4691,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Import"
+          }
+        }
+      }
+    },
+    "In die Karte eingetragen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filled into the card"
           }
         }
       }
@@ -5188,6 +5308,17 @@
         }
       }
     },
+    "Keine Karte benutzt diesen Notiztyp.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No card uses this note type."
+          }
+        }
+      }
+    },
     "Keine Verbindung zum Server": {
       "extractionState": "manual",
       "localizations": {
@@ -5206,6 +5337,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "No new cards left"
+          }
+        }
+      }
+    },
+    "Klein": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Small"
           }
         }
       }
@@ -5826,6 +5968,17 @@
         }
       }
     },
+    "Mehr anzeigen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show more"
+          }
+        }
+      }
+    },
     "Mehr Wiederholungen": {
       "extractionState": "manual",
       "localizations": {
@@ -5998,6 +6151,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Check against your files"
+          }
+        }
+      }
+    },
+    "Mit „%@“": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With “%@”"
           }
         }
       }
@@ -6933,6 +7097,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Orange"
+          }
+        }
+      }
+    },
+    "Original": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original"
           }
         }
       }
@@ -8515,6 +8690,17 @@
         }
       }
     },
+    "Unter den Text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Below the text"
+          }
+        }
+      }
+    },
     "Unterlagen für den Agenten": {
       "extractionState": "manual",
       "localizations": {
@@ -8654,6 +8840,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Compare my files with the cards in this deck. Which important topics are missing? Don’t change anything."
+          }
+        }
+      }
+    },
+    "Vergrößern": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom in"
+          }
+        }
+      }
+    },
+    "Verkleinern": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom out"
           }
         }
       }
@@ -9282,6 +9490,17 @@
         }
       }
     },
+    "Zeichen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symbols"
+          }
+        }
+      }
+    },
     "Zeit": {
       "extractionState": "manual",
       "localizations": {
@@ -9487,6 +9706,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Back"
+          }
+        }
+      }
+    },
+    "Zurückgenommen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undone"
           }
         }
       }
@@ -9964,6 +10194,17 @@
         }
       }
     },
+    "Zusammen mit „%@“": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Together with “%@”"
+          }
+        }
+      }
+    },
     "Älteste zuerst": {
       "extractionState": "manual",
       "localizations": {
@@ -10059,6 +10300,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Over 1 year"
+          }
+        }
+      }
+    },
+    "Über den Text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Above the text"
           }
         }
       }
@@ -10677,39 +10929,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fixed dates in the future: %@."
-          }
-        }
-      }
-    },
-    "Erst synchronisieren?": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sync first?"
-          }
-        }
-      }
-    },
-    "Diese Änderung kann der Sync nicht zusammenführen. Karto gleicht jetzt ab, sichert und ändert dann. Beim nächsten Sync wählst du „Mac behalten“.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sync can’t merge this change. Karto will sync now, back up and then make the change. At the next sync, choose “Keep Mac”."
-          }
-        }
-      }
-    },
-    "Synchronisieren und ändern": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sync and Change"
           }
         }
       }

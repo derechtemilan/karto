@@ -28,6 +28,17 @@ final class AgentLiveTests: XCTestCase {
     }
     private func suggestion(_ title: String) throws -> String { try XCTUnwrap(library.agentFocus.suggestions(library).first { $0.title == title }).prompt }
 
+    func testOpenDraft() async throws {
+        library.compose(in: try deck("Mathematik").id); library.draft.type = try XCTUnwrap(library.groupedNoteTypes.standard.first).id; library.draft.fields = ["", ""]
+        let notes = library.noteTypes.reduce(0) { $0 + $1.count }
+        let entry = try await ask("Kannst du in die offene Karte eine binomische Formel als LaTeX einfügen?")
+        print("LIVE FELDER", library.draft.fields)
+        XCTAssertNotNil(entry.filled); XCTAssertNil(entry.changes); XCTAssertTrue(library.draft.fields.joined().contains("\\("))
+        XCTAssertEqual(library.noteTypes.reduce(0) { $0 + $1.count }, notes)
+        let more = try await ask("Erstelle 3 Karten zu Ableitungen.")
+        XCTAssertEqual(more.changes?.create.count, 3); XCTAssertNil(more.filled)
+    }
+
     func testOpenCard() async throws {
         library.study(try deck("Hauptstädte").id)
         let note = try XCTUnwrap(library.session?.queued?.card.noteID)
