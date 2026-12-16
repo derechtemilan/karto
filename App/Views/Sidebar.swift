@@ -198,7 +198,7 @@ private struct ProfileRow: View {
 
 enum Profile {
     static func name(_ own: String) -> String { own.isEmpty ? NSFullUserName().components(separatedBy: " ").first ?? L("Profil") : own }
-    static var picture: URL { URL.applicationSupportDirectory.appending(path: "Karto/profil.jpg") }
+    static var picture: URL { Home.folder.appending(path: "profil.jpg") }
 }
 
 struct Avatar: View {

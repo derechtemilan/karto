@@ -9,10 +9,21 @@ struct KartoApp: App {
 
     init() {
         Theme.fineText()
-        do { _library = State(initialValue: try Library()) }
+        do {
+            #if KARTO_TESTFASSUNG
+            if ProcessInfo.processInfo.environment["KARTO_HOME"] == nil { try Home.copyRealCollection() }
+            #endif
+            _library = State(initialValue: try Library())
+        }
         catch { _failure = State(initialValue: error.localizedDescription) }
     }
 
+    /// Die Testfassung sucht keine Updates, sie würde sich sonst durch die echte App ersetzen.
+    private func start(_ library: Library) {
+        #if !KARTO_TESTFASSUNG
+        Updater.shared.start(library)
+        #endif
+    }
     private func applyAppearance() {
         NSApp.appearance = ["light": NSAppearance.Name.aqua, "dark": .darkAqua][appearance].flatMap(NSAppearance.init(named:))
     }
@@ -22,7 +33,7 @@ struct KartoApp: App {
             Group {
                 if let library {
                     RootView().environment(library)
-                        .onAppear { delegate.library = library; Sync.shared.attach(library); Updater.shared.start(library) }
+                        .onAppear { delegate.library = library; Sync.shared.attach(library); start(library) }
                         // Am nächsten Tag gilt eine neue Menge für die Prüfung.
                         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in if !Sync.shared.running { library.refreshExams() }; Updater.shared.checkDaily() }
                         // Nach einer Lernrunde gleich abgleichen.
@@ -72,7 +83,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct KartoCommands: Commands {
     @Bindable var library: Library
     var body: some Commands {
+        #if !KARTO_TESTFASSUNG
         CommandGroup(after: .appInfo) { Button(Updater.shared.title) { Updater.shared.open() }.disabled(Updater.shared.phase == .checking) }
+        #endif
         CommandGroup(replacing: .appSettings) {
             Button("Einstellungen") { library.go(.settings) }.keyboardShortcut(",")
         }

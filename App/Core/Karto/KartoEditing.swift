@@ -143,10 +143,10 @@ extension KartoLearningCore: EditingCore {
 
     // MARK: Wartung
 
+    private struct Problems: Decodable { struct Problem: Decodable { let kind: String, count: Int }; let problems: [Problem] }
+    func needsRepair() throws -> Bool { try !call("check", ["repair": false], as: Problems.self).problems.isEmpty }
     func repair() throws -> [String] {
-        struct Found: Decodable { struct Problem: Decodable { let kind: String, count: Int }; let problems: [Problem] }
-        struct Input: Encodable { let repair: Bool }
-        return try call("check", Input(repair: true), as: Found.self).problems.map { problem in
+        try call("check", ["repair": true], as: Problems.self).problems.map { problem in
             let n = problem.count.formatted()
             return switch problem.kind {
             case "highPosition": L("Positionen neuer Karten verkleinert: \(n).")

@@ -38,8 +38,10 @@ struct NoteTypesSheet: View {
     private func askDelete() {
         guard let type, let id = selected else { return }
         library.confirmation = .init(title: L("\(type.name) löschen?"), detail: L("Alle Karten mit diesem Notiztyp werden mit gelöscht."), button: L("Löschen")) {
-            library.change(L("Gelöscht")) { try $0.removeNoteType(id) }
-            selected = library.noteTypes.first?.id
+            library.rebuild {
+                library.change(L("Gelöscht")) { try $0.removeNoteType(id) }
+                selected = library.noteTypes.first?.id
+            }
         }
     }
 
@@ -103,8 +105,9 @@ struct NoteTypesSheet: View {
         type = selected.flatMap { library.noteType($0) }; original = type
     }
     private func save() {
-        guard let type else { return }
-        if library.change(L("Gesichert"), { try $0.saveNoteType(type) }) != nil { load() }
+        guard let type, let original else { return }
+        func store() { if library.change(L("Gesichert"), { try $0.saveNoteType(type) }) != nil { load() } }
+        if type.rebuilds(original) { library.rebuild(store) } else { store() }
     }
     private func duplicate() {
         guard var copy = type else { return }

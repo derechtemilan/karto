@@ -10629,6 +10629,39 @@
           }
         }
       }
+    },
+    "Erst synchronisieren?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync first?"
+          }
+        }
+      }
+    },
+    "Diese Änderung kann der Sync nicht zusammenführen. Karto gleicht jetzt ab, sichert und ändert dann. Beim nächsten Sync wählst du „Mac behalten“." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync can’t merge this change. Karto will sync now, back up and then make the change. At the next sync, choose “Keep Mac”."
+          }
+        }
+      }
+    },
+    "Synchronisieren und ändern" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync and Change"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

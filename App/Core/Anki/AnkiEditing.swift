@@ -184,6 +184,7 @@ extension AnkiLearningCore: EditingCore {
         if !reset.cardIds.isEmpty { _ = try client.scheduleCardsAsNew(reset) }
     }
 
+    func needsRepair() -> Bool { true }
     func repair() throws -> [String] { try client.checkDatabase().problems }
 }
 #endif

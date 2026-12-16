@@ -127,8 +127,7 @@ final class Library {
     #endif
 
     init(root custom: URL? = nil) throws {
-        let env = ProcessInfo.processInfo.environment["KARTO_HOME"]
-        root = custom ?? env.map { URL(filePath: $0) } ?? URL.applicationSupportDirectory.appending(path: "Karto")
+        root = custom ?? Home.folder
         core = try Cores.make()
         #if os(macOS)
         agent = AgentStore(folder: root)

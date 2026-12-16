@@ -9,6 +9,22 @@ extension Library {
         return await changeSlow(title, reloading: reloading, work)
     }
 
+    /// Umbauten an Notiztypen und Reparaturen kann der Sync nicht zusammenführen, danach gilt eine Seite ganz.
+    /// Deshalb vorher abgleichen und sichern, damit auf der anderen nichts mehr fehlt.
+    func rebuild(_ work: @escaping @MainActor () -> Void) {
+        let sync = Sync.shared
+        guard sync.enabled, sync.unavailable == nil else { return work() }
+        confirmation = .init(title: L("Erst synchronisieren?"), detail: L("Diese Änderung kann der Sync nicht zusammenführen. Karto gleicht jetzt ab, sichert und ändert dann. Beim nächsten Sync wählst du „Mac behalten“."), button: L("Synchronisieren und ändern"), destructive: false) {
+            Task {
+                await sync.settle()
+                await sync.now()
+                guard sync.problem == nil, !sync.choosing else { return }
+                do { try self.backup() } catch { self.errorMessage = error.localizedDescription; return }
+                work()
+            }
+        }
+    }
+
     func noteType(_ id: Int64) -> NoteType? { try? core.noteType(id) }
     func setDue(_ ids: [Int64], days: String) { change(L("Fälligkeit gesetzt")) { try $0.setDue(ids, days: days) } }
     func tag(_ ids: [Int64], _ tags: String, remove: Bool = false) { change { try $0.tag(notes: $0.notes(of: ids), tags, remove: remove) } }

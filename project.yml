@@ -67,7 +67,7 @@ targets:
     platform: macOS
     sources:
       - path: App
-        excludes: ["Resources/Web/**", "Core/Karto"]
+        excludes: ["Resources/Web/**", "Core/Karto", "Kern"]
       - path: App/Resources/Web
         type: folder
         buildPhase: resources
@@ -109,6 +109,54 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_ENTITLEMENTS: App/Karto.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  # Testfassung für den Mac mit Kartos eigenem Kern, siehe PLAN-KERN-MAC.md. Eigene Kennung und Sammlung, kein Sync, keine Updates.
+  KartoKernMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        excludes: ["Resources/Web/**", "Core/Anki", "Resources/AppIcon.icon", "Kern"]
+      - path: App/Resources/Web
+        type: folder
+        buildPhase: resources
+      - path: Mobile/Resources/Fonts/Lora-Bold.ttf
+      - path: Mobile/Kern/KernIcon.icon
+    dependencies:
+      - package: KartoCore
+    info:
+      path: App/Kern/Info.plist
+      properties:
+        CFBundleDisplayName: Karto Kern
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(MARKETING_VERSION)
+        CFBundleDevelopmentRegion: de
+        CFBundleLocalizations: [de, en]
+        NSMicrophoneUsageDescription: Damit du dem Agenten Aufträge diktieren kannst.
+        NSSpeechRecognitionUsageDescription: Damit aus deiner Stimme Text wird. Ist deine Sprache auf dem Mac geladen, bleibt alles auf dem Gerät, sonst verarbeitet Apple die Aufnahme.
+        LSApplicationCategoryType: public.app-category.education
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: net.ankiweb.apkg
+            UTTypeDescription: Anki-Stapel
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification: { public.filename-extension: [apkg] }
+          - UTTypeIdentifier: net.ankiweb.colpkg
+            UTTypeDescription: Anki-Sammlung
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification: { public.filename-extension: [colpkg] }
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.karto.kern.mac
+        PRODUCT_NAME: Karto Kern
+        PRODUCT_MODULE_NAME: Karto
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KARTO_KERN KARTO_TESTFASSUNG"
+        MARKETING_VERSION: "1.2.1"
+        SWIFT_VERSION: "5.10"
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_ENTITLEMENTS: App/Karto.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: KernIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
   # iPhone-App: nur Lernen. Sitzung und Kartenanzeige teilt sie mit dem Mac. Der Kern ist Kartos eigener, Ankis Code steckt nicht darin.
   KartoMobile:
@@ -240,7 +288,7 @@ targets:
       - path: Vergleich
         excludes: ["Sammlungen/**"]
       - path: App
-        excludes: ["KartoApp.swift", "Info.plist", "Resources/Web/**"]
+        excludes: ["KartoApp.swift", "Info.plist", "Kern", "Resources/Web/**"]
       - path: App/Resources/Web
         type: folder
         buildPhase: resources
@@ -259,6 +307,9 @@ schemes:
     build: { targets: { Karto: all } }
     run: { config: Debug }
     test: { targets: [KartoTests] }
+  KartoKernMac:
+    build: { targets: { KartoKernMac: all } }
+    run: { config: Debug }
   KartoMobile:
     build: { targets: { KartoMobile: all } }
     run: { config: Debug }

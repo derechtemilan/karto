@@ -63,6 +63,8 @@ protocol EditingCore: LearningCore {
     func resetAll() throws
 
     // Wartung
+    /// Ob es etwas zu reparieren gibt. Kann der Kern das nicht vorher sagen, ist es `true`.
+    func needsRepair() throws -> Bool
     /// Prüft und repariert die Datenbank. Nennt, was behoben wurde.
     func repair() throws -> [String]
 }
@@ -109,7 +111,7 @@ struct NoteType: Equatable, Sendable, Identifiable {
     var fields: [Field] = [], templates: [Template] = []
     /// Ob Sichern Felder oder Vorlagen umbaut. Der Sync muss sich danach für eine Seite entscheiden.
     func rebuilds(_ old: NoteType) -> Bool {
-        fields.map(\.ord) != old.fields.map(\.ord) || templates.map(\.ord) != old.templates.map(\.ord)
+        sortField != old.sortField || fields.map(\.ord) != old.fields.map(\.ord) || templates.map(\.ord) != old.templates.map(\.ord)
     }
 }
 

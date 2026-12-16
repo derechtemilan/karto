@@ -32,7 +32,7 @@ final class Account {
     @ObservationIgnored private let anchor = Anchor()
 
     init(file: URL? = nil, send: @escaping Transport = { try await URLSession.shared.data(for: $0) }) {
-        let home = ProcessInfo.processInfo.environment["KARTO_HOME"].map { URL(filePath: $0) } ?? URL.applicationSupportDirectory.appending(path: "Karto")
+        let home = Home.folder
         self.file = file ?? home.appending(path: "konto.json")
         self.send = send
         session = (try? Data(contentsOf: self.file)).flatMap { try? JSONDecoder().decode(Session.self, from: $0) }

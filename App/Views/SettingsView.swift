@@ -147,8 +147,11 @@ private struct DataPage: View {
             FormRow(title: L("Datenbank")) {
                 if !status.isEmpty { Text(status).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(3) }
                 Button("Prüfen") {
-                    let problems = library.change { try $0.repair() }
-                    if let problems { status = problems.isEmpty ? L("Alles in Ordnung") : problems.joined(separator: " ") }
+                    func repair() {
+                        let problems = library.change { try $0.repair() }
+                        if let problems { status = problems.isEmpty ? L("Alles in Ordnung") : problems.joined(separator: " ") }
+                    }
+                    if (try? library.core.needsRepair()) == false { repair() } else { library.rebuild(repair) }
                 }.buttonStyle(QuietButtonStyle())
             }
         }

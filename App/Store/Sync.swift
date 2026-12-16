@@ -40,7 +40,7 @@ final class Sync {
         enabled = defaults.bool(forKey: "syncEnabled")
         provider = defaults.string(forKey: "syncProvider").flatMap(CloudProvider.init(rawValue:)) ?? .iCloud
         media = defaults.object(forKey: "syncMedia") as? Bool ?? true
-        let home = ProcessInfo.processInfo.environment["KARTO_HOME"].map { URL(filePath: $0) } ?? URL.applicationSupportDirectory.appending(path: "Karto")
+        let home = Home.folder
         google = GoogleDrive(home: home)
     }
 

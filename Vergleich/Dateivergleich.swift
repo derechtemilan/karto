@@ -27,6 +27,8 @@ enum Dateivergleich {
     /// Merkt sich nur Ankis Kern, für seine eigenen Fenster. Karto liest davon nichts.
     private static let ankiOnly: Set<String> = ["backups", "defaultSearchText", "fsrsShortTermWithStepsEnabled", "fsrsHealthCheck", "hideAudioPlayButtons", "ignoreAccentsInSearch", "interruptAudioWhenAnswering", "mergeNotetypes", "updateNotes", "updateNotetypes",
         "withDeckConfigs", "withScheduling", "pastePNG", "pasteImagesAsPng", "pasteStripsFormatting", "renderLatex", "showIntervalsAboveAnswerButtons", "showRemainingDueCountsInStudy", "timeLimitSecs", "estTimes", "dueCounts", "timeLim", "dayLearnFirst", "newSpread", "addToCur", "loadBalancerEnabled", "cardStateCustomizer"]
+    /// Neue Felder und Vorlagen tragen eine zufällige Kennung.
+    private static func layout(_ hex: String, _ random: Int) -> String { wire(bytes(hex)).filter { $0.0 != random && !($0.0 == 255) }.map { "\($0)=\($1)" }.joined(separator: " ") }
     struct Options { var positions = true, notes = true, configTimes = false }
 
     /// Abschnitt → Zeilen. `since` ist der Beginn des Vergleichs in Millisekunden, jüngere Kennungen gelten als neu.
@@ -60,9 +62,9 @@ enum Dateivergleich {
             return "\(id("N", r[0])) \(fresh ? "guid" : r[1]) \(id("T", r[2])) [\(r[3])] \(r[4...].joined(separator: " ¦ "))"
         }.sorted()
         out["Notiztypen"] = try rows("select id, name, hex(config), usn from notetypes order by name, id").map { r in
-            "\(id("T", r[0])) \(r[1]) | \(wire(bytes(r[2])).map { $0 == 10 ? "10=" + id("T", $1) : "\($0)=\($1)" }.joined(separator: " ")) | u\(r[3])"
-        } + rows("select ntid, ord, name, hex(config) from fields order by ntid, ord").map { "F \(id("T", $0[0])) \($0[1]) \($0[2]) \(text(bytes($0[3])))" }
-          + rows("select ntid, ord, name, hex(config), usn from templates order by ntid, ord").map { "V \(id("T", $0[0])) \($0[1]) \($0[2]) \(text(bytes($0[3]))) u\($0[4])" }
+            "\(id("T", r[0])) \(r[1].replacing(/db-check-\d+/, with: "db-check")) | \(wire(bytes(r[2])).map { $0 == 10 ? "10=" + id("T", $1) : "\($0)=\($1)" }.joined(separator: " ")) | u\(r[3])"
+        } + rows("select ntid, ord, name, hex(config) from fields order by ntid, ord").map { "F \(id("T", $0[0])) \($0[1]) \($0[2]) \(layout($0[3], 9))" }
+          + rows("select ntid, ord, name, hex(config), usn from templates order by ntid, ord").map { "V \(id("T", $0[0])) \($0[1]) \($0[2]) \(layout($0[3], 8)) u\($0[4])" }
         // Antworten aus dem Vergleich selbst tragen die Uhrzeit als Kennung.
         out["Verlauf"] = try rows("select id, cid, ease, ivl, lastIvl, factor, time, type, usn from revlog order by id").map { r in "\((Int64(r[0]) ?? 0) >= since ? "neu" : r[0]) \(id("C", r[1])) " + r[2...].joined(separator: " ") }.sorted()
         out["Grabsteine"] = try rows("select oid, type, usn from graves").map { r in "\(id(["C", "N", "D"][Int(r[1]) ?? 0], r[0])) u\(r[2])" }.map { $0.contains("neu") || (Int64($0.drop { !$0.isNumber }.prefix { $0.isNumber }) ?? 0) < since ? $0 : "\($0.first!)frisch" }.sorted()

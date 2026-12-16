@@ -6,15 +6,15 @@ import XCTest
 /// Alles außer dem Lernen selbst: dieselbe Änderung, dieselbe Suche, dieselbe Datei mit beiden Kernen.
 /// Läuft nur mit TEST_RUNNER_KARTO_SAMMLUNGEN=<Ordner>. Runden mit TEST_RUNNER_KARTO_RUNDEN=<Zahl>.
 final class Umfang: XCTestCase {
-    private final class Side {
-        let root: URL, core: any LearningCore
+    final class Side {
+        let root: URL, core: any EditingCore
         var place: CollectionPlace { CollectionPlace(root: root) }
-        init(_ root: URL, _ core: any LearningCore) { self.root = root; self.core = core }
+        init(_ root: URL, _ core: any EditingCore) { self.root = root; self.core = core }
     }
-    private var report: [String: [String]] = [:], checks: [String: Int] = [:], base = FileManager.default.temporaryDirectory
-    private var env: [String: String] { ProcessInfo.processInfo.environment }
+    var report: [String: [String]] = [:], checks: [String: Int] = [:], base = FileManager.default.temporaryDirectory
+    var env: [String: String] { ProcessInfo.processInfo.environment }
     /// KARTO_NAMEN=komplex nimmt statt der üblichen Sammlungen eine andere.
-    private func names(_ usual: String...) -> [String] { env["KARTO_NAMEN"]?.components(separatedBy: ",") ?? usual }
+    func names(_ usual: String...) -> [String] { env["KARTO_NAMEN"]?.components(separatedBy: ",") ?? usual }
 
     override func setUpWithError() throws {
         guard env["KARTO_SAMMLUNGEN"] != nil else { throw XCTSkip("Nur auf Wunsch") }
@@ -31,12 +31,12 @@ final class Umfang: XCTestCase {
         try? FileManager.default.removeItem(at: base)
     }
     @discardableResult
-    private func check(_ what: String, _ a: String, _ b: String, _ context: @autoclosure () -> String) -> Bool {
+    func check(_ what: String, _ a: String, _ b: String, _ context: @autoclosure () -> String) -> Bool {
         checks[what, default: 0] += 1
         if a == b { return true }
         report[what, default: []].append("\(context())\n      Anki:  \(a.prefix(700))\n      Karto: \(b.prefix(700))"); return false
     }
-    private func same(_ a: [String: [String]], _ b: [String: [String]], _ context: String) {
+    func same(_ a: [String: [String]], _ b: [String: [String]], _ context: String) {
         for (what, x) in a {
             let y = b[what] ?? []
             checks["Datei: " + what, default: 0] += max(x.count, y.count)
@@ -52,8 +52,8 @@ final class Umfang: XCTestCase {
             for i in 0..<min(6, max(p.count, q.count)) { report["Datei: " + what, default: []].append("\(context) (\(p.count)/\(q.count))\n      Anki:  \((p[safe: i] ?? "fehlt").prefix(900))\n      Karto: \((q[safe: i] ?? "fehlt").prefix(900))") }
         }
     }
-    private func pair(_ name: String) throws -> (Side, Side) {
-        func side(_ folder: String, _ core: any LearningCore) throws -> Side {
+    func pair(_ name: String) throws -> (Side, Side) {
+        func side(_ folder: String, _ core: any EditingCore) throws -> Side {
             let root = base.appending(path: folder + "-\(UUID().uuidString.prefix(4))")
             try FileManager.default.copyItem(at: URL(filePath: env["KARTO_SAMMLUNGEN"]!).appending(path: name), to: root)
             try FileManager.default.createDirectory(at: root.appending(path: "collection.media"), withIntermediateDirectories: true)
@@ -63,8 +63,8 @@ final class Umfang: XCTestCase {
         return (try side("anki", AnkiLearningCore(languages: ["en"])), try side("karto", env["KARTO_SELBST"] == nil ? { let core = KartoLearningCore(); core.sessionName = "Custom Study Session"; return core }() : AnkiLearningCore(languages: ["en"])))
     }
     /// Beide Änderungen in derselben Sekunde, sonst unterscheiden sich Zeiten.
-    private func settle() { let f = Date.now.timeIntervalSince1970.truncatingRemainder(dividingBy: 1); if f > 0.9 { Thread.sleep(forTimeInterval: 1.003 - f) } }
-    private func result<T>(_ work: () throws -> T) -> (T?, String) { do { return (try work(), "geht") } catch { return (nil, "Fehler") } }
+    func settle() { let f = Date.now.timeIntervalSince1970.truncatingRemainder(dividingBy: 1); if f > 0.9 { Thread.sleep(forTimeInterval: 1.003 - f) } }
+    func result<T>(_ work: () throws -> T) -> (T?, String) { do { return (try work(), "geht") } catch { return (nil, "Fehler") } }
 
     // MARK: Änderungen
 
@@ -340,7 +340,7 @@ final class Umfang: XCTestCase {
 
         // Ganze Sammlung: jeder Kern liest, was der andere schreibt.
         let original = try Dateivergleich.dump(source.place.file, since: start)
-        for (what, writer, reader) in [("Karto schreibt, Anki liest", KartoLearningCore() as any LearningCore, try AnkiLearningCore(languages: ["en"]) as any LearningCore), ("Anki schreibt, Karto liest", try AnkiLearningCore(languages: ["en"]), KartoLearningCore()), ("Karto schreibt und liest", KartoLearningCore(), KartoLearningCore())] {
+        for (what, writer, reader) in [("Karto schreibt, Anki liest", KartoLearningCore() as any EditingCore, try AnkiLearningCore(languages: ["en"]) as any EditingCore), ("Anki schreibt, Karto liest", try AnkiLearningCore(languages: ["en"]), KartoLearningCore()), ("Karto schreibt und liest", KartoLearningCore(), KartoLearningCore())] {
             let file = base.appending(path: "ganz-\(UUID().uuidString.prefix(4)).colpkg"), target = Side(base.appending(path: "ziel-\(UUID().uuidString.prefix(4))"), reader)
             try FileManager.default.createDirectory(at: target.place.media, withIntermediateDirectories: true)
             try writer.open(source.place); try writer.exportCollection(to: file, media: true)
