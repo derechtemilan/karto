@@ -79,7 +79,10 @@ struct ProfileView: View {
                     Link(destination: Website.privacy) { Text("Datenschutz") }
                     NavigationLink("Lizenzen") { LicensePage() }
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
-                } footer: { Text("Karto liest und schreibt Anki-Dateien, steht aber in keiner Verbindung zu Anki.") }
+                } footer: {
+                    Image("AppLogo").resizable().scaledToFit().frame(width: 48, height: 48).opacity(0.55)
+                        .frame(maxWidth: .infinity).padding(.top, 28).padding(.bottom, 12).accessibilityHidden(true)
+                }
             }
             .safeAreaBar(edge: .top) { Header(L("Konto")) }
             .navigationTitle("Konto").toolbarVisibility(.hidden, for: .navigationBar)

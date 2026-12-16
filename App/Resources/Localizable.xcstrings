@@ -10394,16 +10394,6 @@
         }
       }
     },
-    "Karto liest und schreibt Anki-Dateien, steht aber in keiner Verbindung zu Anki." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Karto reads and writes Anki files but is not affiliated with Anki."
-          }
-        }
-      }
-    },
     "Sicherung: %@" : {
       "localizations" : {
         "en" : {
@@ -10430,39 +10420,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld hr"
-          }
-        }
-      }
-    },
-    "Das Konto wurde nicht gelöscht. Bitte versuch es später noch einmal." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your account wasn’t deleted. Please try again later."
-          }
-        }
-      }
-    },
-    "Konto löschen" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete account"
-          }
-        }
-      }
-    },
-    "Konto löschen?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete account?"
           }
         }
       }
