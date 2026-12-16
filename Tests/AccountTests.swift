@@ -92,6 +92,46 @@ final class AccountTests: XCTestCase {
         XCTAssertNil(account.session); XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
+    func testDeleteRemovesTheAccountAndSignsOut() async throws {
+        let server = Server(), account = await signedIn(server)
+        let cards = file.deletingLastPathComponent().appending(path: "collection.anki2")
+        try Data("Karten".utf8).write(to: cards)
+        server.answers = [(200, #"{"deleted":true}"#)]
+        await account.delete()
+        XCTAssertEqual(server.requests.count, 2); XCTAssertEqual(server.requests[1].httpMethod, "POST")
+        XCTAssertEqual(server.requests[1].url?.path, "/functions/v1/delete-account")
+        XCTAssertEqual(server.requests[1].value(forHTTPHeaderField: "Authorization"), "Bearer alt")
+        XCTAssertNil(account.session); XCTAssertNil(account.problem); XCTAssertFalse(account.busy)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(try Data(contentsOf: cards), Data("Karten".utf8))
+    }
+
+    func testFailedDeleteKeepsTheSession() async {
+        let server = Server(), account = await signedIn(server)
+        server.offline = true
+        await account.delete()
+        XCTAssertNotNil(account.session); XCTAssertEqual(account.problem, "Keine Verbindung zum Server")
+        server.offline = false
+        // 404 kommt, solange die Funktion auf dem Server fehlt.
+        for (status, problem) in [(404, "Das Konto wurde nicht gelöscht. Bitte versuch es später noch einmal."), (502, "Das Konto wurde nicht gelöscht. Bitte versuch es später noch einmal."),
+                                  (401, "Bitte neu anmelden"), (429, "Zu viele Versuche. Bitte etwas warten")] {
+            server.answers = [(status, #"{"error_code":"delete_failed"}"#)]
+            await account.delete()
+            XCTAssertNotNil(account.session, "\(status)"); XCTAssertEqual(account.problem, problem)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    func testDeleteRenewsAnExpiredSessionFirst() async {
+        let server = Server(), account = await signedIn(server, expires: 5)
+        server.answers = [(500, "{}")]
+        await account.delete()
+        XCTAssertNotNil(account.session); XCTAssertEqual(server.requests.count, 2, "Ohne gültigen Zugang fragt Karto gar nicht erst")
+        server.answers = [(200, answer("neu")), (200, "{}")]
+        await account.delete()
+        XCTAssertEqual(server.requests.last?.value(forHTTPHeaderField: "Authorization"), "Bearer neu"); XCTAssertNil(account.session)
+    }
+
     /// Beispiel aus RFC 7636.
     func testChallenge() {
         XCTAssertEqual(Account.challenge(for: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")

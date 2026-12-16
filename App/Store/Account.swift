@@ -12,8 +12,10 @@ final class Account {
     typealias Transport = (URLRequest) async throws -> (Data, URLResponse)
 
     static var shared = Account()
-    /// Öffentlicher Schlüssel. Er erlaubt nur, was jeder Besucher darf.
     nonisolated static let server = URL(string: "https://pjvthdkzyibaqqnzceou.supabase.co/auth/v1")!
+    /// Löscht das eigene Konto, siehe `supabase/functions`.
+    nonisolated static let deletion = URL(string: "https://pjvthdkzyibaqqnzceou.supabase.co/functions/v1/delete-account")!
+    /// Öffentlicher Schlüssel. Er erlaubt nur, was jeder Besucher darf.
     nonisolated static let publicKey = "sb_publishable_EeMQvF81nKDu3OoUHbhJIg_Ia1KbhiC"
     nonisolated static let callback = "karto://login"
 
@@ -76,6 +78,20 @@ final class Account {
         forget()
     }
 
+    /// Löscht das Konto auf dem Server und meldet ab. Karten und Lernstand bleiben unberührt.
+    /// Geht etwas schief, steht der Grund in `problem` und man bleibt angemeldet.
+    func delete() async {
+        await run {
+            do {
+                let access = try await self.token()
+                _ = try await self.call(Self.deletion, [:], token: access)
+            } catch let failure as Failure where ![.signedOut, .ended, .tooMany].contains(failure) {
+                throw failure == .server(401) ? Failure.ended : .undeleted
+            }
+            self.forget()
+        }
+    }
+
     // MARK: Sitzung
 
     /// Prüft, was der Server anbietet, und erneuert die Sitzung, wenn nötig.
@@ -132,7 +148,10 @@ final class Account {
     }
 
     private func call(_ path: String, _ body: [String: Any]?, token: String? = nil) async throws -> Data {
-        var request = URLRequest(url: URL(string: "\(Self.server.absoluteString)/\(path)")!, timeoutInterval: 20)
+        try await call(URL(string: "\(Self.server.absoluteString)/\(path)")!, body, token: token)
+    }
+    private func call(_ url: URL, _ body: [String: Any]?, token: String?) async throws -> Data {
+        var request = URLRequest(url: url, timeoutInterval: 20)
         request.setValue(Self.publicKey, forHTTPHeaderField: "apikey")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let body {
@@ -154,7 +173,7 @@ final class Account {
     }
 
     enum Failure: LocalizedError, Equatable {
-        case signedOut, ended, wrongPassword, weakPassword, taken, unconfirmed, tooMany, notAllowed, server(Int)
+        case signedOut, ended, wrongPassword, weakPassword, taken, unconfirmed, tooMany, notAllowed, undeleted, server(Int)
         init(status: Int, data: Data) {
             let code = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["error_code"] as? String
             self = switch (code, status) {
@@ -177,6 +196,7 @@ final class Account {
             case .unconfirmed: L("Diese Adresse ist noch nicht bestätigt")
             case .tooMany: L("Zu viele Versuche. Bitte etwas warten")
             case .notAllowed: L("Diese Adresse kann sich nicht anmelden")
+            case .undeleted: L("Das Konto wurde nicht gelöscht. Bitte versuch es später noch einmal.")
             case .server(let status): L("Anmeldung nicht möglich (\(status))")
             }
         }

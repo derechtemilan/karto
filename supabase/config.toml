@@ -1,0 +1,5 @@
+project_id = "pjvthdkzyibaqqnzceou"
+
+# Die Funktion prüft den Nutzer selbst, siehe handler.ts. Die eingebaute Prüfung kennt nur die alten Schlüssel.
+[functions.delete-account]
+verify_jwt = false
