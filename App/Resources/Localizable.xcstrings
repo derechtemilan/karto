@@ -10713,6 +10713,105 @@
           }
         }
       }
+    },
+    "1 Lücke · 1 Karte" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 cloze · 1 card"
+          }
+        }
+      }
+    },
+    "%lld Lücken · 1 Karte" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld clozes · 1 card"
+          }
+        }
+      }
+    },
+    "%lld Lücken · %lld Karten" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld clozes · %2$lld cards"
+          }
+        }
+      }
+    },
+    "Auf Lückentext gewechselt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switched to Cloze"
+          }
+        }
+      }
+    },
+    "Lücke entfernen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove cloze"
+          }
+        }
+      }
+    },
+    "Markiere ein Wort für eine Lücke" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select a word to create a cloze"
+          }
+        }
+      }
+    },
+    "Text eingeben und ein Wort markieren, um eine Lücke zu erstellen …" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type text and select a word to create a cloze …"
+          }
+        }
+      }
+    },
+    "Tipp (optional)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hint (optional)"
+          }
+        }
+      }
+    },
+    "Zu Karte" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to card"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

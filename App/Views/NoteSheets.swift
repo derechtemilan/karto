@@ -99,7 +99,7 @@ struct NoteEditor: View {
     private func load() {
         guard let fresh = library.note(noteID), let type = library.noteType(fresh.typeID) else { return }
         note = fresh; saved = fresh; self.type = type
-        controller?.load(names: type.fields.map(\.name), values: fresh.fields, key: "\(noteID)-\(UUID())")
+        controller?.load(names: type.fields.map(\.name), values: fresh.fields, key: "\(noteID)-\(UUID())", cloze: type.cloze)
     }
     private func save(_ id: Int64) {
         pending?.cancel()

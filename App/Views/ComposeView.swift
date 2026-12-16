@@ -21,6 +21,28 @@ struct ComposeView: View {
     @AppStorage("composePreview") private var showsPreview = true
 
     private var isCloze: Bool { type?.cloze == true }
+    /// Bevorzugter Lückentext-Typ für den automatischen Wechsel beim Anlegen einer Lücke.
+    private var clozeTypeID: Int64? {
+        let grouped = library.groupedNoteTypes
+        return (grouped.standard + grouped.custom).first { library.noteType($0.id)?.cloze == true }?.id
+    }
+    /// Anzahl der Lücken und daraus entstehender Karten.
+    private var clozeSummary: (gaps: Int, cards: Int) {
+        var gaps = 0, numbers = Set<Int>()
+        for field in library.draft.fields {
+            for match in field.matches(of: /\{\{c(\d+)::/) {
+                if let n = Int(match.1), n > 0 { gaps += 1; numbers.insert(n) }
+            }
+        }
+        return (gaps, numbers.count)
+    }
+    private func clozeLabel(_ gaps: Int, _ cards: Int) -> String {
+        switch (gaps, cards) {
+        case (1, 1): L("1 Lücke · 1 Karte")
+        case (_, 1): L("\(gaps) Lücken · 1 Karte")
+        default: L("\(gaps) Lücken · \(cards) Karten")
+        }
+    }
 
     var body: some View {
         @Bindable var library = library
@@ -45,12 +67,23 @@ struct ComposeView: View {
                                 MenuEntry.item(L("Notiztypen verwalten"), opensPage: true) { library.sheet = .noteTypes(draft.type) }
                             }
                             Spacer(minLength: 8)
-                            if let controller { FormatBar(controller: controller, cloze: isCloze).opacity(editing || !draft.isEmpty ? 1 : 0.35) }
+                            if let controller { FormatBar(controller: controller, cloze: isCloze || clozeTypeID != nil).opacity(editing || !draft.isEmpty ? 1 : 0.35) }
                         }
                         .padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 14)
                         if let controller { FieldEditor(controller: controller) }
                         VStack(alignment: .leading, spacing: 10) {
                             if let problem { HStack(spacing: 8) { Icon(.warning, size: 16).foregroundStyle(Theme.warning); Text(problem).font(.system(size: 13)) } }
+                            if isCloze {
+                                let info = clozeSummary
+                                if info.gaps > 0 {
+                                    HStack(spacing: 6) {
+                                        Icon(.cloze, size: 14).foregroundStyle(.secondary)
+                                        Text(clozeLabel(info.gaps, info.cards)).font(.system(size: 12.5)).foregroundStyle(.secondary).monospacedDigit()
+                                    }
+                                } else if !draft.isEmpty {
+                                    Text(L("Markiere ein Wort für eine Lücke")).font(.system(size: 12.5)).foregroundStyle(.tertiary)
+                                }
+                            }
                             HStack {
                                 TagField(tags: $library.draft.tags)
                                 Spacer()
@@ -96,6 +129,11 @@ struct ComposeView: View {
     private func start() {
         let editor = FieldEditorController(library: library, large: true)
         editor.onChange = { library.draft.fields = $0; problem = nil; editing = true }
+        editor.onRequestCloze = {
+            guard !isCloze, let target = clozeTypeID else { return }
+            choose(target)
+            library.toast = L("Auf Lückentext gewechselt")
+        }
         controller = editor
         let defaults = try? library.core.addingDefaults()
         if library.deck(library.draft.deck)?.filtered != false { library.draft.deck = (defaults?.deck).flatMap { library.deck($0)?.id } ?? library.flatDecks.first { !$0.filtered }?.id ?? 1 }
@@ -110,7 +148,7 @@ struct ComposeView: View {
         guard let type else { return }
         round += 1
         library.draft.fields = type.fields.indices.map { values[safe: $0] ?? "" }
-        controller?.load(names: type.fields.map(\.name), values: library.draft.fields, key: "\(type.id)-\(round)")
+        controller?.load(names: type.fields.map(\.name), values: library.draft.fields, key: "\(type.id)-\(round)", cloze: type.cloze, canSwitchToCloze: !type.cloze && clozeTypeID != nil)
     }
     private func add() {
         guard let type, !library.draft.isEmpty else { return }
