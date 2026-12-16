@@ -41,7 +41,13 @@ final class Umfang: XCTestCase {
             let y = b[what] ?? []
             checks["Datei: " + what, default: 0] += max(x.count, y.count)
             if x == y { continue }
-            let left = Set(x), right = Set(y), p = x.filter { !right.contains($0) }, q = y.filter { !left.contains($0) }
+            let left = Set(x), right = Set(y); var p = x.filter { !right.contains($0) }, q = y.filter { !left.contains($0) }
+            if p.count == q.count, !p.isEmpty {
+                let real = p.indices.filter { !Dateivergleich.onlyRounding(p[$0], q[$0]) }
+                checks["Datei: " + what + ", nur letzte Stelle anders", default: 0] += p.count - real.count
+                if real.isEmpty { continue }
+                p = real.map { p[$0] }; q = real.map { q[$0] }
+            }
             if p.isEmpty, q.isEmpty { report["Datei: " + what, default: []].append("\(context): andere Reihenfolge oder Anzahl, \(x.count) gegen \(y.count)"); continue }
             for i in 0..<min(6, max(p.count, q.count)) { report["Datei: " + what, default: []].append("\(context) (\(p.count)/\(q.count))\n      Anki:  \((p[safe: i] ?? "fehlt").prefix(900))\n      Karto: \((q[safe: i] ?? "fehlt").prefix(900))") }
         }

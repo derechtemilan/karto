@@ -191,7 +191,7 @@ Heute legt Karto die Sammlung als Datei in iCloud oder Google Drive und führt s
 
 ### Etappe 7: Umstellen und veröffentlichen
 
-1. ~~Zwei Wochen Probelauf~~ Ersetzt durch Simulation (Entscheidung vom 16.12.2026): beide Kerne lernen dieselbe komplexe Sammlung mit 100.000 Karten, mehrere zufällige Abläufe über je 40 Lerntage mit Pausen. Echte Zufallsauswahl prüft ein Chi-Quadrat-Test (`Vergleich/Zufallsprobe.swift`).
+1. ~~Zwei Wochen Probelauf~~ Ersetzt durch Simulation (Entscheidung vom 16.12.2026): beide Kerne lernen dieselbe komplexe Sammlung mit 100.000 Karten, mehrere zufällige Abläufe über je 40 Lerntage mit Pausen. Echte Zufallsauswahl prüft ein Chi-Quadrat-Test (`Vergleich/Zufallsprobe.swift`). Ergebnis in `docs/messungen/etappe-7.md`.
 2. Erledigt: `AnkiCore` ist aus dem iPhone-Ziel. Im fertigen Programm nennen nur Dateinamen und eigene Hinweistexte Anki. Beim ersten Öffnen nach der Umstellung entsteht eine Sicherung.
 3. Ähnlichkeitsprüfung der beiden Codebasen, dann ein kurzer Blick von jemandem mit Lizenzwissen.
 4. Lizenzhinweise, README und Website anpassen. „Enthält Anki“ verschwindet auf dem iPhone, „Kompatibel mit Anki-Dateien“ und der Hinweis auf die fehlende Verbindung zu Anki bleiben.

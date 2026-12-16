@@ -78,5 +78,16 @@ enum Dateivergleich {
         }.sorted()
         return out
     }
+
+    /// Gleich bis auf die letzte gespeicherte Stelle einer Kommazahl. So weit können Gedächtniswerte auseinanderliegen, die für viele Karten auf einmal entstehen.
+    static func onlyRounding(_ a: String, _ b: String) -> Bool {
+        let x = a.split(separator: " "), y = b.split(separator: " ")
+        guard x.count == y.count else { return false }
+        return zip(x, y).allSatisfy { u, v in
+            if u == v { return true }
+            guard u.contains("."), v.contains("."), let p = Double(u), let q = Double(v) else { return false }
+            return abs(p - q) <= 3e-6 * max(abs(p), abs(q))
+        }
+    }
 }
 #endif
