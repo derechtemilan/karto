@@ -108,8 +108,23 @@ private struct AccountPage: View {
                     Text(session.user.email ?? "").font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1).textSelection(.enabled)
                     Button("Abmelden") { Task { await account.signOut() } }.buttonStyle(QuietButtonStyle()).disabled(account.busy)
                 }
+                FormRow(title: L("Konto löschen")) {
+                    if account.busy { ProgressView().controlSize(.small) }
+                    Button(action: askDelete) { HStack(spacing: 6) { Icon(.delete, size: 15).foregroundStyle(Theme.danger); Text("Löschen") } }
+                        .buttonStyle(QuietButtonStyle()).disabled(account.busy)
+                }
             } else {
                 FormRow(title: L("Nicht angemeldet")) { Button("Anmelden") { library.sheet = .login }.buttonStyle(PrimaryButtonStyle()) }
+            }
+        }
+    }
+
+    private func askDelete() {
+        library.confirmation = .init(title: L("Konto löschen?"), detail: L("Dein Konto wird endgültig gelöscht. Deine Karten und dein Lernstand bleiben auf diesem Mac."), button: L("Löschen")) {
+            Task {
+                await account.delete()
+                if let problem = account.problem { library.errorMessage = problem; account.problem = nil }
+                else if account.session == nil { library.toast = L("Konto gelöscht") }
             }
         }
     }

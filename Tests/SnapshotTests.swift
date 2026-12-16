@@ -149,6 +149,7 @@ final class SnapshotTests: XCTestCase {
             ("konto-login", 1240, { library.go(.today); library.sheet = .login }),
             ("konto-fehler", 1240, { library.go(.today); library.sheet = .login; try? await Task.sleep(for: .seconds(0.3)); await Account.shared.signIn("name@beispiel.de", "falsch") }),
             ("konto-an", 1240, { library.go(.today); await Account.shared.signIn("name@beispiel.de", "richtig") }),
+            ("konto-einstellungen", 1240, { await Account.shared.signIn("name@beispiel.de", "richtig"); library.settingsPage = .account; library.go(.settings) }),
             ("einstellungen-agent", 1240, { library.settingsPage = .agent; library.go(.settings); library.showAgent = true; await library.agent.check() }),
             ("chat-vorschlag", 1240, {
                 library.go(.manage(math.id)); library.showAgent = true

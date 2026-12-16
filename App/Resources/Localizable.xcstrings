@@ -2697,6 +2697,17 @@
         }
       }
     },
+    "Das Konto wurde nicht gelöscht. Bitte versuch es später noch einmal." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your account wasn’t deleted. Please try again later."
+          }
+        }
+      }
+    },
     "Das Limit bei %@ ist gerade aufgebraucht." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2935,6 +2946,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Time"
+          }
+        }
+      }
+    },
+    "Dein Konto wird endgültig gelöscht. Deine Karten und dein Lernstand bleiben auf diesem Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your account will be permanently deleted. Your cards and progress stay on this Mac."
           }
         }
       }
@@ -5224,6 +5246,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Create account"
+          }
+        }
+      }
+    },
+    "Konto gelöscht" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account deleted"
+          }
+        }
+      }
+    },
+    "Konto löschen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete account"
+          }
+        }
+      }
+    },
+    "Konto löschen?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete account?"
           }
         }
       }

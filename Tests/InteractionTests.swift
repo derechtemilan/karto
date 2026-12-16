@@ -375,6 +375,43 @@ final class InteractionTests: XCTestCase {
         XCTAssertEqual(asked.last, "token a@b.de geheim12"); XCTAssertNil(library.sheet); XCTAssertEqual(Account.shared.session?.user.email, "a@b.de"); XCTAssertNil(library.session)
     }
 
+    /// Konto löschen: erst die Rückfrage, dann der Server. Karten und Lernstand bleiben in jedem Fall.
+    func testDeleteAccount() async throws {
+        var asked: [String] = [], offline = false, status = 200
+        Account.shared = Account(file: library.root.appending(path: "konto.json")) { request in
+            asked.append(request.url!.lastPathComponent)
+            if offline { throw URLError(.notConnectedToInternet) }
+            let text = request.url!.lastPathComponent == "token" ? #"{"access_token":"a","refresh_token":"r","expires_in":3600,"user":{"id":"1","email":"name@beispiel.de"}}"# : "{}"
+            return (Data(text.utf8), HTTPURLResponse(url: request.url!, statusCode: request.url!.lastPathComponent == "token" ? 200 : status, httpVersion: nil, headerFields: nil)!)
+        }
+        library.study(try deck("Hauptstädte")); await pause(0.6)
+        await press(" ", code: 49); await pause(0.3); await press("3", code: 20); await press("\u{1b}", code: 53)
+        let cards = try library.search("", sort: "noteCrt", reverse: false), ready = library.flatDecks.map(\.ready)
+        XCTAssertFalse(cards.isEmpty)
+
+        library.settingsPage = .account; library.go(.settings)
+        window.contentView = NSHostingView(rootView: RootView().environment(library!).frame(minWidth: 980, minHeight: 640)); await pause(0.6)
+        await click(deleteButton.x, deleteButton.y); XCTAssertNil(library.confirmation, "Ohne Konto gibt es nichts zu löschen")
+        await Account.shared.signIn("name@beispiel.de", "geheim12"); await pause(0.4)
+
+        await click(deleteButton.x, deleteButton.y); XCTAssertNotNil(library.confirmation); await pause(0.3)
+        await press("\u{1b}", code: 53); XCTAssertNil(library.confirmation); XCTAssertFalse(asked.contains("delete-account"), "Abbrechen löscht nichts")
+
+        offline = true
+        await click(deleteButton.x, deleteButton.y); await press("\r", code: 36); await pause(0.4)
+        XCTAssertEqual(library.errorMessage, "Keine Verbindung zum Server"); XCTAssertNotNil(Account.shared.session)
+        library.errorMessage = nil; offline = false; status = 502; await pause(0.3)
+        await click(deleteButton.x, deleteButton.y); await press("\r", code: 36); await pause(0.4)
+        XCTAssertEqual(library.errorMessage, "Das Konto wurde nicht gelöscht. Bitte versuch es später noch einmal."); XCTAssertNotNil(Account.shared.session)
+        library.errorMessage = nil; status = 200; await pause(0.3)
+        await click(deleteButton.x, deleteButton.y); await press("\r", code: 36); await pause(0.4)
+        XCTAssertNil(Account.shared.session); XCTAssertNil(library.errorMessage); XCTAssertEqual(library.toast, "Konto gelöscht")
+
+        library.reload()
+        XCTAssertEqual(try library.search("", sort: "noteCrt", reverse: false), cards); XCTAssertEqual(library.flatDecks.map(\.ready), ready)
+    }
+    private var deleteButton: NSPoint { .init(x: 1005, y: 157) }
+
     func testDialogs() async throws {
         let math = try deck("Mathematik")
         library.go(.deck(math)); await pause(0.4)
