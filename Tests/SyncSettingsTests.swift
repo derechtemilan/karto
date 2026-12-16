@@ -19,7 +19,7 @@ class SyncSettingsTests: XCTestCase {
     private let base = FileManager.default.temporaryDirectory.appending(path: "karto-sync-\(UUID().uuidString)")
     private func library(_ name: String) throws -> Library {
         if let own = core(for: name) { Cores.other = { own } }
-        defer { Cores.other = nil }
+        defer { Cores.other = KernWahl.usual }
         return try Library(root: base.appending(path: name))
     }
     private func cloud(broken: Bool = false) -> Flaky { Flaky(folder: FolderStore(folder: base.appending(path: "wolke")), broken: broken) }

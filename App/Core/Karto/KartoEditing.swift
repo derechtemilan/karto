@@ -99,16 +99,20 @@ extension KartoLearningCore: EditingCore {
     }
     func importText(_ file: URL, _ plan: TextPlan, deck: Int64, job: CoreJob) throws -> ImportCounts {
         guard let raw = plan.ticket as? Data else { throw KartoCoreError.closed }
-        struct Input: Encodable { let file: String, plan: AnyJSON, deck: Int64 }
+        struct Input: Encodable { let file: String, plan: AnyJSON, deck: Int64? }
+        struct Column: Decodable { struct Home: Decodable { let column: Int? }; let deck: Home }
         struct Counts: Decodable { let new, updated, same: Int }
-        let input = Input(file: file.path, plan: try JSONDecoder().decode(AnyJSON.self, from: raw), deck: deck)
+        let input = Input(file: file.path, plan: try JSONDecoder().decode(AnyJSON.self, from: raw),
+                          // Nennt die Datei zu jeder Zeile den Stapel, gilt der, solange niemand einen anderen wählt.
+                          deck: try JSONDecoder().decode(Column.self, from: raw).deck.column != nil && deck == plan.deck ? nil : deck)
         let counts = try watched(job, engine) { try call("textImport", input, as: Counts.self) }
         return ImportCounts(new: counts.new, updated: counts.updated, same: counts.same)
     }
     private struct Notes: Decodable { let notes: Int }
     func exportText(to file: URL, deck: Int64?, job: CoreJob) throws {
         struct Input: Encodable { let target: String, deck: Int64? }
-        _ = try aside(job) { engine, _ in try engine.call("textExport", Input(target: file.path, deck: deck), as: Notes.self) }
+        // Dauert auch bei 50.000 Karten unter einer Zehntelsekunde, eine Momentaufnahme wäre länger als die Arbeit.
+        _ = try watched(job, engine) { try call("textExport", Input(target: file.path, deck: deck), as: Notes.self) }
     }
     func exportPackage(to file: URL, deck: Int64?, progress: Bool, options: Bool, media: Bool, job: CoreJob) throws {
         struct Input: Encodable { let target: String, deck: Int64?, media: String?, progress, options: Bool }
@@ -170,17 +174,24 @@ extension KartoLearningCore: EditingCore {
 // MARK: Formen der Antworten
 
 private struct StoredType: Codable {
-    struct Field: Codable { let ord: Int?, name: String, sticky, locked: Bool, font: String, size: Int }
-    struct Template: Codable { let ord: Int?, name, front, back: String }
+    /// Neue Felder und Vorlagen haben keinen Platz. Der Kern will das ausdrücklich hören, sonst könnte ein vergessener Platz Inhalt kosten.
+    struct Ord: Codable {
+        let value: Int?
+        init(_ value: Int?) { self.value = value }
+        init(from decoder: any Decoder) throws { let box = try decoder.singleValueContainer(); value = box.decodeNil() ? nil : try box.decode(Int.self) }
+        func encode(to encoder: any Encoder) throws { var box = encoder.singleValueContainer(); if let value { try box.encode(value) } else { try box.encodeNil() } }
+    }
+    struct Field: Codable { let ord: Ord, name: String, sticky, locked: Bool, font: String, size: Int }
+    struct Template: Codable { let ord: Ord, name, front, back: String }
     let id: Int64, name: String, cloze, occlusion: Bool, css: String, sortField: Int, fields: [Field], templates: [Template]
     init(_ t: NoteType) {
         id = t.id; name = t.name; cloze = t.cloze; occlusion = t.occlusion; css = t.css; sortField = t.sortField
-        fields = t.fields.map { .init(ord: $0.ord, name: $0.name, sticky: $0.sticky, locked: $0.locked, font: $0.font, size: $0.size) }
-        templates = t.templates.map { .init(ord: $0.ord, name: $0.name, front: $0.front, back: $0.back) }
+        fields = t.fields.map { .init(ord: Ord($0.ord), name: $0.name, sticky: $0.sticky, locked: $0.locked, font: $0.font, size: $0.size) }
+        templates = t.templates.map { .init(ord: Ord($0.ord), name: $0.name, front: $0.front, back: $0.back) }
     }
     var type: NoteType {
-        NoteType(id: id, name: name, cloze: cloze, occlusion: occlusion, css: css, sortField: sortField, fields: fields.map { .init(ord: $0.ord, name: $0.name, sticky: $0.sticky, locked: $0.locked, font: $0.font, size: $0.size) },
-                 templates: templates.map { .init(ord: $0.ord, name: $0.name, front: $0.front, back: $0.back) })
+        NoteType(id: id, name: name, cloze: cloze, occlusion: occlusion, css: css, sortField: sortField, fields: fields.map { .init(ord: $0.ord.value, name: $0.name, sticky: $0.sticky, locked: $0.locked, font: $0.font, size: $0.size) },
+                 templates: templates.map { .init(ord: $0.ord.value, name: $0.name, front: $0.front, back: $0.back) })
     }
 }
 

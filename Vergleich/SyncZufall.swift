@@ -19,7 +19,7 @@ final class SyncZufall: XCTestCase {
         func delete(_ name: String) async throws { try await folder.delete(name) }
     }
     private struct Device {
-        let name: String, core: any LearningCore, place: CollectionPlace
+        let name: String, core: any EditingCore, place: CollectionPlace
         func run(_ cloud: Cloud) -> SyncRun { SyncRun(core: core, store: cloud, place: place, media: false, provider: "ordner") }
     }
 
@@ -48,7 +48,7 @@ final class SyncZufall: XCTestCase {
         let devices = try zip(["mac", "iphone"], kinds).map { name, kind in
             let place = CollectionPlace(root: base.appending(path: name))
             try FileManager.default.createDirectory(at: place.media, withIntermediateDirectories: true)
-            let core: any LearningCore = kind == "a" ? try AnkiLearningCore(languages: ["de"]) : KartoLearningCore()
+            let core: any EditingCore = kind == "a" ? try AnkiLearningCore(languages: ["de"]) : KartoLearningCore()
             try core.open(place); try core.setValue("fsrs", Data("true".utf8), undoable: false)
             return Device(name: name, core: core, place: place)
         }
@@ -94,7 +94,7 @@ final class SyncZufall: XCTestCase {
                 let paths = try core.deckPaths().sorted(), cards = try core.search("deck:*", sort: "noteCrt", reverse: false).sorted()
                 let some = Array(Set((0..<(1 + roll(3))).compactMap { _ in pick(cards) })).sorted(), path = pick(paths)!, deck = try core.deckID(path: path)
                 var what = ""
-                switch roll(20) {
+                switch roll(27) {
                 case 0...5:
                     what = "lernt \(path)"
                     try core.select(deck: deck)
@@ -126,6 +126,15 @@ final class SyncZufall: XCTestCase {
                         preset.config.newPerDay = UInt32(5 + roll(30))
                         try core.savePreset(.init(deck: deck, preset: preset, limits: list.limits, newIgnoresReviews: list.newIgnoresReviews, parentLimits: list.parentLimits, fsrs: list.fsrs, children: false, removed: []))
                     }
+                case 20, 21:
+                    let notes = try core.notes(of: some); what = "ändert Notizen \(some)"
+                    try core.updateNotes(notes.map { var note = try core.note($0); note.fields[0] += " \(step)"; if roll(2) == 0 { note.tags.append("Fach::T\(roll(3))") }; return note })
+                case 22: what = "Tags"; try core.tag(notes: core.notes(of: some), "t\(roll(3)) Fach::T1", remove: roll(2) == 0)
+                case 23: what = "fällig \(some)"; try core.setDue(some, days: "\(roll(9))")
+                case 24:
+                    what = "Notiztyp"
+                    if let id = try core.noteTypes().first(where: { $0.count > 0 })?.id { var type = try core.noteType(id); type.css += "\n/* \(device.name) \(step) */"; if roll(2) == 0 { type.fields[1].name = "Feld \(step)" }; try core.saveNoteType(type) }
+                case 25: what = "neue Notiz"; _ = try core.addNotes([NewNote(typeID: core.noteTypes().first!.id, deckID: deck, fields: core.noteType(core.noteTypes().first!.id).fields.map { _ in "\(device.name) \(step) {{c1::x}}" }, tags: ["neu"])])
                 default: what = "Einstellung"; try core.setValue("kartoProbe\(roll(3))", Data("\(step)".utf8), undoable: false)
                 }
                 if what.hasSuffix("]") || ["setzt aus", "holt zurück"].contains(what) || what.hasPrefix("verschiebt") { for id in some { if let card = try? core.card(id) { note(card) } } }
@@ -191,6 +200,7 @@ final class SyncZufall: XCTestCase {
                 "Stapel": try rows("select id,\(exact ? "name,mtime_secs" : "rtrim(name,'+')"),hex(common),hex(kind) from decks"),
                 "Profile": try rows("select id,name,mtime_secs,hex(config) from deck_config"),
                 "Notiztypen": try rows("select id,name,mtime_secs,hex(config) from notetypes"),
+                "Felder": try rows("select ntid,ord,name,hex(config) from fields"), "Vorlagen": try rows("select ntid,ord,name,hex(config) from templates"), "Tags": try rows("select tag from tags"),
                 "Einstellungen": try rows("select key,cast(val as text) from config")]
     }
 }

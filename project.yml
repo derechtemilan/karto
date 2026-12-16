@@ -300,6 +300,7 @@ targets:
       base:
         SWIFT_VERSION: "5.10"
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSPrincipalClass: KernWahl
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
         CODE_SIGN_IDENTITY: "-"
 schemes:

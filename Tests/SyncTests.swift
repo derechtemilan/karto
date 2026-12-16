@@ -14,7 +14,7 @@ class SyncTests: XCTestCase {
 
     private func makeDevice(_ name: String) throws -> Library {
         if let own = core(for: name) { Cores.other = { own } }
-        defer { Cores.other = nil }
+        defer { Cores.other = KernWahl.usual }
         let library = try Library(root: FileManager.default.temporaryDirectory.appending(path: "karto-sync-\(name)-\(UUID().uuidString)"))
         // Feste Kürzel, damit klar ist, wer bei gleichzeitigem Hochladen gewinnt.
         var state = SyncState(); state.device = name
