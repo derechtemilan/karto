@@ -13,9 +13,23 @@ struct KartoApp: App {
             #if KARTO_TESTFASSUNG
             if ProcessInfo.processInfo.environment["KARTO_HOME"] == nil { try Home.copyRealCollection() }
             #endif
-            _library = State(initialValue: try Library())
+            let loaded = try Library()
+            #if KARTO_KERN && !KARTO_TESTFASSUNG
+            Self.secure(loaded)
+            #endif
+            _library = State(initialValue: loaded)
         }
         catch { _failure = State(initialValue: error.localizedDescription) }
+    }
+
+    /// Vor der ersten Änderung mit KartoCore entsteht einmal eine Sicherung der bestehenden Sammlung.
+    private static func secure(_ library: Library) {
+        let key = "coreSecured"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        do {
+            if !library.flatDecks.isEmpty || !library.flatArchive.isEmpty { try library.backup() }
+            UserDefaults.standard.set(true, forKey: key)
+        } catch { library.errorMessage = L("Sicherung: \(error.localizedDescription)") }
     }
 
     /// Die Testfassung sucht keine Updates, sie würde sich sonst durch die echte App ersetzen.
