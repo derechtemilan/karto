@@ -9,21 +9,29 @@ import Observation
 final class Sync {
     static let shared = Sync()
 
-    var enabled: Bool { didSet { defaults.set(enabled, forKey: "syncEnabled"); if enabled, !oldValue { Task { await now() } } } }
+    var enabled: Bool { didSet { defaults.set(enabled, forKey: "syncEnabled"); if !enabled { stopPictures() }; if enabled, !oldValue { Task { await now() } } } }
     var provider: CloudProvider {
         didSet {
             guard provider != oldValue else { return }
             defaults.set(provider.rawValue, forKey: "syncProvider")
+            stopPictures()
             choosing = false; problem = nil; warning = nil; loadLast()
             if enabled { Task { await now() } }
         }
     }
-    var media: Bool { didSet { defaults.set(media, forKey: "syncMedia") } }
+    var media: Bool { didSet { defaults.set(media, forKey: "syncMedia"); if !media { stopPictures() } } }
 
     private(set) var running = false
     private(set) var problem: String?
     private(set) var warning: String?
     private(set) var last: Date?
+    /// Viele Bilder und Töne kommen nach den Karten, ohne dass man darauf warten muss.
+    private(set) var pictures: (done: Int, all: Int)?
+    /// Bittet das System, das Laden auch im Hintergrund weiterlaufen zu lassen. Gesetzt auf dem iPhone, siehe `BackgroundLoad`.
+    @ObservationIgnored var background: (@MainActor () -> Void)?
+    @ObservationIgnored private var loading: Task<Void, Never>?
+    /// Ab so vielen neuen Dateien kommen die Karten zuerst.
+    private static let patience = 20
     /// Cloud und Gerät passen nicht zusammen. Der Nutzer entscheidet, welche Sammlung bleibt.
     var choosing = false
     let google: GoogleDrive
@@ -85,6 +93,7 @@ final class Sync {
         if let problem { return problem }
         if enabled, let reason = unavailable { return reason }
         if running { return L("Wird synchronisiert") }
+        if let pictures { return L("Bilder und Audio: \(pictures.done) von \(pictures.all)") }
         if let warning { return warning }
         guard let last else { return enabled ? L("Noch nicht synchronisiert") : L("Aus") }
         return L("Zuletzt \(last.formatted(.relative(presentation: .named)))")
@@ -109,7 +118,7 @@ final class Sync {
         }
         do {
             let (store, key) = try await makeStore()
-            let run = SyncRun(core: library.core, store: store, place: library.place, media: media, provider: key)
+            let run = SyncRun(core: library.core, store: store, place: library.place, media: media && loading == nil, provider: key, patience: Self.patience)
             let start = Date.now.timeIntervalSince1970
             var state = run.loadState()
             let remote = try await run.look()
@@ -140,12 +149,41 @@ final class Sync {
                 // Ein Termin vom anderen Gerät gilt auch hier sofort.
                 library.refreshExams()
                 if !quiet, library.busy == L("Wird synchronisiert") { library.busy = nil; library.toast = L("Synchronisiert") }
+                if state.waiting ?? 0 > 0 { loadPictures(run) }
             }
         } catch {
             problem = error.localizedDescription
             if !quiet { library.errorMessage = L("Sync: \(error.localizedDescription)") }
         }
     }
+
+    /// Holt offene Bilder und Töne neben dem Lernen. Danach übernimmt sie ein kurzer Abgleich.
+    /// Bricht es ab, macht der nächste Abgleich dort weiter.
+    private func loadPictures(_ run: SyncRun) {
+        guard loading == nil else { return }
+        pictures = (0, run.loadState().waiting ?? 0)
+        loading = Task { [weak self] in
+            var complete = false
+            do {
+                let remote = try await run.look()
+                try await run.fetchMedia(remote) { done, all in Task { @MainActor in self?.arrived(done, all) } }
+                complete = true
+            } catch {
+                if !Task.isCancelled { self?.problem = error.localizedDescription }
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.loading = nil; self.pictures = nil
+            guard complete else { return }
+            await self.settle()
+            await self.now(quiet: true, anytime: true)
+        }
+        background?()
+    }
+    private func arrived(_ done: Int, _ all: Int) {
+        guard let pictures, loading != nil, done >= pictures.done || all != pictures.all else { return }
+        self.pictures = (done, all)
+    }
+    private func stopPictures() { loading?.cancel(); loading = nil; pictures = nil }
 
     /// Wartet, bis ein laufender Abgleich fertig ist.
     func settle() async {
@@ -155,6 +193,7 @@ final class Sync {
     /// Entfernt die Kopie in der Cloud und schaltet den Sync aus. Die Karten auf den Geräten bleiben.
     func deleteCloudCopy() async {
         guard !running, let library else { return }
+        stopPictures()
         enabled = false
         running = true; problem = nil
         defer { running = false }

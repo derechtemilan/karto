@@ -25,7 +25,10 @@ protocol CloudStore: Sendable {
     func download(_ name: String, to file: URL) async throws
     func upload(_ file: URL, as name: String) async throws
     func delete(_ name: String) async throws
+    /// Gleich werden viele Dateien gebraucht. Wer kann, holt sie schon von selbst.
+    func prepare(_ names: [String]) async
 }
+extension CloudStore { func prepare(_ names: [String]) async {} }
 
 enum CloudError: LocalizedError {
     case noICloud, notConnected, missing(String), server(Int, String)
@@ -68,6 +71,12 @@ struct FolderStore: CloudStore {
                 try FileManager.default.copyItem(at: url, to: file)
             }
         }.value
+    }
+
+    /// iCloud lädt angeforderte Dateien selbst, auch während iOS die App anhält.
+    func prepare(_ names: [String]) async {
+        guard coordinated else { return }
+        await Task.detached { for name in names { try? FileManager.default.startDownloadingUbiquitousItem(at: folder.appending(path: name)) } }.value
     }
 
     func upload(_ file: URL, as name: String) async throws {

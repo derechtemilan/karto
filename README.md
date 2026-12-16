@@ -43,6 +43,8 @@ Archivierte Stapel zählen nirgends mit. Archivieren: Titel einer Karte gedrück
 
 Prüfungstermin und Lernzeit stehen auf der Seite eines Stapels, die Lernzeit auch im Menü beim Lernen. Die Lernzeit gilt nur auf diesem iPhone.
 
+Sind viele Bilder und Töne neu, gleicht Karto erst die Karten ab und lädt die Dateien danach, zuerst für Karten, die heute dran sind, das Archiv zuletzt (`SyncRun.fetchMedia`). Auf dem iPhone läuft das über `Mobile/BackgroundLoad.swift` auch im Hintergrund weiter. Nach einem Abbruch fehlen nur die Dateien, die noch nicht da waren.
+
 Anki überträgt Einstellungen nur als Ganzes, das zuletzt geänderte Gerät gewinnt. `SyncRun` führt Archiv und Termine deshalb nach jedem Abgleich einzeln zusammen.
 
 `Widget/` enthält drei Widgets für den Home-Bildschirm: übrige Karten, Analyse und beides zusammen. Die App hinterlegt ihre Zahlen im gemeinsamen Ordner `group.app.karto`, samt den Zahlen der nächsten Tage.

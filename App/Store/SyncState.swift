@@ -19,6 +19,8 @@ struct SyncState: Codable, Sendable {
     var last: Double?
     /// Ein Abgleich hat begonnen, sein Ergebnis ist aber noch nicht hochgeladen. Optional, damit alte Dateien lesbar bleiben.
     var pending: Bool?
+    /// So viele Bilder und Töne liegen noch in der Cloud und kommen getrennt nach. Optional, damit alte Dateien lesbar bleiben.
+    var waiting: Int?
     /// Prüfungstermine nach früheren Abgleichen, je Kennung. `examOrder` nennt die Kennungen, die älteste zuerst.
     var exams: [String: [Exam]]?
     var examOrder: [String]?
