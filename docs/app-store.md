@@ -85,6 +85,6 @@ Write cards in Karto for Mac, or open existing packages on your iPhone. Karto is
 - [ ] Löschen mit einem Wegwerfkonto einmal echt erproben
 - [x] Datenschutzseite: iPhone-App und Löschen ergänzt, liegt auf `open-source-benchmarks` im Website-Repo, noch nicht online
 - [x] Bilder für 6,9 Zoll: `AppStore/de` und `AppStore/en`, dazu je ein Ordner für „mittleres Display“ (1206 × 2622) und 6,5 Zoll, gebaut mit `scripts/store-bilder.py`. Nicht im Repo, weil der iPhone-Rahmen von Apple stammt
-- [ ] Quellcode der App und von KartoCore öffentlich, der Link unter Lizenzen führt ins Karto-Repo
+- [x] Quellcode der App und von KartoCore öffentlich (16.12.2026)
 - [ ] App in App Store Connect anlegen, Vertriebszertifikat, Hochladen (macht Milan)
 - [ ] Kurzer Blick von jemandem mit Lizenzwissen
