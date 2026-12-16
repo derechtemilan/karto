@@ -19,7 +19,7 @@ targetTemplates:
       - path: App/Review
         excludes: ["ReviewView.swift"]
       - path: App/Store
-        excludes: ["AnkiTransfer.swift", "DeckSelection.swift", "Shelf.swift", "ShelfReader.swift", "Updater.swift"]
+        excludes: ["AnkiTransfer.swift", "DeckSelection.swift", "Editing.swift", "Shelf.swift", "ShelfNaming.swift", "ShelfReader.swift", "Updater.swift"]
       - path: App/Resources/Assets.xcassets
       - path: App/Resources/Localizable.xcstrings
       - path: App/Resources/InfoPlist.xcstrings

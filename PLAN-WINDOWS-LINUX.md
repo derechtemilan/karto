@@ -1,6 +1,6 @@
 # Karto für Windows und Linux: Plan
 
-Stand 15.12.2026. Noch nichts umgesetzt, gebaut wird nach Freigabe. Gestaltung nach den Regeln in [PLAN.md](PLAN.md).
+Stand 16.12.2026. Noch nichts umgesetzt, gebaut wird nach Freigabe. Aktualisiert für `KartoCore` als gemeinsamen Kern (siehe `PLAN-KERN-MAC.md`). Gestaltung nach den Regeln in [PLAN.md](PLAN.md).
 
 ## Ziel
 
@@ -21,11 +21,11 @@ Die Zeiten sind Schätzungen. Nicht enthalten sind Wartezeiten beim Bauen, deine
 
 | Frage | Vorschlag | Grund |
 | --- | --- | --- |
-| Technik | Tauri: Rust-Programm mit Web-Oberfläche | Ankis Kern ist Rust und lässt sich direkt einbinden. Eine Codebasis für beide Systeme |
+| Technik | Tauri: Rust-Programm mit Web-Oberfläche | `KartoCore` ist Rust und lässt sich direkt einbinden. Eine Codebasis für beide Systeme |
 | Oberfläche | Svelte mit TypeScript | Schlank, Karten sind ohnehin HTML |
-| Kern | Ankis `rslib` aus `vendor/anki` | Derselbe Stand wie auf dem Mac, also dieselbe Lernplanung. `KartoCore` ist dafür nicht nötig |
-| Ort | Ordner `Desktop/` in diesem Repo | Kern, Texte, Symbole und Testdaten liegen schon hier |
-| Lizenz | AGPL, wie der Mac | Folgt aus Ankis Kern |
+| Kern | `KartoCore` (MIT, eigenes Repo) | Derselbe Kern wie auf iPhone und künftig auf dem Mac – nur ein Kern zu pflegen, kein Anki-Code und kein lokaler Sync-Server nötig |
+| Ort | Ordner `Desktop/` in diesem Repo | Texte, Symbole und Testdaten liegen schon hier; `KartoCore` kommt als Rust-Abhängigkeit dazu |
+| Lizenz | AGPL-3.0-or-later, wie Mac und iPhone | Einheitlich für alle Apps; `KartoCore` selbst bleibt MIT |
 | Systeme | Windows 11 und Ubuntu ab 24.04, beide x64 | Andere Distributionen und ARM erst bei Bedarf |
 | Pakete | Windows: Installer. Linux: AppImage und `.deb` | Flatpak später, dort kann der Agent fremde Programme nur eingeschränkt starten |
 
@@ -33,8 +33,7 @@ Die Zeiten sind Schätzungen. Nicht enthalten sind Wartezeiten beim Bauen, deine
 
 | Teil | Heute | Auf Windows und Linux |
 | --- | --- | --- |
-| Lernplanung, Suche, Import, Export, Statistikwerte | Ankis Kern | unverändert |
-| Paketprüfung und lokaler Sync-Server | `ankicore-ffi`, Rust | Rust-Code direkt nutzen, die C-Schicht entfällt |
+| Lernplanung, Bearbeiten, Suche, Import, Export, Statistik, Prüfung, Sync | `KartoCore` (Rust) | direkt als Rust-Crate nutzen, die C-Schicht entfällt |
 | Kartenanzeige | HTML, MathJax, WebKit | HTML und MathJax bleiben, der Rahmen wird neu |
 | Termine, Archiv, Sync-Ablauf | Swift, Daten im Anki-Format | Logik nach Rust übertragen, Datenformat bleibt |
 | Texte | 916 Einträge in `Localizable.xcstrings` | Skript erzeugt daraus die Sprachdateien, eine Quelle für alle Apps |
@@ -52,7 +51,7 @@ Der Mac-Code hat rund 11.700 Zeilen Swift.
 
 ## Etappe 0: Grundlage
 
-- `Desktop/` anlegen, Ankis Kern einbinden, leeres Fenster mit der Zahl der Stapel.
+- `Desktop/` anlegen, `KartoCore` einbinden, leeres Fenster mit der Zahl der Stapel.
 - GitHub Actions baut und testet bei jedem Stand auf Windows und Ubuntu. Auf dem Mac allein lässt sich beides nicht zuverlässig prüfen.
 - Früh klären, weil es den Plan kippen kann:
   - Läuft die abgeschottete Kartenanzeige mit MathJax, Ton und Video in WebView2 (Windows) und WebKitGTK (Linux)?
@@ -133,7 +132,7 @@ Diktat, Texterkennung, iCloud, Liquid Glass, Widgets und altes `.doc`. Sprachaus
 
 ## Reihenfolge zu anderen Vorhaben
 
-Vorschlag: zuerst die iPhone-App. Etappe 0 und 1 fassen weder Mac- noch iPhone-Code an und können jederzeit dazwischen. Wechselt der Mac später auf `KartoCore`, kann der Desktop nachziehen.
+Vorschlag: zuerst iPhone und Mac-Umstieg auf `KartoCore` abschließen. Danach nutzt auch der Desktop von Anfang an `KartoCore`, sodass es über alle Plattformen nur einen Kern zu pflegen gibt.
 
 ## Offene Entscheidungen
 

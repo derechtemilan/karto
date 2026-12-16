@@ -1,6 +1,6 @@
 # Eigener Kern für das iPhone: Plan
 
-Stand 16.12.2026. Etappe 0 bis 6 sind umgesetzt, Ergebnisse in `docs/messungen/`. Alle sind auf Mac und iPhone gemessen, kein Wert liegt über der Grenze. Von Etappe 7 ist die Umstellung der iPhone-App fertig. Keine Rechtsberatung.
+Stand 16.12.2026. Etappe 0 bis 6 sind umgesetzt, Ergebnisse in `docs/messungen/`. Alle sind auf Mac und iPhone gemessen, kein Wert liegt über der Grenze. Von Etappe 7 ist die Umstellung der iPhone-App fertig. Inzwischen ist KartoCore nach `PLAN-KERN-MAC.md` auch auf den vollen Mac-Umfang erweitert und als Testapp „Karto Kern“ geprüft (`docs/messungen/mac.md`). Keine Rechtsberatung.
 
 ## Ziel
 
@@ -199,7 +199,7 @@ Heute legt Karto die Sammlung als Datei in iCloud oder Google Drive und führt s
 
 ## Was auf dem iPhone nicht neu gebaut wird
 
-Diese Funktionen hat nur der Mac: Karten und Notiztypen bearbeiten, CSV, Ankis Datenbankprüfung, Optimieren der FSRS-Werte, Übernahme eines ganzen Anki-Profils. Auf dem Mac optimierte Werte kommen über den Sync mit und gelten auch auf dem iPhone.
+Diese Funktionen braucht nur der Mac: Karten und Notiztypen bearbeiten, CSV, Datenbankprüfung, Optimieren der FSRS-Werte, Übernahme eines ganzen Anki-Profils. Auf dem iPhone bleiben sie weg; im Kern sind sie inzwischen für den Mac ergänzt (`PLAN-KERN-MAC.md`, Messungen in `docs/messungen/mac.md`). Auf dem Mac optimierte Werte kommen über den Sync mit und gelten auch auf dem iPhone.
 
 ## Risiken
 

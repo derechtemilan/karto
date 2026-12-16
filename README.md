@@ -62,7 +62,9 @@ Benötigt macOS 15, Xcode und `brew install xcodegen rustup protobuf swift-proto
 
 Icons: `scripts/import-icons.py` übernimmt MingCute-Symbole.
 
-Tests: `xcodebuild test -project Karto.xcodeproj -scheme Karto`, für das iPhone `-scheme KartoMobile` mit einem Simulator als Ziel, und `swift test` in `Packages/AnkiCore`.
+Tests: `xcodebuild test -project Karto.xcodeproj -scheme Karto` (mit `TEST_RUNNER_KARTO_KERN=karto` gegen KartoCore), für das iPhone `-scheme KartoMobile` mit einem Simulator als Ziel, und `swift test` in `Packages/AnkiCore`.
+
+Mac-Testfassung mit KartoCore: Das Schema `KartoKernMac` baut „Karto Kern“ (`app.karto.kern.mac`) ohne Ankis Code, mit eigenem Datenordner (`Application Support/Karto Kern`) und abgeschaltetem Sync/Update zum Probebetrieb vor dem Umstieg (Messungen in `docs/messungen/mac.md`).
 
 Veröffentlichen: `./scripts/publish.sh 1.1 "- Neue Ablage"` setzt die Version, baut und notarisiert die DMG und stellt sie als Release auf GitHub. Karto sucht dort bei jedem Start und danach jede Stunde und über „Nach Updates suchen“ im Profilmenü. Seit 1.2.1 lädt es ein gefundenes Update von selbst und zeigt über dem Profil ein Banner, ein Klick startet neu. Eingesetzt wird nur, was mit demselben Developer-ID-Zertifikat signiert ist.
 
@@ -72,4 +74,4 @@ Texte: Der deutsche Text ist der Schlüssel, die Übersetzung steht in `App/Reso
 
 ## Lizenz
 
-Beide Apps stehen unter der AGPL-3.0-or-later. Den Lernkern der iPhone-App, [KartoCore](https://github.com/derechtemilan/KartoCore), gibt es in einem eigenen Repo unter der MIT-Lizenz. Die Mac-App enthält Code von [Anki](https://github.com/ankitects/anki) (AGPL-3.0), [MathJax](https://www.mathjax.org) (Apache-2.0), Icons von [MingCute](https://github.com/Richard9394/MingCute) (Apache-2.0) und die Schrift [Lora](https://github.com/cyrealtype/Lora-Cyrillic) (OFL-1.1). Die iPhone-App enthält keinen Code von Anki, deshalb dürfen wir sie als alleinige Rechteinhaber auch über den App Store anbieten. Wer Code beisteuert, muss dem zustimmen. Karto steht in keiner Verbindung zu Anki.
+Beide Apps stehen unter der AGPL-3.0-or-later. Den eigenen Lernkern [KartoCore](https://github.com/derechtemilan/KartoCore) gibt es in einem eigenen Repo unter der MIT-Lizenz; er steckt in der iPhone-App und in der Mac-Testfassung „Karto Kern“. Die veröffentlichte Mac-App enthält bis zum Umstieg noch Code von [Anki](https://github.com/ankitects/anki) (AGPL-3.0), dazu [MathJax](https://www.mathjax.org) (Apache-2.0), Icons von [MingCute](https://github.com/Richard9394/MingCute) (Apache-2.0) und die Schrift [Lora](https://github.com/cyrealtype/Lora-Cyrillic) (OFL-1.1). Die iPhone-App enthält keinen Code von Anki, deshalb dürfen wir sie als alleinige Rechteinhaber auch über den App Store anbieten. Wer Code beisteuert, muss dem zustimmen. Karto steht in keiner Verbindung zu Anki.

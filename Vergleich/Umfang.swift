@@ -203,6 +203,8 @@ final class Umfang: XCTestCase {
         for name in names("klein", "mittel", "gross") {
             let (a, b) = try pair(name)
             try a.core.open(a.place); try b.core.open(b.place)
+            // Tageswechsel (lastUnburied) in beiden Kernen vor dem Zurückstellen abschließen, wie beim normalen Öffnen in der App.
+            _ = try a.core.tree(at: .now); _ = try b.core.tree(at: .now)
             let paths = try a.core.deckPaths().sorted(), cards = try a.core.search("deck:*", sort: "noteCrt", reverse: false)
             if name != "gross" {
                 // Etwas Abwechslung in beide: Markierungen, Ausgesetztes, ein Auswahlstapel.
