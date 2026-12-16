@@ -2,6 +2,8 @@
 
 Native Lernkarten-App für den Mac, kompatibel mit Anki. SwiftUI-Oberfläche auf Ankis Rust-Kern (`rslib`).
 
+[Website](https://hellokarto.app) | [Neueste Version laden](https://github.com/derechtemilan/karto/releases/latest)
+
 ![Heute mit Agent](docs/heute.png)
 
 ![Vorschlag des Agenten](docs/agent.png)
@@ -25,8 +27,9 @@ Links stehen die Stapel wie ein Chatverlauf, ein Klick zeigt die Übersicht des 
 - Mehrere Stapel markieren (⇧ oder ⌘) und zusammen verschieben, archivieren, löschen oder einem Profil zuweisen
 - Ablage je Stapel für PDF, PowerPoint, Word, Text und Bilder. Der Agent liest passende Seiten mit und nennt die Quelle. Die Dateien bleiben auf dem Mac und gehen nicht in den Sync.
 - Heller und dunkler Modus
+- Deutsch und Englisch, nach der Systemsprache
 
-Konto: Anmeldung mit E-Mail und Passwort über Supabase, freiwillig.
+Konto: Anmeldung mit E-Mail und Passwort oder mit Google über Supabase, freiwillig. Löschen lässt es sich in den Einstellungen, Karten und Lernstand bleiben dabei auf dem Gerät.
 
 Sync: In den Einstellungen unter „Sync“ an- und ausschaltbar, anfangs aus. Speicherort ist das eigene iCloud oder Google Drive, Karto betreibt keinen Server. Abgeglichen werden Karten, Stapel, Optionen, Lernstand und alle Antworten, also auch die Statistik, auf Wunsch auch Bilder und Audio. Der Ablauf steht in `App/Store/SyncRun.swift`. Zum Zusammenführen startet der Mac kurz Ankis eigenen Sync-Server auf dem Gerät, auf dem iPhone erledigt das KartoCore. Für Google Drive nutzt Karto einen eigenen OAuth-Client (`GoogleDrive.clientID`) mit Zugriff nur auf den versteckten App-Ordner.
 
@@ -59,10 +62,12 @@ Icons: `scripts/import-icons.py` übernimmt MingCute-Symbole.
 
 Tests: `xcodebuild test -project Karto.xcodeproj -scheme Karto`, für das iPhone `-scheme KartoMobile` mit einem Simulator als Ziel, und `swift test` in `Packages/AnkiCore`.
 
-Veröffentlichen: `./scripts/publish.sh 1.1 "- Neue Ablage"` setzt die Version, baut und notarisiert die DMG und stellt sie als Release auf GitHub. Karto sucht dort einmal am Tag und über „Nach Updates suchen“ im Profilmenü. Eingesetzt wird nur, was mit demselben Developer-ID-Zertifikat signiert ist.
+Veröffentlichen: `./scripts/publish.sh 1.1 "- Neue Ablage"` setzt die Version, baut und notarisiert die DMG und stellt sie als Release auf GitHub. Karto sucht dort einmal am Tag und über „Nach Updates suchen“ im Profilmenü. Seit 1.2.1 lädt es ein gefundenes Update von selbst und zeigt über dem Profil ein Banner, ein Klick startet neu. Eingesetzt wird nur, was mit demselben Developer-ID-Zertifikat signiert ist.
 
-`KARTO_HOME=/pfad` startet mit einer separaten Sammlung.
+Texte: Der deutsche Text ist der Schlüssel, die Übersetzung steht in `App/Resources/Localizable.xcstrings`. Neue Texte brauchen dort einen englischen Eintrag, im Code stehen sie in `L("…")`, wenn sie als String weitergereicht werden.
+
+`KARTO_HOME=/pfad` startet mit einer separaten Sammlung. Mit dem Argument `-syncEnabled NO` bleibt der Sync dabei aus.
 
 ## Lizenz
 
-Beide Apps stehen unter der AGPL-3.0-or-later. Den Lernkern der iPhone-App, KartoCore, gibt es in einem eigenen Repo unter der MIT-Lizenz. Die Mac-App enthält Code von [Anki](https://github.com/ankitects/anki) (AGPL-3.0), [MathJax](https://www.mathjax.org) (Apache-2.0) und Icons von [MingCute](https://github.com/Richard9394/MingCute) (Apache-2.0). Die iPhone-App enthält keinen Code von Anki, deshalb dürfen wir sie als alleinige Rechteinhaber auch über den App Store anbieten. Wer Code beisteuert, muss dem zustimmen. Karto steht in keiner Verbindung zu Anki.
+Beide Apps stehen unter der AGPL-3.0-or-later. Den Lernkern der iPhone-App, KartoCore, gibt es in einem eigenen Repo unter der MIT-Lizenz. Die Mac-App enthält Code von [Anki](https://github.com/ankitects/anki) (AGPL-3.0), [MathJax](https://www.mathjax.org) (Apache-2.0), Icons von [MingCute](https://github.com/Richard9394/MingCute) (Apache-2.0) und die Schrift [Lora](https://github.com/cyrealtype/Lora-Cyrillic) (OFL-1.1). Die iPhone-App enthält keinen Code von Anki, deshalb dürfen wir sie als alleinige Rechteinhaber auch über den App Store anbieten. Wer Code beisteuert, muss dem zustimmen. Karto steht in keiner Verbindung zu Anki.

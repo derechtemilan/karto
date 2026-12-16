@@ -1,6 +1,6 @@
 # Karto als KI-App: Umbauplan
 
-Stand 14.12.2026. Fasst alle Wünsche aus `NOTIZEN.md` zusammen. Gebaut wird nach Freigabe.
+Plan vom 14.12.2026, Stand 16.12.2026. Fasst alle Wünsche aus `NOTIZEN.md` zusammen. Alle Etappen und Runde 3 sind umgesetzt, siehe [Stand der Umsetzung](#stand-der-umsetzung). Wo Runde 3 etwas anders entschieden hat, gilt Runde 3.
 
 ## Idee
 
@@ -25,7 +25,7 @@ Karto funktioniert wie eine KI-App, nur dass links statt Chats die eigenen Stape
 
 ## Regeln für alles
 
-- **Farben:** Neutrales Grau, Schwarz und Weiß. Farbe nur für Daten (neu, lernen, fällig), Fortschritt und Warnungen. Ein Grundton für Titelleiste und Inhalt, Sidebar und Agent leicht abgesetzt, dazwischen feine Linien. Kein durchscheinendes Braun mehr.
+- **Farben:** Neutrales Grau, Schwarz und Weiß. Farbe nur für Daten (neu, lernen, fällig), Fortschritt und Warnungen. Ein Grundton für Titelleiste und Inhalt, Sidebar und Agent leicht abgesetzt, dazwischen feine Linien. Kein durchscheinendes Braun mehr. In Runde 3 geändert: Die Seitenleiste ist warm und durchscheinend, Inhalt und Agent bleiben neutral.
 - **Icons:** Nur MingCute, Linienstil, schwarz oder weiß, bei 17 Punkt mit etwa 1,4 Punkt Strich. Gefüllt nur für aktive Zustände. Apple-Symbole verschwinden aus der Oberfläche.
 - **Hover:** Jeder Symbolknopf bekommt eine dezente Fläche und nach kurzer Zeit einen Hinweis mit Name und Tastenkürzel.
 - **Radien:** Außen gleich innen plus Abstand, nicht überall 12.
@@ -134,7 +134,7 @@ Ohne Widerspruch gilt jeweils der Vorschlag.
 
 ## Stand der Umsetzung
 
-Etappen 1 bis 6 umgesetzt am 14.12.2026. Offen: Grok ist eingebaut, aber erst nach `grok login` prüfbar. Dialoge für Löschen und Fehler sowie Auswahlfelder in Dialogen sind noch von Apple.
+Etappen 1 bis 6 umgesetzt am 14.12.2026. Was danach noch offen war (Grok, Dialoge), kam mit Runde 3.
 
 ## Runde 3
 
@@ -146,4 +146,15 @@ Umgesetzt am 14.12.2026, alle Punkte 10 bis 28 aus `NOTIZEN.md`. Entschieden wur
 - Gemini läuft über Antigravity, Grok Build ist der gemeinsame Nachfolger von Grok und Cursor.
 - `scripts/build.sh` legt die App in den Programme-Ordner, damit es nur eine gibt.
 
-Claude, Gemini und Grok Build sind mit echten Aufträgen geprüft. Offen: Codex ist eingebaut, aber nicht installiert und nicht geprüft. Konto und Sync sind weiter Demo. Ankis „Benutzerdefinierte Zeitplanung“ per Skript bleibt erhalten, hat aber keine Oberfläche.
+Claude, Gemini und Grok Build sind mit echten Aufträgen geprüft. Offen: Codex ist eingebaut, ein Durchlauf mit echten Aufträgen ist nicht festgehalten. Ankis „Benutzerdefinierte Zeitplanung“ per Skript bleibt erhalten, hat aber keine Oberfläche.
+
+## Seitdem dazugekommen
+
+Stand 16.12.2026, veröffentlicht ist Version 1.2.1.
+
+- Konto über Supabase statt Demo, mit E-Mail oder Google
+- Sync über das eigene iCloud oder Google Drive
+- Prüfungstermin, Lernzeit und Ablage, siehe [PLAN-LERNEN.md](PLAN-LERNEN.md)
+- iPhone-App mit Widgets, noch nicht veröffentlicht
+- Deutsch und Englisch
+- Updates aus der App heraus
