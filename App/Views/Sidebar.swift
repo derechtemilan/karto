@@ -94,11 +94,11 @@ struct Sidebar: View {
             Task { scroll.scrollTo(id) }
         } }
 
+        UpdateBanner().padding(.horizontal, 8).padding(.bottom, 8)
         Hairline(onSide: true)
         HStack(spacing: 4) {
             ProfileRow()
-            if Updater.shared.release != nil { Button("Update") { Updater.shared.open() }.buttonStyle(QuietButtonStyle()).fixedSize() }
-            else if Account.shared.session == nil { Button("Anmelden") { library.sheet = .login }.buttonStyle(QuietButtonStyle()).fixedSize() }
+            if Account.shared.session == nil { Button("Anmelden") { library.sheet = .login }.buttonStyle(QuietButtonStyle()).fixedSize() }
         }
         .padding(8)
         .task { await Account.shared.check() }
@@ -123,8 +123,9 @@ struct Sidebar: View {
                 SideRow(glyph: page.glyph, title: page.name, selected: library.settingsPage == page) { library.settingsPage = page }
             }
             Spacer()
+            VersionRow()
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 8).padding(.bottom, 8)
     }
 }
 
@@ -140,6 +141,18 @@ extension Sidebar {
             Spacer()
         }
         .padding(.horizontal, 8)
+    }
+}
+
+/// Laufende Version, unten in den Einstellungen. Ein Klick sucht nach Updates oder zeigt das gefundene.
+private struct VersionRow: View {
+    private let updater = Updater.shared
+    var body: some View {
+        Button { updater.open() } label: {
+            Text("Version \(Updater.current)").font(.system(size: 12)).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 28).contentShape(.rect)
+        }
+        .buttonStyle(WashButtonStyle(radius: 8, onSide: true)).disabled(updater.phase == .checking).tip(updater.title)
     }
 }
 

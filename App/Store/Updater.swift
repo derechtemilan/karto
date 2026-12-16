@@ -79,12 +79,14 @@ final class Updater {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 200
             // 404: Es gibt noch keine Veröffentlichung.
             guard status == 200 || status == 404 else { throw Failure(L("GitHub antwortet gerade nicht (\(status)). Versuch es später noch einmal.")) }
-            UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "updateChecked")
             if status == 200, let release = try Self.read(data), Self.isNewer(release.version, than: Self.current) {
                 phase = .found(release)
-                if !quiet { library?.sheet = .update }
+                // Von selbst gefunden, lädt es still. Das Banner erscheint, wenn nur noch der Neustart fehlt.
+                if quiet { load(quiet: true) } else { library?.sheet = .update }
             } else {
                 phase = .idle
+                // Solange ein Update aussteht, sucht Karto bei jedem Start wieder.
+                UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "updateChecked")
                 if !quiet { library?.toast = L("Karto \(Self.current) ist aktuell") }
             }
         } catch {
@@ -115,7 +117,7 @@ final class Updater {
 
     // MARK: Laden
 
-    func load() {
+    func load(quiet: Bool = false) {
         guard case .found(let release) = phase else { return }
         phase = .loading(release, 0)
         Task {
@@ -137,7 +139,7 @@ final class Updater {
                 }
             } catch {
                 phase = .found(release)
-                library?.errorMessage = error.localizedDescription
+                if !quiet { library?.errorMessage = error.localizedDescription }
             }
         }
     }

@@ -71,6 +71,7 @@ targets:
       - path: App/Resources/Web
         type: folder
         buildPhase: resources
+      - path: Mobile/Resources/Fonts/Lora-Bold.ttf
     dependencies:
       - package: AnkiCore
     info:
@@ -101,7 +102,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.karto.mac
-        MARKETING_VERSION: "1.2"
+        MARKETING_VERSION: "1.2.1"
         SWIFT_VERSION: "5.10"
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
@@ -243,6 +244,7 @@ targets:
       - path: App/Resources/Web
         type: folder
         buildPhase: resources
+      - path: Mobile/Resources/Fonts/Lora-Bold.ttf
     dependencies:
       - package: AnkiCore
       - package: KartoCore
