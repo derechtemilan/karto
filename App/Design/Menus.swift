@@ -96,7 +96,7 @@ final class Menus {
         open = open == index ? nil : index
     }
     func hover(sub index: Int) {
-        guard let open, entries[safe: open]?.children.indices.contains(index) == true else { return }
+        guard let open, entries[safe: open]?.submenu.indices.contains(index) == true else { return }
         subrow = index
     }
     func run(_ entry: MenuEntry) {
