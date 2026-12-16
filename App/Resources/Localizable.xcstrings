@@ -10442,6 +10442,193 @@
           }
         }
       }
+    },
+    "Abgebrochen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelled"
+          }
+        }
+      }
+    },
+    "Tags ändern" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Tags"
+          }
+        }
+      }
+    },
+    "Notiztyp ändern" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Note Type"
+          }
+        }
+      }
+    },
+    "Notiztyp anlegen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Note Type"
+          }
+        }
+      }
+    },
+    "Notiztyp löschen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Note Type"
+          }
+        }
+      }
+    },
+    "Positionen neuer Karten verkleinert: %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lowered positions of new cards: %@."
+          }
+        }
+      }
+    },
+    "Ungültige Werte an Karten berichtigt: %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixed invalid card values: %@."
+          }
+        }
+      }
+    },
+    "Zeit der letzten Antwort ergänzt: %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added time of last answer: %@."
+          }
+        }
+      }
+    },
+    "Karten ohne Notiz gelöscht: %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleted cards without a note: %@."
+          }
+        }
+      }
+    },
+    "Fehlende Stapel angelegt: %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Created missing decks: %@."
+          }
+        }
+      }
+    },
+    "Fehlende Notiztypen ersetzt: %@. Die neuen heißen „db-check“, Feldnamen und Gestaltung sind verloren." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replaced missing note types: %@. The new ones are called “db-check”. Field names and styling are lost."
+          }
+        }
+      }
+    },
+    "Doppelte Karten gelöscht: %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleted duplicate cards: %@."
+          }
+        }
+      }
+    },
+    "Karten ohne Vorlage gelöscht: %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleted cards without a template: %@."
+          }
+        }
+      }
+    },
+    "Notizen mit falscher Zahl an Feldern berichtigt: %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixed notes with a wrong number of fields: %@."
+          }
+        }
+      }
+    },
+    "Unlesbare Zeichen ersetzt: %@ Notizen." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replaced unreadable characters: %@ notes."
+          }
+        }
+      }
+    },
+    "Ungültige Einträge im Verlauf berichtigt: %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixed invalid history entries: %@."
+          }
+        }
+      }
+    },
+    "Daten aus der Zukunft berichtigt: %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixed dates in the future: %@."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

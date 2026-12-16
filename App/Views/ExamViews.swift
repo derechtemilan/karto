@@ -1,4 +1,3 @@
-import AnkiCore
 import SwiftUI
 
 /// Legt Termin und Kapitel einer Prüfung fest und zeigt gleich, was das für jeden Tag heißt.
@@ -197,7 +196,6 @@ extension Library {
     }
     /// Sekunden je Antwort aus den letzten 30 Tagen.
     func pace() async -> Double? {
-        var request = Anki_Stats_GraphsRequest(); request.days = 31
-        return (try? await client.runAsync { [request] in try $0.graphs(request) }).map { StudyStats($0, days: 30).pace }
+        (try? await core.background { try $0.graphs("", days: 31) }).map { StudyStats($0, days: 30).pace }
     }
 }

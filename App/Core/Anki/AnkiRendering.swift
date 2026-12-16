@@ -11,10 +11,9 @@ extension AnkiLearningCore {
     }
 
     /// Zeigt eine Notiz, die so noch nicht gespeichert ist.
-    func render(note: Anki_Notes_Note, ordinal: Int, type: Anki_Notetypes_Notetype) throws -> RenderedCard {
+    func render(note: Anki_Notes_Note, ordinal: Int, template: Anki_Notetypes_Notetype.Template) throws -> RenderedCard {
         var request = Anki_CardRendering_RenderUncommittedCardRequest()
         request.note = note; request.cardOrd = UInt32(ordinal)
-        guard let template = type.config.kind == .cloze ? type.templates.first : type.templates[safe: ordinal] else { return RenderedCard() }
         request.template = template; request.fillEmpty = false
         return try build(client.renderUncommittedCard(request), ordinal: ordinal, note: Note(note))
     }

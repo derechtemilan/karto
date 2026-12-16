@@ -3,9 +3,9 @@ import Foundation
 /// Wählt den Lernkern. Auf dem iPhone läuft Kartos eigener, auf dem Mac Ankis.
 enum Cores {
     #if DEBUG && !KARTO_KERN
-    nonisolated(unsafe) static var other: (() throws -> any LearningCore)?
+    nonisolated(unsafe) static var other: (() throws -> any AppCore)?
     #endif
-    static func make() throws -> any LearningCore {
+    static func make() throws -> any AppCore {
         #if KARTO_KERN
         KartoLearningCore()
         #else

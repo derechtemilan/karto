@@ -1,12 +1,11 @@
-import AnkiCore
 import SwiftUI
 
 struct NoteTypesSheet: View {
     @Environment(Library.self) private var library
     @Environment(\.closeSheet) private var dismiss
     @State private var selected: Int64?
-    @State private var type: Anki_Notetypes_Notetype?
-    @State private var original: Anki_Notetypes_Notetype?
+    @State private var type: NoteType?
+    @State private var original: NoteType?
     @State private var tab = 0
     @State private var template = 0
 
@@ -39,12 +38,12 @@ struct NoteTypesSheet: View {
     private func askDelete() {
         guard let type, let id = selected else { return }
         library.confirmation = .init(title: L("\(type.name) löschen?"), detail: L("Alle Karten mit diesem Notiztyp werden mit gelöscht."), button: L("Löschen")) {
-            library.perform(L("Gelöscht")) { var r = Anki_Notetypes_NotetypeId(); r.ntid = id; _ = try $0.removeNotetype(r) }
+            library.change(L("Gelöscht")) { try $0.removeNoteType(id) }
             selected = library.noteTypes.first?.id
         }
     }
 
-    private var bound: Binding<Anki_Notetypes_Notetype> { Binding(get: { type ?? .init() }, set: { type = $0 }) }
+    private var bound: Binding<NoteType> { Binding(get: { type ?? .init() }, set: { type = $0 }) }
 
     private var editor: some View {
         VStack(spacing: 12) {
@@ -59,7 +58,7 @@ struct NoteTypesSheet: View {
                         if tab < 3, bound.wrappedValue.templates.count > 1 {
                             HStack { ChoiceButton(title: bound.wrappedValue.templates[template].name, filled: true) { for (i, item) in bound.wrappedValue.templates.enumerated() { MenuEntry.item(item.name, checked: i == template) { template = i } } }; Spacer() }
                         }
-                        CodeEditor(text: tab == 3 ? bound.config.css : tab == 1 ? bound.templates[template].config.qFormat : bound.templates[template].config.aFormat)
+                        CodeEditor(text: tab == 3 ? bound.css : tab == 1 ? bound.templates[template].front : bound.templates[template].back)
                     }
                     preview.frame(width: 300)
                 }
@@ -73,17 +72,14 @@ struct NoteTypesSheet: View {
             ForEach(Array(bound.wrappedValue.fields.enumerated()), id: \.offset) { i, _ in
                 HStack {
                     TextField("Feld", text: bound.fields[i].name).textFieldStyle(.plain)
-                    Toggle(String(localized: "feld.behalten", defaultValue: "Behalten"), isOn: bound.fields[i].config.sticky).toggleStyle(.checkbox)
+                    Toggle(String(localized: "feld.behalten", defaultValue: "Behalten"), isOn: bound.fields[i].sticky).toggleStyle(.checkbox)
                     IconButton(.close, L("Feld entfernen"), size: 14) { type?.fields.remove(at: i) }
-                        .disabled(bound.wrappedValue.fields.count < 2 || bound.wrappedValue.fields[i].config.preventDeletion).accessibilityLabel("Entfernen")
+                        .disabled(bound.wrappedValue.fields.count < 2 || bound.wrappedValue.fields[i].locked).accessibilityLabel("Entfernen")
                 }.frame(height: 28)
             }
             .onMove { type?.fields.move(fromOffsets: $0, toOffset: $1) }
             Button("Feld hinzufügen") {
-                var field = Anki_Notetypes_Notetype.Field()
-                field.name = L("Feld \(bound.wrappedValue.fields.count + 1)")
-                field.config.fontName = "Arial"; field.config.fontSize = 20
-                type?.fields.append(field)
+                type?.fields.append(.init(name: L("Feld \(bound.wrappedValue.fields.count + 1)")))
             }.buttonStyle(QuietButtonStyle())
         }
         .scrollContentBackground(.hidden)
@@ -91,14 +87,10 @@ struct NoteTypesSheet: View {
 
     @ViewBuilder private var preview: some View {
         if let type {
-            let cloze = type.config.kind == .cloze
-            let note: Anki_Notes_Note = {
-                var n = Anki_Notes_Note(); n.notetypeID = type.id
-                n.fields = (original ?? type).fields.map { cloze ? "{{c1::\($0.name)}}" : $0.name }
-                return n
-            }()
-            if var card = try? CardRenderer.render(note: note, ordinal: cloze ? 0 : template, type: type, library: library) {
-                let _ = card.css = type.config.css
+            // Bis zum Sichern nennen die Vorlagen noch die alten Feldnamen.
+            let shown: NoteType = { var shown = type; shown.fields = (original ?? type).fields; return shown }()
+            let note = Note(typeID: type.id, fields: shown.fields.map { type.cloze ? "{{c1::\($0.name)}}" : $0.name })
+            if let card = try? CardRenderer.render(note: note, ordinal: type.cloze ? 0 : template, type: shown, library: library) {
                 CardPreview(card: card, answer: tab != 1)
                     .background(Theme.surface).clipShape(.rect(cornerRadius: Theme.radius))
                     .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.line))
@@ -112,14 +104,13 @@ struct NoteTypesSheet: View {
     }
     private func save() {
         guard let type else { return }
-        if library.perform(L("Gesichert"), { try $0.updateNotetype(type) }) != nil { load() }
+        if library.change(L("Gesichert"), { try $0.saveNoteType(type) }) != nil { load() }
     }
     private func duplicate() {
         guard var copy = type else { return }
-        copy.id = 0; copy.name += L(" Kopie")
-        for i in copy.fields.indices { copy.fields[i].clearOrd() }
-        for i in copy.templates.indices { copy.templates[i].clearOrd() }
-        if let id = library.perform(nil, { try $0.addNotetype(copy).id }) { selected = id }
+        let original = copy.id
+        copy.name += L(" Kopie")
+        if let id = library.change(nil, { try $0.addNoteType(copy, like: original) }) { selected = id }
     }
 }
 

@@ -1,4 +1,3 @@
-import AnkiCore
 import SwiftUI
 
 /// Alle Optionen eines Stapels auf einer Seite. Die Bereiche stehen links in der Seitenleiste.
@@ -109,13 +108,11 @@ struct OptionsView: View {
     }
     private func compute() async {
         optimizing = true; defer { optimizing = false }
-        var request = Anki_Scheduler_ComputeFsrsParamsRequest()
-        request.search = draft.config.paramSearch.isEmpty ? "preset:\(quoted(draft.preset.name)) -is:suspended" : draft.config.paramSearch
-        request.currentParams = draft.config.fsrsParams
-        request.numOfRelearningSteps = UInt32(draft.config.relearnSteps.count)
+        let search = draft.config.paramSearch.isEmpty ? "preset:\(quoted(draft.preset.name)) -is:suspended" : draft.config.paramSearch
+        let current = draft.config.fsrsParams, steps = draft.config.relearnSteps.count, job = CoreJob()
         do {
-            let response = try await library.client.runAsync { [request] in try $0.computeFsrsParams(request) }
-            if response.params.isEmpty { status = L("Zu wenig Wiederholungen") } else { draft.config.fsrsParams = response.params; status = L("Aus \(response.fsrsItems) Wiederholungen") }
+            let found = try await library.core.background { try $0.optimize(search, current: current, relearnSteps: steps, job: job) }
+            if found.params.isEmpty || found.reviews == 0 { status = L("Zu wenig Wiederholungen") } else { draft.config.fsrsParams = found.params; status = L("Aus \(found.reviews) Wiederholungen") }
         } catch { status = L("Zu wenig Wiederholungen") }
     }
 }

@@ -1,4 +1,3 @@
-import AnkiCore
 import AppKit
 import SwiftUI
 

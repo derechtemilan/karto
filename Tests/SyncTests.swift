@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 class SyncTests: XCTestCase {
     /// Kern eines Geräts, `nil` heißt: der übliche. Siehe `SyncKernTests`.
-    func core(for device: String) -> (any LearningCore)? { nil }
+    func core(for device: String) -> (any AppCore)? { nil }
     private var cloud: URL!
 
     override func setUp() async throws {
@@ -184,15 +184,12 @@ class SyncTests: XCTestCase {
         let mac = try makeDevice("aaaa"), phone = try makeDevice("bbbb")
         try add("Erste", to: mac)
         let deckID = try XCTUnwrap(mac.flatDecks.first { $0.path == "Biologie" }?.id)
-        var id = Anki_Notetypes_NotetypeId(); id.ntid = try XCTUnwrap(mac.noteTypes.first).id
-        let template = try mac.client.newNote(id)
-        var batch = Anki_Notes_AddNotesRequest()
-        batch.requests = (0..<9_999).map { i in
-            var request = Anki_Notes_AddNoteRequest(); request.note = template; request.deckID = deckID
-            request.note.fields = template.fields.enumerated().map { $0.offset == 0 ? "Frage \(i) mit etwas mehr Text, wie echte Karten ihn haben" : "Antwort \(i)" }
-            return request
+        let type = try mac.core.noteType(XCTUnwrap(mac.noteTypes.first).id)
+        mac.change { core in
+            try core.addNotes((0..<9_999).map { i in
+                NewNote(typeID: type.id, deckID: deckID, fields: type.fields.indices.map { $0 == 0 ? "Frage \(i) mit etwas mehr Text, wie echte Karten ihn haben" : "Antwort \(i)" })
+            })
         }
-        _ = try mac.client.addNotes(batch); mac.reload()
 
         var clock = ContinuousClock.now
         try await sync(mac)

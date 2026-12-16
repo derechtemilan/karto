@@ -1,9 +1,8 @@
-import AnkiCore
 import SwiftUI
 
 struct TodayView: View {
     @Environment(Library.self) private var library
-    @State private var graphs: Anki_Stats_GraphsResponse?
+    @State private var graphs: StudyGraphs?
 
     private var hasCards: Bool { library.flatDecks.contains { $0.total > 0 } }
     /// Der Stapel der nächsten Prüfung geht vor. Sonst Wiederholungen zuerst, weil sie sonst liegen bleiben. Danach der Stapel mit den meisten neuen Karten.
@@ -30,8 +29,7 @@ struct TodayView: View {
             } else { start }
         }
         .task(id: library.revision) {
-            var request = Anki_Stats_GraphsRequest(); request.days = 365
-            graphs = try? await library.client.runAsync { [request] in try $0.graphs(request) }
+            graphs = try? await library.core.background { try $0.graphs("", days: 365) }
         }
     }
 
@@ -57,7 +55,7 @@ struct TodayView: View {
                     .keyboardShortcut(library.keysBusy ? nil : .defaultAction).tip(L("Jetzt lernen"), "⏎")
             }
         } else {
-            let tomorrow = Int(graphs?.futureDue.futureDue[1] ?? 0)
+            let tomorrow = Int(graphs?.upcoming[1] ?? 0)
             HStack(spacing: 20) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Alles geschafft").font(.system(size: 26, weight: .semibold))

@@ -1,4 +1,3 @@
-import AnkiCore
 import AppKit
 import SQLite3
 
@@ -85,7 +84,7 @@ enum AnkiTransfer {
         return sqlite3_step(statement) == SQLITE_ROW ? Int(sqlite3_column_int64(statement, 0)) : 0
     }
 
-    struct Prepared: Sendable { let copy: Copy; let package: URL; let preferences: Anki_Config_Preferences; let fsrs: Bool }
+    struct Prepared: Sendable { let copy: Copy; let package: URL; let times: TimeRules, fsrs: Bool }
 
     /// Bereitet die Kopie nach den Wünschen vor und packt sie als Anki-Paket.
     static func prepare(_ profile: AnkiProfile, _ options: AnkiOptions) async throws -> Prepared {
@@ -95,28 +94,15 @@ enum AnkiTransfer {
                 if !options.statistics { try database(copy.collection) { db in
                     guard sqlite3_exec(db, "delete from revlog", nil, nil, nil) == SQLITE_OK else { throw AgentError.failed(L("Die Statistik ließ sich nicht weglassen")) }
                 } }
-                let source = try AnkiCoreBackendClient(preferredLangs: Language.anki)
-                var open = Anki_Collection_OpenCollectionRequest()
-                open.collectionPath = copy.collection.path; open.mediaFolderPath = copy.media.path; open.mediaDbPath = copy.root.appending(path: "media.db2").path
-                try source.openCollection(open)
-                if !options.progress {
-                    var search = Anki_Search_SearchRequest(); search.search = ""; search.order.none = .init()
-                    var reset = Anki_Scheduler_ScheduleCardsAsNewRequest()
-                    reset.cardIds = try source.searchCards(search).ids; reset.log = false; reset.restorePosition = true; reset.resetCounts = true
-                    if !reset.cardIds.isEmpty { _ = try source.scheduleCardsAsNew(reset) }
-                }
-                let preferences = try source.getPreferences()
-                var deck = Anki_Decks_DeckId(); deck.did = 1
-                let fsrs = try source.getDeckConfigsForUpdate(deck).fsrs
+                let source = try Cores.make()
+                try source.open(CollectionPlace(root: copy.root))
+                defer { try? source.close() }
+                if !options.progress { try source.resetAll() }
                 let package = copy.root.appending(path: "anki.apkg")
                 if !(options.mode == .replace && options.settings) {
-                    var export = Anki_ImportExport_ExportAnkiPackageRequest()
-                    export.outPath = package.path; export.limit.wholeCollection = .init()
-                    export.options.withScheduling = options.progress || options.statistics; export.options.withDeckConfigs = options.settings; export.options.withMedia = true
-                    _ = try source.exportAnkiPackage(export)
+                    try source.exportPackage(to: package, deck: nil, progress: options.progress || options.statistics, options: options.settings, media: true, job: CoreJob())
                 }
-                try source.closeCollection(.init())
-                return Prepared(copy: copy, package: package, preferences: preferences, fsrs: fsrs)
+                return Prepared(copy: copy, package: package, times: try source.timeRules(), fsrs: try source.presets(for: 1).fsrs)
             } catch { copy.remove(); throw error }
         }.value
     }
@@ -134,7 +120,7 @@ extension Library {
         busy = L("Karten werden übernommen")
         let own = root.appending(path: "collection.anki2")
         if options.mode == .replace {
-            try client.closeCollection(.init())
+            try core.close()
             let stamp = Date.now.formatted(.iso8601.year().month().day().dateSeparator(.dash).time(includingFractionalSeconds: false).timeSeparator(.omitted)).replacingOccurrences(of: ":", with: "")
             try FileManager.default.moveItem(at: own, to: backupFolder.appending(path: "vor-anki-\(stamp).anki2"))
             for end in ["-wal", "-shm"] { try? FileManager.default.removeItem(atPath: own.path + end) }
@@ -152,14 +138,10 @@ extension Library {
             reopen()
         }
         if !(options.mode == .replace && options.settings) {
-            var request = Anki_ImportExport_ImportAnkiPackageRequest()
-            request.packagePath = prepared.package.path
-            request.options.withScheduling = options.progress || options.statistics; request.options.withDeckConfigs = options.settings
-            _ = try await client.runAsync { [request] in try $0.importAnkiPackage(request) }
+            let package = prepared.package, progress = options.progress || options.statistics, settings = options.settings
+            _ = try await core.background { try $0.importPackage(package, progress: progress, options: settings) }
             if options.settings {
-                var preferences = try client.getPreferences()
-                preferences.scheduling.rollover = prepared.preferences.scheduling.rollover; preferences.scheduling.learnAheadSecs = prepared.preferences.scheduling.learnAheadSecs
-                _ = try client.setPreferences(preferences)
+                try core.setTimeRules(prepared.times)
                 try set(.fsrs, to: String(prepared.fsrs))
             }
         }

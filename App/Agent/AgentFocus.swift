@@ -1,4 +1,3 @@
-import AnkiCore
 import Foundation
 
 struct Suggestion: Identifiable {
@@ -145,10 +144,9 @@ struct AgentContext {
         // Zahlen und Einstellungen
         switch focus {
         case .stats, .all:
-            var request = Anki_Stats_GraphsRequest(); request.days = 365
-            if let g = try? library.client.graphs(request) {
+            if let g = try? library.core.graphs("", days: 365) {
                 let month = StudyStats(g, days: 30)
-                parts.append(tagged("lernverhalten", "Letzte 30 Tage: \(month.answers) Antworten, \(month.minutes) Minuten, behalten \(month.retention.map { "\(Int(($0 * 100).rounded())) %" } ?? "unbekannt"). Im Schnitt \(Int(month.secondsPerAnswer.rounded())) Sekunden je Antwort. Heute \(g.today.answerCount) Antworten."))
+                parts.append(tagged("lernverhalten", "Letzte 30 Tage: \(month.answers) Antworten, \(month.minutes) Minuten, behalten \(month.retention.map { "\(Int(($0 * 100).rounded())) %" } ?? "unbekannt"). Im Schnitt \(Int(month.secondsPerAnswer.rounded())) Sekunden je Antwort. Heute \(g.answers(on: 0)) Antworten."))
             }
         case .settings, .options:
             let decks: [Deck] = if case .options(let id) = focus { [library.deck(id)].compactMap { $0 } } else { Array(library.decks.filter { !$0.filtered }.prefix(12)) }

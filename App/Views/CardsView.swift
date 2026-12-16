@@ -1,4 +1,3 @@
-import AnkiCore
 import SwiftUI
 
 /// Kartenliste eines Stapels.
@@ -167,10 +166,7 @@ struct CardsView: View {
 private struct CardInfo: View {
     @Environment(Library.self) private var library
     let cardID: Int64
-    private var stats: Anki_Stats_CardStatsResponse? {
-        var request = Anki_Cards_CardId(); request.cid = cardID
-        return try? library.client.cardStats(request)
-    }
+    private var stats: CardFacts? { try? library.core.facts(of: cardID) }
     var body: some View {
         let _ = library.revision
         if let stats {
@@ -178,26 +174,26 @@ private struct CardInfo: View {
                 VStack(alignment: .leading, spacing: 20) {
                     Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 9) {
                         line(L("Stapel"), stats.deck.replacingOccurrences(of: "::", with: " / "))
-                        line(L("Typ"), stats.notetype)
+                        line(L("Typ"), stats.type)
                         line(L("Erstellt"), date(stats.added))
                         line(L("Wiederholungen"), stats.reviews.formatted())
                         line(L("Fehler"), stats.lapses.formatted())
                         if stats.interval > 0 { line(L("Intervall"), L("\(stats.interval) Tage")) }
-                        if stats.hasMemoryState {
-                            line(L("Stabilität"), L("\(Int(stats.memoryState.stability.rounded())) Tage"))
-                            line(L("Schwierigkeit"), Double((stats.memoryState.difficulty - 1) / 9).formatted(.percent.precision(.fractionLength(0))))
+                        if let stability = stats.stability, let difficulty = stats.difficulty {
+                            line(L("Stabilität"), L("\(Int(stability.rounded())) Tage"))
+                            line(L("Schwierigkeit"), ((difficulty - 1) / 9).formatted(.percent.precision(.fractionLength(0))))
                         }
-                        if stats.hasFsrsRetrievability { line(L("Abrufbarkeit"), Double(stats.fsrsRetrievability).formatted(.percent.precision(.fractionLength(0)))) }
+                        if let recall = stats.recall { line(L("Abrufbarkeit"), recall.formatted(.percent.precision(.fractionLength(0)))) }
                     }
-                    if !stats.revlog.isEmpty {
+                    if !stats.log.isEmpty {
                         Hairline()
                         Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 9) {
-                            ForEach(Array(stats.revlog.enumerated()), id: \.offset) { _, entry in
+                            ForEach(Array(stats.log.enumerated()), id: \.offset) { _, entry in
                                 GridRow {
                                     Text(date(entry.time)).foregroundStyle(.secondary)
-                                    Text(["Manuell", "Nochmal", "Schwer", "Gut", "Einfach"][safe: Int(entry.buttonChosen)] ?? "")
-                                        .foregroundStyle(entry.buttonChosen == 1 ? Theme.warning : .primary)
-                                    Text("\(Int(entry.takenSecs.rounded())) s").foregroundStyle(.secondary).monospacedDigit()
+                                    Text(["Manuell", "Nochmal", "Schwer", "Gut", "Einfach"][safe: entry.rating] ?? "")
+                                        .foregroundStyle(entry.rating == 1 ? Theme.warning : .primary)
+                                    Text("\(Int(entry.seconds.rounded())) s").foregroundStyle(.secondary).monospacedDigit()
                                 }
                             }
                         }

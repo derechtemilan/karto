@@ -1,4 +1,3 @@
-import AnkiCore
 import SwiftUI
 
 struct TagField: View {
@@ -38,20 +37,16 @@ struct DeckPicker: View {
 
 struct NotePreview: View {
     @Environment(Library.self) private var library
-    let type: Anki_Notetypes_Notetype?
+    let type: NoteType?
     let fields: [String]
     let tags: [String]
     @State private var ordinal = 0
 
-    private var note: Anki_Notes_Note {
-        var note = Anki_Notes_Note(); note.notetypeID = type?.id ?? 0; note.fields = fields; note.tags = tags
-        return note
-    }
+    private var note: Note { Note(typeID: type?.id ?? 0, tags: tags, fields: fields) }
     private var ordinals: [(Int, String)] {
         guard let type else { return [] }
-        if type.config.kind == .cloze {
-            let numbers = (try? library.client.clozeNumbersInNote(note).numbers.sorted()) ?? []
-            return numbers.map { (Int($0) - 1, "\($0)") }
+        if type.cloze {
+            return ((try? library.core.gapNumbers(in: fields)) ?? []).map { ($0 - 1, "\($0)") }
         }
         return type.templates.enumerated().map { ($0, $1.name) }
     }
@@ -73,16 +68,16 @@ struct NotePreview: View {
 struct NoteEditor: View {
     @Environment(Library.self) private var library
     let noteID: Int64
-    @State private var note = Anki_Notes_Note()
-    @State private var saved = Anki_Notes_Note()
-    @State private var type: Anki_Notetypes_Notetype?
+    @State private var note = Note()
+    @State private var saved = Note()
+    @State private var type: NoteType?
     @State private var controller: FieldEditorController?
     @State private var pending: Task<Void, Never>?
 
     var body: some View {
         VStack(spacing: 10) {
             if let controller {
-                HStack { FormatBar(controller: controller, cloze: type?.config.kind == .cloze); Spacer() }.padding(.horizontal, 20)
+                HStack { FormatBar(controller: controller, cloze: type?.cloze == true); Spacer() }.padding(.horizontal, 20)
                 FieldEditor(controller: controller)
             }
             TagField(tags: $note.tags).padding(.horizontal, 24).padding(.bottom, 12)
@@ -102,15 +97,14 @@ struct NoteEditor: View {
         .onDisappear { save(note.id) }
     }
     private func load() {
-        guard let fresh = library.editableNote(noteID), let type = library.noteType(fresh.notetypeID) else { return }
+        guard let fresh = library.note(noteID), let type = library.noteType(fresh.typeID) else { return }
         note = fresh; saved = fresh; self.type = type
         controller?.load(names: type.fields.map(\.name), values: fresh.fields, key: "\(noteID)-\(UUID())")
     }
     private func save(_ id: Int64) {
         pending?.cancel()
         guard note.id == id, note != saved, id != 0 else { return }
-        var request = Anki_Notes_UpdateNotesRequest(); request.notes = [note]
-        if library.perform(nil, { try $0.updateNotes(request) }) != nil { saved = note }
+        if library.change(nil, { try $0.updateNotes([note]) }) != nil { saved = note }
     }
 }
 

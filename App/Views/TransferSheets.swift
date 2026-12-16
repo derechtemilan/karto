@@ -1,4 +1,3 @@
-import AnkiCore
 import AppKit
 import SwiftUI
 
@@ -6,8 +5,8 @@ struct ImportSheet: View {
     @Environment(Library.self) private var library
     @Environment(\.closeSheet) private var dismiss
     let url: URL
-    @State private var preview: ApkgInspection?
-    @State private var csv: Anki_ImportExport_CsvMetadata?
+    @State private var preview: PackageSummary?
+    @State private var csv: TextPlan?
     @State private var csvType: Int64 = 0
     @State private var csvDeck: Int64 = 1
     @State private var scheduling = true
@@ -47,19 +46,19 @@ struct ImportSheet: View {
 
     @ViewBuilder private var package: some View {
         if let preview {
-            HStack(spacing: 28) { figure(preview.cardCount, L("Karten")); figure(preview.noteCount, L("Notizen")); figure(preview.mediaCount, L("Medien")) }
+            HStack(spacing: 28) { figure(preview.cards, L("Karten")); figure(preview.notes, L("Notizen")); figure(preview.media, L("Medien")) }
             Panel {
                 ScrollView {
                     VStack(spacing: 0) {
-                        ForEach(preview.decks.filter { $0.totalIncludingChildren > 0 }) { deck in
+                        ForEach(preview.decks.filter { $0.total > 0 }) { deck in
                             HStack { Text(deck.name.replacingOccurrences(of: "::", with: " / ")).lineLimit(1); Spacer()
-                                Text(deck.totalIncludingChildren, format: .number).monospacedDigit().foregroundStyle(.secondary) }
+                                Text(deck.total, format: .number).monospacedDigit().foregroundStyle(.secondary) }
                                 .padding(.horizontal, 14).frame(height: 32)
                         }
                     }.padding(.vertical, 4)
                 }.frame(maxHeight: 180).fixedSize(horizontal: false, vertical: true)
             }
-            if preview.hasScheduling { SwitchLine(title: L("Lernstand und Statistik übernehmen"), isOn: $scheduling) }
+            if preview.hasProgress { SwitchLine(title: L("Lernstand und Statistik übernehmen"), isOn: $scheduling) }
             SwitchLine(title: L("Stapeloptionen übernehmen"), isOn: $presets)
         } else { ProgressView().frame(maxWidth: .infinity, minHeight: 80) }
     }
@@ -69,8 +68,8 @@ struct ImportSheet: View {
             Panel {
                 ScrollView(.horizontal) {
                     Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 8) {
-                        ForEach(Array(csv.preview.prefix(5).enumerated()), id: \.offset) { _, row in
-                            GridRow { ForEach(Array(row.vals.enumerated()), id: \.offset) { _, cell in Text(cell).lineLimit(1).frame(maxWidth: 180, alignment: .leading) } }
+                        ForEach(Array(csv.preview.enumerated()), id: \.offset) { _, row in
+                            GridRow { ForEach(Array(row.enumerated()), id: \.offset) { _, cell in Text(cell).lineLimit(1).frame(maxWidth: 180, alignment: .leading) } }
                         }
                     }.padding(14)
                 }
@@ -95,16 +94,14 @@ struct ImportSheet: View {
     }
 
     private func inspect() async {
-        let path = url.path
+        let url = url, type = csvType == 0 ? nil : csvType
         do {
             if kind == "apkg" {
-                preview = try await Task.detached { try AnkiCoreBackendClient.inspectApkg(atPath: path) }.value
+                preview = try await library.core.background { try $0.inspect(package: url) }
             } else if kind != "colpkg" {
-                var request = Anki_ImportExport_CsvMetadataRequest(); request.path = path
-                if csvType != 0 { request.notetypeID = csvType }
-                let data = try await library.client.runAsync { [request] in try $0.getCsvMetadata(request) }
-                csv = data
-                if csvType == 0 { csvType = data.globalNotetype.id; csvDeck = data.deckID == 0 ? 1 : data.deckID }
+                let plan = try await library.core.background { try $0.inspect(text: url, type: type) }
+                csv = plan
+                if csvType == 0 { csvType = plan.type; csvDeck = plan.deck }
             }
         } catch { failure = error.localizedDescription }
     }
@@ -112,21 +109,13 @@ struct ImportSheet: View {
     private func run() async {
         working = true; defer { working = false }
         if kind == "colpkg" { await library.importCollection(url); dismiss(); return }
-        let client = library.client
+        let url = url, progress = scheduling, options = presets, plan = csv, deck = csvDeck, job = CoreJob()
         do {
-            let response: Anki_ImportExport_ImportResponse
-            if kind == "apkg" {
-                var request = Anki_ImportExport_ImportAnkiPackageRequest()
-                request.packagePath = url.path
-                request.options.withScheduling = scheduling; request.options.withDeckConfigs = presets
-                response = try await client.runAsync { [request] in try $0.importAnkiPackage(request) }
-            } else {
-                var request = Anki_ImportExport_ImportCsvRequest()
-                request.path = url.path; request.metadata = csv ?? .init(); request.metadata.deckID = csvDeck
-                response = try await client.runAsync { [request] in try $0.importCsv(request) }
+            let counts = try await library.core.background { core in
+                if let plan { try core.importText(url, plan, deck: deck, job: job) } else { try core.importPackage(url, progress: progress, options: options) }
             }
             library.reload()
-            result = (response.log.new.count, response.log.updated.count, response.log.duplicate.count)
+            result = (counts.new, counts.updated, counts.same)
         } catch { failure = error.localizedDescription }
     }
 }
@@ -163,30 +152,18 @@ struct ExportSheet: View {
         let ext = [Format.apkg: "apkg", .colpkg: "colpkg", .text: "txt"][format]!
         panel.nameFieldStringValue = (format == .colpkg || deck == 0 ? "Karto" : library.deck(deck)?.name ?? "Karto") + "." + ext
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        var limit = Anki_ImportExport_ExportLimit()
-        if deck == 0 { limit.wholeCollection = .init() } else { limit.deckID = deck }
-        let format = format, scheduling = scheduling, media = media, library = library
+        let chosen = deck == 0 ? nil : deck, format = format, scheduling = scheduling, media = media, library = library, job = CoreJob()
         dismiss()
         Task {
-            let done: Bool? = await library.performSlow(L("Export läuft"), reloading: false) { [limit] client in
+            let done: Bool? = await library.changeSlow(L("Export läuft"), reloading: false, job: job) { core in
                 switch format {
-                case .apkg:
-                    var r = Anki_ImportExport_ExportAnkiPackageRequest()
-                    r.outPath = url.path; r.limit = limit
-                    r.options.withScheduling = scheduling; r.options.withDeckConfigs = scheduling; r.options.withMedia = media
-                    _ = try client.exportAnkiPackage(r)
-                case .text:
-                    var r = Anki_ImportExport_ExportNoteCsvRequest()
-                    r.outPath = url.path; r.limit = limit; r.withHtml = true; r.withTags = true; r.withDeck = true; r.withNotetype = true
-                    _ = try client.exportNoteCsv(r)
-                case .colpkg:
-                    // Der Kern schließt die Sammlung beim Export, sie wird danach neu geöffnet.
-                    var r = Anki_ImportExport_ExportCollectionPackageRequest()
-                    r.outPath = url.path; r.includeMedia = media
-                    try client.exportCollectionPackage(r)
+                case .apkg: try core.exportPackage(to: url, deck: chosen, progress: scheduling, options: scheduling, media: media, job: job)
+                case .text: try core.exportText(to: url, deck: chosen, job: job)
+                case .colpkg: try core.exportAll(to: url, media: media, job: job)
                 }
                 return true
             }
+            // Manche Kerne schließen die Sammlung dabei.
             if format == .colpkg { library.reopen() }
             if done == true { library.toast = L("Exportiert") }
         }

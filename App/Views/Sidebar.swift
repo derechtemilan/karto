@@ -459,8 +459,8 @@ extension Library {
         MenuEntry.item(L("Karten verwalten"), keys: "K", glyph: .manage) { self.go(.manage(deck.id)) }
         MenuEntry.divider
         if deck.filtered {
-            MenuEntry.item(L("Neu aufbauen"), glyph: .retry) { self.perform { var r = DeckID(); r.did = deck.id; _ = try $0.rebuildFilteredDeck(r) } }
-            MenuEntry.item(L("Leeren"), glyph: .broom) { self.perform { var r = DeckID(); r.did = deck.id; _ = try $0.emptyFilteredDeck(r) } }
+            MenuEntry.item(L("Neu aufbauen"), glyph: .retry) { self.change { try $0.refill(deck.id) } }
+            MenuEntry.item(L("Leeren"), glyph: .broom) { self.change { try $0.empty(deck.id) } }
         } else {
             MenuEntry.item(L("Neue Karte"), keys: "N", glyph: .add) { self.compose(in: deck.id) }
             MenuEntry.item(L("Neuer Unterstapel"), keys: "U", glyph: .newDeck) { self.sheet = .newDeck(parent: deck.id) }

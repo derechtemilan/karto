@@ -71,11 +71,26 @@ struct RootView: View {
 
     @ViewBuilder private var notice: some View {
         if let busy = library.busy {
-            HStack(spacing: 10) { ProgressView().controlSize(.small); Text(busy) }.modifier(NoticeStyle())
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Text(busy)
+                if let job = library.job { JobProgress(job: job) }
+            }.modifier(NoticeStyle())
         } else if let toast = library.toast {
             Text(toast).modifier(NoticeStyle())
                 .task(id: toast) { try? await Task.sleep(for: .seconds(2.2)); if !Task.isCancelled { library.toast = nil } }
         }
+    }
+}
+
+/// Anteil einer langen Arbeit und der Knopf zum Abbrechen.
+private struct JobProgress: View {
+    let job: CoreJob
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.2)) { _ in
+            if let share = job.progress, share > 0 { Text(share, format: .percent.precision(.fractionLength(0))).foregroundStyle(.secondary).monospacedDigit() }
+        }
+        Button("Abbrechen") { job.cancel() }.buttonStyle(.link)
     }
 }
 

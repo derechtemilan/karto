@@ -26,6 +26,10 @@ public final class KartoEngine: @unchecked Sendable {
     public func call<Output: Decodable>(_ method: String, as type: Output.Type = Output.self) throws -> Output { try call(method, Nothing(), as: type) }
     public func run(_ method: String, _ input: some Encodable) throws { _ = try call(method, input, as: Nothing.self) }
     public func run(_ method: String) throws { _ = try call(method, Nothing(), as: Nothing.self) }
+    /// Anteil der laufenden Arbeit von 0 bis 1. Wartet nicht auf sie.
+    public var progress: Double { Double(karto_core_progress(handle)) / 1000 }
+    /// Bittet die laufende Arbeit aufzuhören. Sie endet dann mit dem Fehler `cancelled`.
+    public func cancel() { karto_core_cancel(handle) }
     /// Antwort ungelesen, für Werte, die selbst JSON sind.
     public func raw(_ method: String, _ input: some Encodable) throws -> Data {
         let data = try JSONEncoder().encode(input)

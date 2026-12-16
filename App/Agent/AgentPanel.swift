@@ -1,4 +1,3 @@
-import AnkiCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -301,8 +300,7 @@ private struct ChangeRow: View {
     }
     private func render(_ face: ChangesView.Face) -> RenderedCard? {
         guard let type = library.noteTypes.first(where: { $0.name == face.type }).flatMap({ library.noteType($0.id) }) else { return nil }
-        var note = Anki_Notes_Note(); note.notetypeID = type.id; note.tags = face.tags
-        note.fields = Array((face.fields + Array(repeating: "", count: type.fields.count)).prefix(type.fields.count))
+        let note = Note(typeID: type.id, tags: face.tags, fields: Array((face.fields + Array(repeating: "", count: type.fields.count)).prefix(type.fields.count)))
         return try? CardRenderer.render(note: note, ordinal: 0, type: type, library: library)
     }
 }

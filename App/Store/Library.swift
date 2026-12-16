@@ -50,7 +50,7 @@ struct NoteTypeInfo: Identifiable, Hashable, Sendable { let id: Int64; let name:
 /// Zustand der App. Spricht über `core` mit dem Lernkern.
 @MainActor @Observable
 final class Library {
-    let core: any LearningCore
+    let core: any AppCore
     let root: URL
     var place: CollectionPlace { CollectionPlace(root: root) }
     var mediaFolder: URL { root.appending(path: "collection.media") }
@@ -77,6 +77,10 @@ final class Library {
     var errorMessage: String?
     var toast: String?
     var busy: String?
+    #if os(macOS)
+    /// Läuft gerade etwas Langes, das sich abbrechen lässt.
+    var job: CoreJob?
+    #endif
 
     #if os(macOS)
     private(set) var route = Route.today
@@ -226,7 +230,7 @@ final class Library {
 
     /// Führt eine Änderung aus, meldet Fehler und lädt danach neu.
     @discardableResult
-    func change<T>(_ message: String? = nil, _ work: (any LearningCore) throws -> T) -> T? {
+    func change<T>(_ message: String? = nil, _ work: (any AppCore) throws -> T) -> T? {
         do {
             let result = try work(core)
             reload()
@@ -235,7 +239,7 @@ final class Library {
         } catch { errorMessage = error.localizedDescription; return nil }
     }
 
-    func changeSlow<T: Sendable>(_ title: String, reloading: Bool = true, _ work: @escaping @Sendable (any LearningCore) throws -> T) async -> T? {
+    func changeSlow<T: Sendable>(_ title: String, reloading: Bool = true, _ work: @escaping @Sendable (any AppCore) throws -> T) async -> T? {
         busy = title
         defer { busy = nil }
         await Sync.shared.settle()
@@ -243,7 +247,7 @@ final class Library {
             let result = try await core.background(work)
             if reloading { reload() }
             return result
-        } catch { errorMessage = error.localizedDescription; return nil }
+        } catch is CancellationError { toast = L("Abgebrochen"); return nil } catch { errorMessage = error.localizedDescription; return nil }
     }
 
     func undo() {
@@ -293,7 +297,11 @@ final class Library {
     func card(_ id: Int64) -> Card? { try? core.card(id) }
     func note(_ id: Int64) -> Note? { try? core.note(id) }
     func noteIDs(for cards: some Sequence<Int64>) -> [Int64] {
+        #if os(macOS)
+        (try? core.notes(of: Array(cards))) ?? []
+        #else
         Array(Set(cards.compactMap { card($0)?.noteID }))
+        #endif
     }
     func suspend(_ ids: [Int64], mode: SuspendMode = .suspend) { change { try $0.suspend(ids, mode) } }
     func restore(_ ids: [Int64]) { change { try $0.restore(ids) } }

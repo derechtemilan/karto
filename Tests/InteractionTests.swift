@@ -1,4 +1,3 @@
-import AnkiCore
 import AppKit
 import SwiftUI
 import WebKit
@@ -431,9 +430,9 @@ final class InteractionTests: XCTestCase {
         for name in ["IMG_C7AA45023C7B-1.jpeg", "Übung 50% a#b.png", "mit leer zeichen.png"] {
             try png.write(to: library.mediaFolder.appending(path: name))
             let check = "Promise.all([...document.images].map(i => i.decode().then(() => i.naturalWidth, () => 0)))"
-            var note = try XCTUnwrap(library.editableNote(try XCTUnwrap(library.card(try library.search("deck:Mathematik", sort: "noteCrt", reverse: false)[0])).noteID))
+            var note = try XCTUnwrap(library.note(try XCTUnwrap(library.card(try library.search("deck:Mathematik", sort: "noteCrt", reverse: false)[0])).noteID))
             note.fields[1] = "<img src=\"\(name.replacingOccurrences(of: "\"", with: "&quot;"))\">"
-            let card = try CardRenderer.render(note: note, ordinal: 0, type: try XCTUnwrap(library.noteType(note.notetypeID)), library: library)
+            let card = try CardRenderer.render(note: note, ordinal: 0, type: try XCTUnwrap(library.noteType(note.typeID)), library: library)
             let controller = CardWebController(media: library.mediaFolder)
             window.contentView?.addSubview(controller.web); controller.web.frame = .init(x: 400, y: 100, width: 300, height: 300)
             controller.show(CardRenderer.page(card, answer: true, typed: nil, library: library))
@@ -462,13 +461,8 @@ final class InteractionTests: XCTestCase {
         XCTAssertEqual(library.draft.type, library.usualType(in: capitals))
         let other = try XCTUnwrap(library.noteTypes.first { $0.id != library.usualType(in: math) })
         let note = try XCTUnwrap(library.noteType(other.id))
-        var id = Anki_Notetypes_NotetypeId(); id.ntid = other.id
         library.createDeck("Eigen"); let own = try deck("Eigen")
-        for i in 0..<2 {
-            var request = Anki_Notes_AddNoteRequest(); request.note = try library.client.newNote(id)
-            request.note.fields = note.fields.map { _ in "{{c1::x\(i)}}" }; request.deckID = own
-            _ = try library.client.addNote(request)
-        }
+        for i in 0..<2 { _ = try library.core.addNotes([NewNote(typeID: other.id, deckID: own, fields: note.fields.map { _ in "{{c1::x\(i)}}" })]) }
         library.reload(); library.compose(in: capitals); await pause(0.4)
         library.draft.deck = own; await pause(0.4)
         XCTAssertEqual(library.draft.type, other.id)

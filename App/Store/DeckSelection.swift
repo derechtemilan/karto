@@ -1,4 +1,3 @@
-import AnkiCore
 import Foundation
 
 /// Mehrere Stapel auf einmal bearbeiten. Die Auswahl entsteht in der Seitenleiste mit Umschalt- oder Befehlstaste.
@@ -24,15 +23,14 @@ extension Library {
     /// Ohne Kapitel, deren Oberstapel auch markiert ist. Sie gehen mit ihm mit.
     static func tops(_ decks: [Deck]) -> [Deck] { decks.filter { deck in !decks.contains { deck.path.hasPrefix($0.path + "::") } } }
 
-    /// Alles in einem Schritt für „Rückgängig“. Nach jedem Teil wird zusammengefasst, weil Anki nur die letzten 30 Schritte behält.
+    /// Alles in einem Schritt für „Rückgängig“. Nach jedem Teil wird zusammengefasst, weil der Kern nur die letzten 30 Schritte behält.
     private func together(_ name: String, _ decks: [Deck], _ work: (Deck) throws -> Void) {
-        var label = Anki_Generic_String(); label.val = name
         do {
-            let entry = try client.addCustomUndoEntry(label)
+            let step = try core.beginStep(name)
             for deck in decks {
                 try work(deck)
                 if errorMessage != nil { break }
-                _ = try client.mergeUndoEntries(entry)
+                try core.mergeStep(step)
             }
             reload()
             if errorMessage == nil { toast = name }
@@ -43,12 +41,12 @@ extension Library {
     func moveDecks(_ decks: [Deck], under parent: Int64) {
         let tops = Self.tops(decks), target = deck(parent)?.path
         guard !tops.contains(where: { $0.id == parent || target?.hasPrefix($0.path + "::") == true }) else { toast = L("Ein Stapel passt nicht in sich selbst"); return }
-        let done: Void? = perform(tops.count == 1 ? nil : L("\(tops.count) Stapel verschoben"), { var r = Anki_Decks_ReparentDecksRequest(); r.deckIds = tops.map(\.id); r.newParent = parent; _ = try $0.reparentDecks(r) })
+        let done: Void? = change(tops.count == 1 ? nil : L("\(tops.count) Stapel verschoben"), { try $0.moveDecks(tops.map(\.id), under: parent) })
         if done != nil { clearMarks() }
     }
     func deleteDecks(_ decks: [Deck]) {
         let tops = Self.tops(decks)
-        let done: Void? = perform(L("\(tops.count) Stapel gelöscht"), { var r = Anki_Decks_DeckIds(); r.dids = tops.map(\.id); _ = try $0.removeDecks(r) })
+        let done: Void? = change(L("\(tops.count) Stapel gelöscht"), { try $0.removeDecks(tops.map(\.id)) })
         if done != nil { clearMarks() }
     }
     func archiveDecks(_ decks: [Deck]) {
@@ -59,19 +57,9 @@ extension Library {
         together(L("\(decks.count) Stapel wiederhergestellt"), decks) { if let deck = deck($0.id) { unarchive(deck) } }
     }
     func setPreset(_ preset: Int64, name: String, for decks: [Deck]) {
-        together(L("\(name) für \(decks.count) Stapel"), decks.filter { !$0.filtered }) { deck in
-            var key = DeckID(); key.did = deck.id
-            var item = try client.getDeck(key)
-            guard case .normal(var normal)? = item.kind, normal.configID != preset else { return }
-            normal.configID = preset; item.kind = .normal(normal)
-            _ = try client.updateDeck(item)
-        }
+        together(L("\(name) für \(decks.count) Stapel"), decks.filter { !$0.filtered }) { try core.assignPreset(preset, to: [$0.id]) }
     }
-    private func presetID(of deck: Int64) -> Int64? {
-        var key = DeckID(); key.did = deck
-        guard case .normal(let normal)? = (try? client.getDeck(key))?.kind else { return nil }
-        return normal.configID
-    }
+    private func presetID(of deck: Int64) -> Int64? { try? core.details(of: deck).preset }
 
     /// Menü für mehrere Stapel. Die Zahl davor sagt, wie viele die Aktion betrifft.
     @MenuBuilder func menuForMarked() -> [MenuEntry] {

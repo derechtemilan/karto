@@ -1,4 +1,3 @@
-import AnkiCore
 import AppKit
 import XCTest
 
@@ -336,7 +335,7 @@ final class LibraryTests: XCTestCase {
     func testTypedAnswerAndCloze() throws {
         let library = try makeLibrary()
         let typed = try XCTUnwrap(library.noteTypes.first { $0.name.contains("eintippen") || $0.name.contains("type in") })
-        var note = Anki_Notes_Note(); note.notetypeID = typed.id; note.fields = ["Frage", "Antwort"]
+        let note = Note(typeID: typed.id, fields: ["Frage", "Antwort"])
         let card = try CardRenderer.render(note: note, ordinal: 0, type: XCTUnwrap(library.noteType(typed.id)), library: library)
         XCTAssertEqual(card.expected, "Antwort")
         XCTAssertTrue(CardRenderer.page(card, answer: false, typed: nil, library: library).contains("id=\"typeans\""))
@@ -345,8 +344,7 @@ final class LibraryTests: XCTestCase {
 
     func testCustomStudyCreatesPracticeDeck() throws {
         let library = try makeLibrary(), id = try deck("Mathematik", library).id
-        var request = Anki_Scheduler_CustomStudyRequest(); request.deckID = id; request.cram.kind = .all; request.cram.cardLimit = 100
-        XCTAssertNotNil(library.perform { try $0.customStudy(request) })
+        XCTAssertNotNil(library.change { try $0.startExtra(.all, amount: 100, deck: id) })
         let filtered = try XCTUnwrap(library.flatDecks.first { $0.filtered })
         let session = ReviewSession(library: library, deckID: filtered.id)
         XCTAssertEqual([filtered.total, session.new, session.learn, session.due], [4, 0, 0, 4])
@@ -355,10 +353,7 @@ final class LibraryTests: XCTestCase {
     func testCollectionExportAndRestore() async throws {
         let library = try makeLibrary()
         let file = library.root.appending(path: "alles.colpkg")
-        let done: Bool? = await library.performSlow("", reloading: false) { client in
-            var r = Anki_ImportExport_ExportCollectionPackageRequest(); r.outPath = file.path; r.includeMedia = true
-            try client.exportCollectionPackage(r); return true
-        }
+        let done: Bool? = await library.changeSlow("", reloading: false) { try $0.exportAll(to: file, media: true, job: CoreJob()); return true }
         library.reopen()
         XCTAssertEqual(done, true); XCTAssertEqual(library.flatDecks.reduce(0) { $0 + $1.total }, 12)
         let other = try Library(root: library.root.appending(path: "zweite"))
@@ -369,8 +364,7 @@ final class LibraryTests: XCTestCase {
 
     func testNewCollectionUsesFSRS() throws {
         let library = try makeLibrary()
-        var id = Anki_Decks_DeckId(); id.did = 1
-        XCTAssertTrue(try library.client.getDeckConfigsForUpdate(id).fsrs)
+        XCTAssertTrue(try library.core.presets(for: 1).fsrs)
     }
 
     func testPlainText() {

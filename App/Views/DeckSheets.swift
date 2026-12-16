@@ -1,4 +1,3 @@
-import AnkiCore
 import SwiftUI
 
 struct CustomStudySheet: View {

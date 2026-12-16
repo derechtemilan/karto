@@ -1,4 +1,3 @@
-import AnkiCore
 import AppKit
 import NaturalLanguage
 import PDFKit
@@ -310,9 +309,8 @@ final class AgentStore {
     /// Setzt eine sofort geänderte Karte auf die alte Fassung zurück.
     func restore(_ id: UUID, library: Library) {
         guard let i = chat.entries.firstIndex(where: { $0.id == id }), let before = chat.entries[i].before else { return }
-        var request = Anki_Notes_UpdateNotesRequest()
-        request.notes = before.compactMap { old in library.editableNote(old.id).map { note in var note = note; note.fields = old.fields; note.tags = old.tags; return note } }
-        guard library.perform(L("Alte Fassung wiederhergestellt"), { try $0.updateNotes(request) }) != nil else { return }
+        let notes = before.compactMap { old in library.note(old.id).map { Note(id: $0.id, typeID: $0.typeID, tags: old.tags, fields: old.fields) } }
+        guard library.change(L("Alte Fassung wiederhergestellt"), { try $0.updateNotes(notes) }) != nil else { return }
         chat.entries[i].before = nil; chat.entries[i].status = .discarded; keep()
     }
 
@@ -425,55 +423,44 @@ extension Library {
         }
         let updates = try changes.update.map { (try note($0.note_id), $0) }, moves = try changes.move.map { (try note($0.note_id), $0.deck) }, deletes = try changes.delete.map(note)
         try backup()
-        let client = client
-        var name = Anki_Generic_String(); name.val = L("Agent-Vorschlag")
-        let step = try client.addCustomUndoEntry(name)
+        let step = try core.beginStep(L("Agent-Vorschlag"))
         do {
             var deckIDs = Dictionary(flatDecks.map { ($0.path, $0.id) }, uniquingKeysWith: { a, _ in a })
+            // Nach jedem Teil wird zusammengefasst, weil der Kern nur die letzten 30 Schritte behält.
             func deck(_ path: String) throws -> Int64 {
                 if let id = deckIDs[path] { return id }
-                var new = try client.newDeck(); new.name = path
-                let id = try client.addDeck(new).id
-                _ = try client.mergeUndoEntries(step)
+                let id = try core.addDeck(path: path)
+                try core.mergeStep(step)
                 deckIDs[path] = id
                 return id
             }
             if !changes.create.isEmpty {
-                var batch = Anki_Notes_AddNotesRequest()
-                batch.requests = try changes.create.map { item in
+                var sizes: [Int64: Int] = [:]
+                try core.addNotes(changes.create.map { item in
                     guard let type = noteTypes.first(where: { $0.name == item.notetype }) else { throw AgentError.failed(L("Unbekannter Notiztyp: \(item.notetype)")) }
-                    var id = Anki_Notetypes_NotetypeId(); id.ntid = type.id
-                    var request = Anki_Notes_AddNoteRequest()
-                    request.note = try client.newNote(id)
-                    let count = request.note.fields.count
-                    request.note.fields = Array((item.fields + Array(repeating: "", count: count)).prefix(count))
-                    request.note.tags = item.tags
-                    request.deckID = try deck(item.deck)
-                    return request
-                }
-                _ = try client.addNotes(batch)
+                    let count = try sizes[type.id] ?? core.noteType(type.id).fields.count
+                    sizes[type.id] = count
+                    return NewNote(typeID: type.id, deckID: try deck(item.deck), fields: Array((item.fields + Array(repeating: "", count: count)).prefix(count)), tags: item.tags)
+                })
+                try core.mergeStep(step)
             }
             if !updates.isEmpty {
-                var request = Anki_Notes_UpdateNotesRequest()
-                request.notes = updates.compactMap { id, item in
-                    guard var note = self.editableNote(id), note.fields.count == item.fields.count else { return nil }
-                    note.fields = item.fields; note.tags = item.tags
-                    return note
-                }
-                _ = try client.updateNotes(request)
+                try core.updateNotes(updates.compactMap { id, item in
+                    guard let note = self.note(id), note.fields.count == item.fields.count else { return nil }
+                    return Note(id: id, typeID: note.typeID, tags: item.tags, fields: item.fields)
+                })
+                try core.mergeStep(step)
             }
             for (path, items) in Dictionary(grouping: moves, by: \.1) {
-                var request = Anki_Cards_SetDeckRequest()
-                request.deckID = try deck(path)
-                request.cardIds = try items.flatMap { id, _ in var r = Anki_Notes_NoteId(); r.nid = id; return try client.cardsOfNote(r).cids }
-                _ = try client.setDeck(request)
-                _ = try client.mergeUndoEntries(step)
+                let target = try deck(path)
+                try core.move(cards: core.cards(of: items.map(\.0)), to: target)
+                try core.mergeStep(step)
             }
-            if !deletes.isEmpty { var r = Anki_Notes_RemoveNotesRequest(); r.noteIds = deletes; _ = try client.removeNotes(r) }
-            _ = try client.mergeUndoEntries(step)
+            if !deletes.isEmpty { try core.removeNotes(deletes) }
+            try core.mergeStep(step)
         } catch {
-            _ = try? client.mergeUndoEntries(step)
-            _ = try? client.undo()
+            try? core.mergeStep(step)
+            try? core.undo()
             throw error
         }
         reload()

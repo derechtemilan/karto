@@ -1,11 +1,10 @@
-import AnkiCore
 import Charts
 import SwiftUI
 
 /// Analyse: eine Hauptkarte mit der Aussage, der Rest kleiner darunter.
 struct StatsView: View {
     @Environment(Library.self) private var library
-    @State private var graphs: Anki_Stats_GraphsResponse?
+    @State private var graphs: Figures?
     @State private var parts: [Part] = []
     @State private var deck: Int64 = 0
     @State private var days = 30
@@ -13,7 +12,7 @@ struct StatsView: View {
     @State private var loading = false
 
     private enum Grouping: String { case kind = "Nach Art", deck = "Nach Stapel" }
-    struct Part { let name: String; let color: Color; let graphs: Anki_Stats_GraphsResponse }
+    struct Part { let name: String; let color: Color; let graphs: Figures }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,11 +22,11 @@ struct StatsView: View {
             }
             ScrollView {
                 if let graphs {
-                    let stats = StudyStats(graphs, days: days)
+                    let stats = StudyStats(graphs.study, days: days)
                     VStack(alignment: .leading, spacing: 20) {
                         main(stats)
                         figures(stats)
-                        Panel(radius: 16) { Activity(graphs: graphs).padding(20) }
+                        Panel(radius: 16) { Activity(graphs: graphs.study).padding(20) }
                         Grid(horizontalSpacing: 20, verticalSpacing: 20) {
                             GridRow { forecast(graphs); stock(graphs) }
                             GridRow { hours(graphs); intervals(graphs) }
@@ -43,23 +42,18 @@ struct StatsView: View {
 
     private func load() async {
         loading = true; defer { loading = false }
-        func fetch(_ search: String) async throws -> Anki_Stats_GraphsResponse {
-            var request = Anki_Stats_GraphsRequest(); request.days = 365; request.search = search
-            return try await library.client.runAsync { [request] in try $0.graphs(request) }
-        }
         do {
             let chosen = library.deck(deck)
-            graphs = try await fetch(chosen.map { "deck:" + quoted($0.path) } ?? "")
             // Farbe hängt am Platz des Stapels in der Liste, nicht an seiner Größe. Ab dem siebten zusammengefasst.
             let children = (chosen?.children ?? (chosen == nil ? library.decks : [])).filter { $0.total > 0 && !$0.filtered }
-            var result: [Part] = []
-            for (i, child) in children.prefix(children.count > 6 ? 5 : 6).enumerated() {
-                result.append(Part(name: child.name, color: Theme.series[i], graphs: try await fetch("deck:" + quoted(child.path))))
-            }
-            if children.count > 6 {
-                result.append(Part(name: L("Andere"), color: .gray, graphs: try await fetch("(" + children.dropFirst(5).map { "deck:" + quoted($0.path) }.joined(separator: " or ") + ")")))
-            }
-            parts = result
+            func term(_ deck: Deck) -> String { "deck:" + quoted(deck.path) }
+            var shown = children.prefix(children.count > 6 ? 5 : 6).enumerated().map { (name: $1.name, color: Theme.series[$0], search: term($1)) }
+            if children.count > 6 { shown.append((L("Andere"), .gray, "(" + children.dropFirst(5).map(term).joined(separator: " or ") + ")")) }
+            let searches = [chosen.map(term) ?? ""] + shown.map(\.search)
+            let found = try await library.core.background { try $0.figures(searches, days: 365) }
+            guard found.count == searches.count else { return }
+            graphs = found[0]
+            parts = zip(shown, found.dropFirst()).map { Part(name: $0.name, color: $0.color, graphs: $1) }
         } catch is CancellationError {} catch { library.errorMessage = error.localizedDescription }
     }
 
@@ -67,7 +61,7 @@ struct StatsView: View {
 
     private func series(_ stats: StudyStats) -> [AnswerSeries] {
         if grouping == .deck, parts.count > 1 {
-            return parts.map { part in AnswerSeries(name: part.name, color: part.color, values: StudyStats(part.graphs, days: days).buckets.map(\.total)) }
+            return parts.map { part in AnswerSeries(name: part.name, color: part.color, values: StudyStats(part.graphs.study, days: days).buckets.map(\.total)) }
         }
         return [.init(name: L("Neu gelernt"), color: Theme.new, values: stats.buckets.map(\.new)),
                 .init(name: L("Wiederholt"), color: Theme.due, values: stats.buckets.map(\.review)),
@@ -134,35 +128,35 @@ struct StatsView: View {
             .padding(20)
         }
     }
-    private func forecast(_ g: Anki_Stats_GraphsResponse) -> some View {
+    private func forecast(_ g: Figures) -> some View {
         let today = Calendar.current.startOfDay(for: .now)
         let bars = (0..<30).map { i in
             let date = Calendar.current.date(byAdding: .day, value: i, to: today)!
-            return SmallBars.Bar(label: date.formatted(.dateTime.day().month(.abbreviated)), name: i == 0 ? L("Heute") : date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)), value: Int(g.futureDue.futureDue[Int32(i)] ?? 0))
+            return SmallBars.Bar(label: date.formatted(.dateTime.day().month(.abbreviated)), name: i == 0 ? L("Heute") : date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)), value: g.study.upcoming[i] ?? 0)
         }
         return block(L("Fällig in den nächsten 30 Tagen")) { SmallBars(bars: bars, unit: (Word.card(1), Word.card(2)), marks: [0, 7, 14, 21, 28]) }
     }
-    private func stock(_ g: Anki_Stats_GraphsResponse) -> some View {
-        let c = g.cardCounts.excludingInactive
+    private func stock(_ g: Figures) -> some View {
+        let c = g.counts
         return block(L("Kartenbestand")) {
             VStack(alignment: .leading) {
-                ShareBar(parts: [(L("Neu"), Int(c.newCards), Theme.new), (Word.learning, Int(c.learn + c.relearn), Theme.learn), (L("Jung"), Int(c.young), Theme.due.opacity(0.5)),
-                                 (L("Reif"), Int(c.mature), Theme.due), (L("Pausiert"), Int(c.suspended + c.buried), .gray.opacity(0.6))], compact: true)
+                ShareBar(parts: [(L("Neu"), c.new, Theme.new), (Word.learning, c.learn + c.relearn, Theme.learn), (L("Jung"), c.young, Theme.due.opacity(0.5)),
+                                 (L("Reif"), c.mature, Theme.due), (L("Pausiert"), c.suspended + c.buried, .gray.opacity(0.6))], compact: true)
                 Spacer(minLength: 0)
             }
         }
     }
-    private func hours(_ g: Anki_Stats_GraphsResponse) -> some View {
-        let source = days == 30 ? g.hours.oneMonth : days == 90 ? g.hours.threeMonths : g.hours.oneYear
-        let bars = (0..<24).map { SmallBars.Bar(label: "\($0)", name: L("\($0) bis \($0 + 1) Uhr"), value: Int(source[safe: $0]?.total ?? 0)) }
+    private func hours(_ g: Figures) -> some View {
+        let source = days == 30 ? g.month : days == 90 ? g.quarter : g.year
+        let bars = (0..<24).map { SmallBars.Bar(label: "\($0)", name: L("\($0) bis \($0 + 1) Uhr"), value: source[safe: $0] ?? 0) }
         return block(L("Tageszeit")) { SmallBars(bars: bars, unit: (L("Antwort"), L("Antworten")), marks: [0, 6, 12, 18]) }
     }
-    private func intervals(_ g: Anki_Stats_GraphsResponse) -> some View {
+    private func intervals(_ g: Figures) -> some View {
         let limits = [(1, "1 T", L("Bis 1 Tag")), (7, "1 W", L("Bis 1 Woche")), (30, "1 M", L("Bis 1 Monat")), (90, "3 M", L("Bis 3 Monate")), (180, "6 M", L("Bis 6 Monate")), (365, "1 J", L("Bis 1 Jahr")), (Int.max, "> 1 J", L("Über 1 Jahr"))]
         var lower = 0
         let bars = limits.map { limit, label, name -> SmallBars.Bar in
             defer { lower = limit }
-            return .init(label: label, name: name, value: g.intervals.intervals.reduce(0) { Int($1.key) > lower && Int($1.key) <= limit ? $0 + Int($1.value) : $0 })
+            return .init(label: label, name: name, value: g.intervals.reduce(0) { $1.key > lower && $1.key <= limit ? $0 + $1.value : $0 })
         }
         return block(L("Abstand bis zur nächsten Wiederholung")) { SmallBars(bars: bars, unit: (Word.card(1), Word.card(2)), marks: Array(0..<7)) }
     }

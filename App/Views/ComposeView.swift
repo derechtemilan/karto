@@ -1,4 +1,3 @@
-import AnkiCore
 import SwiftUI
 
 /// Angefangene Karte. Liegt im Store, damit beim Wechseln der Seite nichts verloren geht.
@@ -13,7 +12,7 @@ struct NoteDraft: Equatable {
 /// Neue Karte als eigene Seite, damit der Agent daneben offen bleiben kann.
 struct ComposeView: View {
     @Environment(Library.self) private var library
-    @State private var type: Anki_Notetypes_Notetype?
+    @State private var type: NoteType?
     @State private var controller: FieldEditorController?
     @State private var round = 0
     @State private var added = 0
@@ -21,7 +20,7 @@ struct ComposeView: View {
     @State private var editing = false
     @AppStorage("composePreview") private var showsPreview = true
 
-    private var isCloze: Bool { type?.config.kind == .cloze }
+    private var isCloze: Bool { type?.cloze == true }
 
     var body: some View {
         @Bindable var library = library
@@ -71,11 +70,11 @@ struct ComposeView: View {
         let editor = FieldEditorController(library: library, large: true)
         editor.onChange = { library.draft.fields = $0; problem = nil; editing = true }
         controller = editor
-        let defaults = try? library.client.defaultsForAdding(.init())
-        if library.deck(library.draft.deck)?.filtered != false { library.draft.deck = defaults.map(\.deckID).flatMap { library.deck($0)?.id } ?? library.flatDecks.first { !$0.filtered }?.id ?? 1 }
+        let defaults = try? library.core.addingDefaults()
+        if library.deck(library.draft.deck)?.filtered != false { library.draft.deck = (defaults?.deck).flatMap { library.deck($0)?.id } ?? library.flatDecks.first { !$0.filtered }?.id ?? 1 }
         // Eine angefangene Karte behält ihren Typ, sonst richtet er sich nach dem Stapel.
         let known = !library.draft.isEmpty && library.noteTypes.contains { $0.id == library.draft.type }
-        choose(known ? library.draft.type : library.usualType(in: library.draft.deck) ?? defaults?.notetypeID ?? library.noteTypes.first?.id ?? 0)
+        choose(known ? library.draft.type : library.usualType(in: library.draft.deck) ?? defaults?.type ?? library.noteTypes.first?.id ?? 0)
     }
     private func choose(_ id: Int64) {
         library.draft.type = id; type = library.noteType(id); show(library.draft.fields)
@@ -88,23 +87,18 @@ struct ComposeView: View {
     }
     private func add() {
         guard let type, !library.draft.isEmpty else { return }
-        var note = Anki_Notes_Note()
+        let draft = library.draft
         do {
-            var id = Anki_Notetypes_NotetypeId(); id.ntid = type.id
-            note = try library.client.newNote(id)
-            note.fields = library.draft.fields; note.tags = library.draft.tags
-            switch try library.client.noteFieldsCheck(note).state {
+            switch try library.core.problem(in: Note(typeID: type.id, tags: draft.tags, fields: draft.fields)) {
             case .empty: problem = L("Das erste Feld ist leer"); return
-            case .missingCloze: problem = L("Es fehlt eine Lücke"); return
-            case .notetypeNotCloze: problem = L("Dieser Typ hat keine Lücken"); return
+            case .missingGap: problem = L("Es fehlt eine Lücke"); return
+            case .typeWithoutGap: problem = L("Dieser Typ hat keine Lücken"); return
             default: break
             }
         } catch { problem = error.localizedDescription; return }
-        var request = Anki_Notes_AddNoteRequest()
-        request.note = note; request.deckID = library.draft.deck
-        if library.perform(L("Hinzugefügt"), { try $0.addNote(request) }) != nil {
+        if library.change(L("Hinzugefügt"), { try $0.addNotes([NewNote(typeID: type.id, deckID: draft.deck, fields: draft.fields, tags: draft.tags)]) }) != nil {
             added += 1; editing = false
-            show(type.fields.enumerated().map { $1.config.sticky ? library.draft.fields[$0] : "" })
+            show(type.fields.enumerated().map { $1.sticky ? library.draft.fields[$0] : "" })
         }
     }
 }
@@ -114,8 +108,7 @@ extension Library {
     func usualType(in deck: Int64) -> Int64? {
         guard var path = self.deck(deck)?.path else { return nil }
         while true {
-            let cards = ((try? search("deck:" + quoted(path), sort: "noteCrt", reverse: true)) ?? []).prefix(20)
-            let counts = Dictionary(grouping: cards.compactMap { card($0).flatMap { note($0.noteID)?.typeID } }) { $0 }
+            let counts = Dictionary(grouping: (try? core.recentTypes("deck:" + quoted(path), limit: 20)) ?? []) { $0 }
             if let best = counts.max(by: { $0.value.count < $1.value.count }) { return best.key }
             guard let cut = path.range(of: "::", options: .backwards) else { return noteTypes.first { ["Einfach", "Basic"].contains($0.name) }?.id }
             path = String(path[..<cut.lowerBound])

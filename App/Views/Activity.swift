@@ -1,9 +1,8 @@
-import AnkiCore
 import SwiftUI
 
 /// Lernaktivität als Kalender: eine Spalte je Woche, fünf Stufen.
 struct Activity: View {
-    let graphs: Anki_Stats_GraphsResponse
+    let graphs: StudyGraphs
     @State private var width: CGFloat = 0
     @State private var frame = CGRect.zero
     @State private var hovered: Int?

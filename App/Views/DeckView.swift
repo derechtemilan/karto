@@ -1,11 +1,10 @@
-import AnkiCore
 import SwiftUI
 
 /// Übersicht eines Stapels: was ansteht, die Kapitel und der Weg zu allem anderen.
 struct DeckView: View {
     @Environment(Library.self) private var library
     let deckID: Int64
-    @State private var graphs: Anki_Stats_GraphsResponse?
+    @State private var graphs: StudyGraphs?
     @State private var seconds = 8.0
 
     var body: some View {
@@ -33,10 +32,9 @@ struct DeckView: View {
                 }
             }
             .task(id: "\(deckID) \(library.revision)") {
-                var request = Anki_Stats_GraphsRequest(); request.days = 365; request.search = "deck:" + quoted(deck.path)
-                graphs = try? await library.client.runAsync { [request] in try $0.graphs(request) }
-                request.days = 31; request.search = ""
-                if let all = try? await library.client.runAsync({ [request] in try $0.graphs(request) }) { seconds = StudyStats(all, days: 30).pace }
+                let search = "deck:" + quoted(deck.path)
+                graphs = try? await library.core.background { try $0.graphs(search, days: 365) }
+                if let pace = await library.pace() { seconds = pace }
             }
         }
     }
@@ -82,7 +80,7 @@ struct DeckView: View {
         if library.isArchived(deck) { return L("Im Archiv, \(deck.total.asCards)") }
         if deck.total == 0 { return L("Noch keine Karten") }
         if deck.ready > 0 { return L("\(deck.ready.asCards), etwa \(minutes.asEffort)") }
-        guard let future = graphs?.futureDue.futureDue, let next = future.filter({ $0.key > 0 && $0.value > 0 }).min(by: { $0.key < $1.key }) else { return L("Für heute geschafft") }
+        guard let future = graphs?.upcoming, let next = future.filter({ $0.key > 0 && $0.value > 0 }).min(by: { $0.key < $1.key }) else { return L("Für heute geschafft") }
         let when = next.key == 1 ? L("morgen") : L("in \(next.key) Tagen")
         return L("Für heute geschafft, \(when) \(next.value == 1 ? L("kommt") : L("kommen")) \(Int(next.value).asCards)")
     }

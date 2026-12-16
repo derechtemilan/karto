@@ -4,7 +4,7 @@ import XCTest
 @MainActor
 class SyncSettingsTests: XCTestCase {
     /// Kern eines Geräts, `nil` heißt: der übliche. Siehe `SyncSettingsKernTests`.
-    func core(for device: String) -> (any LearningCore)? { nil }
+    func core(for device: String) -> (any AppCore)? { nil }
     private struct Offline: Error {}
     /// Ein Ordner, bei dem das Hochladen eines Stands abbrechen kann.
     private struct Flaky: CloudStore {

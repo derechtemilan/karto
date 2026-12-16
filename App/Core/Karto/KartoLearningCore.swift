@@ -4,21 +4,23 @@ import KartoCore
 /// Kartos eigener Kern hinter der Schnittstelle, siehe PLAN-KERN.md. Kommt ganz ohne Ankis Kern aus.
 final class KartoLearningCore: LearningCore, @unchecked Sendable {
     let name = "karto"
-    private let engine = KartoEngine()
+    let engine = KartoEngine()
     private let lock = NSRecursiveLock()
-    private var place: CollectionPlace?
+    private(set) var place: CollectionPlace?
     /// So heißt der Stapel für zusätzliche Runden.
     var sessionName = L("Zusätzliche Runde")
 
     private func locked<T>(_ work: () throws -> T) rethrows -> T { lock.lock(); defer { lock.unlock() }; return try work() }
     /// Ruft den Kern auf und übersetzt seine Fehler in Sätze für den Nutzer.
-    private func run(_ method: String, _ input: some Encodable = Nothing()) throws { try named { try engine.run(method, input) } }
-    private func call<T: Decodable>(_ method: String, _ input: some Encodable = Nothing(), as type: T.Type = T.self) throws -> T { try named { try engine.call(method, input, as: type) } }
-    private func named<T>(_ work: () throws -> T) throws -> T {
-        do { return try locked(work) } catch let error as KartoCoreError {
+    func run(_ method: String, _ input: some Encodable = Nothing()) throws { try named { try engine.run(method, input) } }
+    func call<T: Decodable>(_ method: String, _ input: some Encodable = Nothing(), as type: T.Type = T.self) throws -> T { try named { try engine.call(method, input, as: type) } }
+    /// `free` arbeitet ohne die Sperre, für einen zweiten Kern daneben.
+    func named<T>(free: Bool = false, _ work: () throws -> T) throws -> T {
+        do { return free ? try work() : try locked(work) } catch let error as KartoCoreError {
             let text: String? = switch error.code {
             case "noCards": L("Dafür gibt es gerade keine Karten.")
             case "corrupt": L("Die Datei ist beschädigt oder kein Lernkarten-Paket.")
+            case "cancelled": L("Abgebrochen")
             case "tooNew": L("Die Datei stammt aus einer neueren Version.")
             case "clock": L("Die Datei enthält Daten aus der Zukunft. Prüfe die Uhrzeit des Geräts.")
             case "invalid": L("Das geht so nicht: \(error.message)")
@@ -27,7 +29,7 @@ final class KartoLearningCore: LearningCore, @unchecked Sendable {
             throw text.map { KartoCoreError(code: error.code, message: $0) } ?? error
         }
     }
-    private struct Nothing: Encodable {}
+    struct Nothing: Encodable {}
     private struct NewID: Decodable { let id: Int64 }
 
     // MARK: Sammlung
@@ -205,12 +207,7 @@ final class KartoLearningCore: LearningCore, @unchecked Sendable {
     func reset(_ cards: [Int64]) throws { try run("reset", ["cards": cards]) }
     func graphs(_ search: String, days: Int) throws -> StudyGraphs { 
         struct Input: Encodable { let search: String, days: Int }
-        struct Found: Decodable { let answers: [String: [Int]], milliseconds, upcoming: [String: Int], month, year: [Int] }
-        let found = try call("graphs", Input(search: search, days: days), as: Found.self)
-        func byDay<T, U>(_ values: [String: T], _ map: (T) -> U) -> [Int: U] { .init(uniqueKeysWithValues: values.compactMap { key, value in Int(key).map { ($0, map(value)) } }) }
-        func recall(_ v: [Int]) -> StudyGraphs.Recall { v.count == 2 ? .init(passed: v[0], failed: v[1]) : .init() }
-        return StudyGraphs(answers: byDay(found.answers) { (v: [Int]) -> StudyGraphs.Day in v.count == 5 ? .init(learn: v[0], relearn: v[1], young: v[2], mature: v[3], filtered: v[4]) : .init() },
-                           milliseconds: byDay(found.milliseconds) { $0 }, upcoming: byDay(found.upcoming) { $0 }, month: recall(found.month), year: recall(found.year))
+        return try call("graphs", Input(search: search, days: days), as: StoredGraphs.self).graphs
     }
 
     // MARK: Widerrufen
@@ -221,7 +218,9 @@ final class KartoLearningCore: LearningCore, @unchecked Sendable {
         let names = ["answer": L("Antwort"), "flag": L("Markierung"), "suspend": L("Aussetzen"), "bury": L("Bis morgen zurückstellen"), "restore": L("Wieder lernen"),
                      "addDeck": L("Stapel anlegen"), "renameDeck": L("Stapel umbenennen"), "removeDecks": L("Stapel löschen"), "moveDecks": L("Stapel verschieben"), "updateDeck": L("Stapel ändern"),
                      "options": L("Optionen"), "timeRules": L("Optionen"), "addNotes": L("Karten anlegen"), "deleteNotes": L("Karten löschen"), "reset": L("Lernstand zurücksetzen"),
-                     "moveCards": L("Karten verschieben"), "extra": L("Zusätzliche Runde"), "searchDeck": L("Zusätzliche Runde"), "config": L("Einstellung")]
+                     "moveCards": L("Karten verschieben"), "extra": L("Zusätzliche Runde"), "searchDeck": L("Zusätzliche Runde"), "config": L("Einstellung"),
+                     "createNotes": L("Karten anlegen"), "updateNotes": L("Karte bearbeiten"), "tags": L("Tags ändern"), "setDue": L("Fälligkeit setzen"), "occlusion": L("Bild abdecken"),
+                     "refill": L("Neu aufbauen"), "empty": L("Leeren"), "typeSave": L("Notiztyp ändern"), "typeAdd": L("Notiztyp anlegen"), "typeRemove": L("Notiztyp löschen"), "import": L("Importieren")]
         func name(_ key: String?) -> String { key.map { names[$0] ?? $0 } ?? "" }
         return (name(steps["undo"]), name(steps["redo"]))
     }
@@ -241,7 +240,7 @@ private struct StoredCard: Decodable {
     var card: Card { Card(id: id, noteID: note, deckID: deck, homeDeckID: home, ordinal: ord, modified: modified, kind: type, queue: queue, due: due, homeDue: homeDue, interval: interval, reps: reps, lapses: lapses, flags: flags) }
 }
 
-private struct StoredRendering: Decodable {
+struct StoredRendering: Decodable {
     struct Sound: Decodable { struct Speech: Decodable { let text, lang: String, speed: Float? }; let file: String?, tts: Speech?
         var sound: RenderedCard.Sound { tts.map { .speech(text: $0.text, language: $0.lang, speed: $0.speed ?? 1) } ?? .file(file ?? "") } }
     let question, answer, css: String, ord: Int, questionAudio, answerAudio: [Sound], expected: String?
@@ -257,6 +256,16 @@ private struct StoredRendering: Decodable {
         }
     }
     var card: RenderedCard { RenderedCard(question: Self.worded(question), answer: Self.worded(answer), css: css, ordinal: ord, questionAudio: questionAudio.map(\.sound), answerAudio: answerAudio.map(\.sound), expected: expected) }
+}
+
+struct StoredGraphs: Decodable {
+    let answers: [String: [Int]], milliseconds, upcoming: [String: Int], month, year: [Int]
+    var graphs: StudyGraphs {
+        func byDay<T, U>(_ values: [String: T], _ map: (T) -> U) -> [Int: U] { .init(uniqueKeysWithValues: values.compactMap { key, value in Int(key).map { ($0, map(value)) } }) }
+        func recall(_ v: [Int]) -> StudyGraphs.Recall { v.count == 2 ? .init(passed: v[0], failed: v[1]) : .init() }
+        return StudyGraphs(answers: byDay(answers) { (v: [Int]) -> StudyGraphs.Day in v.count == 5 ? .init(learn: v[0], relearn: v[1], young: v[2], mature: v[3], filtered: v[4]) : .init() },
+                           milliseconds: byDay(milliseconds) { $0 }, upcoming: byDay(upcoming) { $0 }, month: recall(month), year: recall(year))
+    }
 }
 
 private struct StoredPresets: Decodable {
