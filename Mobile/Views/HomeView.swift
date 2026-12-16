@@ -14,7 +14,7 @@ struct HomeView: View {
         TabView(selection: $page) {
             Tab(value: .learn) { LearnView() } label: { TabLabel(L("Lernen"), .today, page == .learn) }
             Tab(value: .stats) { StatsPage() } label: { TabLabel(L("Statistik"), .pie, page == .stats) }
-            Tab(value: .profile) { ProfileView() } label: { TabLabel(L("Konto"), .user, page == .profile) }
+            Tab(value: .profile) { ProfileView() } label: { TabLabel(L("Einstellungen"), .settings, page == .profile) }
         }
         .fullScreenCover(isPresented: Binding { library.session != nil } set: { if !$0 { library.session?.end() } }) { StudyHost().scrollIndicators(.hidden) }
         .sheet(item: $flow.file) { file in ImportSheet(file: file).scrollIndicators(.hidden).onDisappear { flow.drop(file) } }

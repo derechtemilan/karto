@@ -84,8 +84,8 @@ struct ProfileView: View {
                         .frame(maxWidth: .infinity).padding(.top, 28).padding(.bottom, 12).accessibilityHidden(true)
                 }
             }
-            .safeAreaBar(edge: .top) { Header(L("Konto")) }
-            .navigationTitle("Konto").toolbarVisibility(.hidden, for: .navigationBar)
+            .safeAreaBar(edge: .top) { Header(L("Einstellungen")) }
+            .navigationTitle("Einstellungen").toolbarVisibility(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Fertig") { typing = false } }
             }
