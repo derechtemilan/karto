@@ -81,7 +81,7 @@ Write cards in Karto for Mac, or open existing packages on your iPhone. Karto is
 
 ## Vor dem Einreichen
 
-- [ ] Google-Anmeldung: ausblenden oder „Mit Apple anmelden“ ergänzen (Richtlinie 4.8)
+- [ ] Google-Anmeldung: bleibt vorerst (Milan, 16.12.2026). Vor dem Einreichen ausblenden oder „Mit Apple anmelden“ ergänzen (Richtlinie 4.8)
 - [ ] Löschen mit einem Wegwerfkonto einmal echt erproben
 - [ ] Datenschutzseite: iPhone-App und Löschen in der App ergänzen, beide Sprachen
 - [ ] Bilder für 6,9 Zoll, Deutsch und Englisch
