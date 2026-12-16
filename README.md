@@ -64,7 +64,7 @@ Icons: `scripts/import-icons.py` übernimmt MingCute-Symbole.
 
 Tests: `xcodebuild test -project Karto.xcodeproj -scheme Karto`, für das iPhone `-scheme KartoMobile` mit einem Simulator als Ziel, und `swift test` in `Packages/AnkiCore`.
 
-Veröffentlichen: `./scripts/publish.sh 1.1 "- Neue Ablage"` setzt die Version, baut und notarisiert die DMG und stellt sie als Release auf GitHub. Karto sucht dort einmal am Tag und über „Nach Updates suchen“ im Profilmenü. Seit 1.2.1 lädt es ein gefundenes Update von selbst und zeigt über dem Profil ein Banner, ein Klick startet neu. Eingesetzt wird nur, was mit demselben Developer-ID-Zertifikat signiert ist.
+Veröffentlichen: `./scripts/publish.sh 1.1 "- Neue Ablage"` setzt die Version, baut und notarisiert die DMG und stellt sie als Release auf GitHub. Karto sucht dort bei jedem Start und danach jede Stunde und über „Nach Updates suchen“ im Profilmenü. Seit 1.2.1 lädt es ein gefundenes Update von selbst und zeigt über dem Profil ein Banner, ein Klick startet neu. Eingesetzt wird nur, was mit demselben Developer-ID-Zertifikat signiert ist.
 
 Texte: Der deutsche Text ist der Schlüssel, die Übersetzung steht in `App/Resources/Localizable.xcstrings`. Neue Texte brauchen dort einen englischen Eintrag, im Code stehen sie in `L("…")`, wenn sie als String weitergereicht werden.
 

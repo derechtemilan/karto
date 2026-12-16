@@ -32,4 +32,37 @@ final class UpdaterTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: root.appending(path: "Karto Alt.app/version"), encoding: .utf8), "neu")
         XCTAssertFalse(FileManager.default.fileExists(atPath: stage.path))
     }
+
+    /// Karto sucht bei jedem Start, auch wenn es eben erst gesucht hat. Ein missglückter Download wird beim nächsten Mal wiederholt.
+    @MainActor func testLooksAtEveryStart() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let feed = root.appending(path: "neu.json")
+        setenv("KARTO_UPDATES", feed.absoluteString, 1)
+        defer { unsetenv("KARTO_UPDATES"); try? FileManager.default.removeItem(at: root) }
+        func offer(_ version: String) throws {
+            let file = root.appending(path: "fehlt.dmg").absoluteString
+            try Data(#"{"tag_name":"v\#(version)","body":"","assets":[{"name":"Karto.dmg","browser_download_url":"\#(file)"}]}"#.utf8).write(to: feed)
+        }
+        func wait(_ what: String, _ done: () -> Bool) async throws {
+            for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(25)) }
+            XCTAssertTrue(done(), what)
+        }
+        let library = try Library(root: root.appending(path: "Karto")), updater = Updater()
+        try offer("0.0.1")
+        updater.start(library)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(updater.phase, .idle, "Nichts Neues")
+        try offer("999.0")
+        updater.lookAgain()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(updater.phase, .idle, "Innerhalb der Stunde bleibt es ruhig")
+        updater.start(library)
+        try await wait("Gefunden, aber nicht geladen") { if case .found = updater.phase { true } else { false } }
+        updater.start(library)
+        if case .loading = updater.phase {} else { XCTFail("Versucht es noch einmal") }
+        try await wait("Bleibt gefunden") { if case .found = updater.phase { true } else { false } }
+        XCTAssertNil(library.errorMessage, "Still heißt: keine Fehlermeldung")
+        XCTAssertNil(library.sheet)
+    }
 }
