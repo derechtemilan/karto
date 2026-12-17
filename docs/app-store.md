@@ -72,6 +72,7 @@ Write cards in Karto for Mac, or open existing packages on your iPhone. Karto is
 | --- | --- |
 | Kategorie | Bildung, zweite: Produktivität |
 | Preis | Kostenlos |
+| Website (Marketing-URL) | https://hellokarto.app, englisch https://hellokarto.app/en |
 | Support | https://hellokarto.app/support, englisch /en/support |
 | Datenschutz | https://hellokarto.app/datenschutz, englisch /en/privacy |
 | Copyright | 2026 Milan Berger |

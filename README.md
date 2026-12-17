@@ -2,7 +2,9 @@
 
 Offene, native Lernkarten-App für Mac und iPhone – voll kompatibel mit Anki-Dateien (`.apkg` und `.colpkg`). SwiftUI-Oberfläche auf unserem eigenen, schnellen Open-Source-Lernkern [KartoCore](https://github.com/derechtemilan/KartoCore) (Rust, MIT).
 
-[Website](https://hellokarto.app) | [Open Source & Benchmarks](https://hellokarto.app/open-source) | [Neueste Version laden](https://github.com/derechtemilan/karto/releases/latest)
+[Website](https://hellokarto.app) | [Download](https://hellokarto.app/download) | [Vergleich mit Anki](https://hellokarto.app/karto-vs-anki) | [KI-Agent](https://hellokarto.app/ki-agent) | [Open Source und Benchmarks](https://hellokarto.app/open-source) | [Release auf GitHub](https://github.com/derechtemilan/karto/releases/latest)
+
+English: [Website](https://hellokarto.app/en) | [Download](https://hellokarto.app/en/download) | [Karto vs Anki](https://hellokarto.app/en/karto-vs-anki) | [AI agent](https://hellokarto.app/en/ai-agent) | [Open source](https://hellokarto.app/en/open-source)
 
 ![Heute mit Agent](docs/heute.png)
 
@@ -14,7 +16,7 @@ Karto läuft auf [KartoCore](https://github.com/derechtemilan/KartoCore) – uns
 
 - **Schnell, auch bei 50.000 Karten:** Auf dem Mac prüft KartoCore die Datenbank in 379 ms, exportiert Pakete mit Lernstand in 252 ms, importiert 10.000 CSV-Zeilen in 65 ms und berechnet die komplette Analyse in 23 ms. Auf dem iPhone lädt er Stapel rund 9× schneller und bewertet rund 6× schneller; die Statistik braucht 85 statt 188 MB Speicher.
 - **Direkter Sync ohne Server:** Sammlungen werden direkt Datei gegen Datei über dein eigenes iCloud oder Google Drive zusammengeführt.
-- **Volle Dateikompatibilität:** FSRS, `.apkg`, `.colpkg`, Notiztypen, Lücken, Formeln und Bild abdecken funktionieren direkt ohne Umwandlung. Alle Details und Messreihen stehen in `docs/messungen/`.
+- **Volle Dateikompatibilität:** FSRS, `.apkg`, `.colpkg`, Notiztypen, Lücken, Formeln und Bild abdecken funktionieren direkt ohne Umwandlung. Alle Details und Messreihen stehen in `docs/messungen/` und auf [hellokarto.app/open-source](https://hellokarto.app/open-source).
 
 ## Aufbau
 
@@ -27,8 +29,8 @@ Links stehen die Stapel wie ein Chatverlauf, ein Klick zeigt die Übersicht des 
 - Editor mit Lücken, Formeln und Medien, dazu Bild abdecken
 - Import von `.apkg`, `.colpkg` und CSV, Export als `.apkg`, `.colpkg` und Text
 - Statistik, Stapeloptionen, Notiztypen, zusätzliche Lernrunden, Datenbankprüfung und -reparatur
-- Agent über lokal installierte Programme mit eigenem Login: Claude, Gemini über Antigravity, Grok Build und Codex. Antworten laufen live mit, Text, PDF und Bilder lassen sich anhängen. Änderungen an der offenen Karte gelten sofort und lassen sich zurücknehmen, alles andere wartet auf die Freigabe.
-- Bestehende Anki-Sammlungen übernehmen, mit Lernstand, Statistik und Einstellungen
+- Agent über lokal installierte Programme mit eigenem Login: Claude, Gemini über Antigravity, Grok Build und Codex. Antworten laufen live mit, Text, PDF und Bilder lassen sich anhängen. Änderungen an der offenen Karte gelten sofort und lassen sich zurücknehmen, alles andere wartet auf die Freigabe. Siehe [KI-Agent](https://hellokarto.app/ki-agent).
+- Bestehende Anki-Sammlungen übernehmen, mit Lernstand, Statistik und Einstellungen. [Vergleich mit Anki](https://hellokarto.app/karto-vs-anki)
 - Prüfungstermin je Stapel: verteilt neue Karten auf die Tage und plant eine Schlussrunde
 - Lernzeit mit Pause. Angefangene Zeit bleibt beim Verlassen stehen
 - Mehrere Stapel markieren (⇧ oder ⌘) und zusammen verschieben, archivieren, löschen oder einem Profil zuweisen
@@ -69,7 +71,7 @@ Icons: `scripts/import-icons.py` übernimmt MingCute-Symbole.
 
 Tests: `xcodebuild test -project Karto.xcodeproj -scheme Karto` (mit `TEST_RUNNER_KARTO_KERN=karto` gegen KartoCore), für das iPhone `-scheme KartoMobile` mit einem Simulator als Ziel.
 
-Veröffentlichen: `./scripts/publish.sh 1.1 "- Neue Ablage"` setzt die Version, baut und notarisiert die DMG und stellt sie als Release auf GitHub. Karto sucht dort bei jedem Start und danach jede Stunde und über „Nach Updates suchen“ im Profilmenü. Gefundene Updates lädt es von selbst und zeigt über dem Profil ein Banner, ein Klick startet neu. Eingesetzt wird nur, was mit demselben Developer-ID-Zertifikat signiert ist.
+Veröffentlichen: `./scripts/publish.sh 1.1 "- Neue Ablage"` setzt die Version, baut und notarisiert die DMG und stellt sie als Release auf GitHub. Karto sucht dort bei jedem Start und danach jede Stunde und über „Nach Updates suchen“ im Profilmenü. Gefundene Updates lädt es von selbst und zeigt über dem Profil ein Banner, ein Klick startet neu. Eingesetzt wird nur, was mit demselben Developer-ID-Zertifikat signiert ist. Die Seite zum Laden ist [hellokarto.app/download](https://hellokarto.app/download).
 
 Texte: Der deutsche Text ist der Schlüssel, die Übersetzung steht in `App/Resources/Localizable.xcstrings`. Neue Texte brauchen dort einen englischen Eintrag, im Code stehen sie in `L("…")`, wenn sie als String weitergereicht werden.
 
