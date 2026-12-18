@@ -1,7 +1,7 @@
 import Foundation
 import KartoCore
 
-/// Kartos eigener Kern hinter der Schnittstelle, siehe PLAN-KERN.md. Kommt ganz ohne Ankis Kern aus.
+/// Kartos eigener Kern hinter der Schnittstelle. Kommt ganz ohne Ankis Kern aus.
 final class KartoLearningCore: LearningCore, @unchecked Sendable {
     let name = "karto"
     let engine = KartoEngine()

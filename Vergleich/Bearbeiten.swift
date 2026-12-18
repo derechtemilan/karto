@@ -3,7 +3,7 @@ import AnkiCore
 import Foundation
 import XCTest
 
-/// Bearbeiten, Dateien, Zahlen und Wartung mit beiden Kernen, siehe PLAN-KERN-MAC.md. Läuft wie `Umfang` nur auf Wunsch.
+/// Bearbeiten, Dateien, Zahlen und Wartung mit beiden Kernen. Läuft wie `Umfang` nur auf Wunsch.
 extension Umfang {
     private func scheme(_ side: Side) throws -> Int64 { try SQLiteFile(side.place.file, readOnly: true).rows("select scm from col").first?.first?.flatMap { $0 } ?? 0 }
     /// Steuerzeichen fallen beim Sichern weg. Karto sieht sie schon bei der Suche nach Doppelten nicht mehr, Anki erst danach.

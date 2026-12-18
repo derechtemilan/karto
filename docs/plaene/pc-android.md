@@ -1,6 +1,6 @@
 # Karto für PC und Android: Plan
 
-Stand 18.12.2026. Noch nichts umgesetzt, gebaut wird nach Freigabe. Dieser Plan löst [PLAN-WINDOWS-LINUX.md](PLAN-WINDOWS-LINUX.md) ab. Gestaltung nach den Regeln in [PLAN.md](PLAN.md).
+Stand 18.12.2026. Noch nichts umgesetzt, gebaut wird nach Freigabe. Dieser Plan löst [windows-linux.md](windows-linux.md) ab. Gestaltung nach den Regeln in [PLAN.md](https://github.com/derechtemilan/karto/blob/0b1339c/PLAN.md).
 
 ## Ziel
 
