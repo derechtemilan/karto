@@ -1,5 +1,7 @@
 # Karto für Windows und Linux: Plan
 
+> Abgelöst durch [pc-android.md](pc-android.md) (18.12.2026). Bleibt als Nachschlagewerk für Linux.
+
 Stand 16.12.2026. Noch nichts umgesetzt, gebaut wird nach Freigabe. Aktualisiert für `KartoCore` als gemeinsamen Kern (siehe [PLAN-KERN-MAC.md](https://github.com/derechtemilan/karto/blob/0b1339c/PLAN-KERN-MAC.md)). Gestaltung nach den Regeln in [PLAN.md](https://github.com/derechtemilan/karto/blob/0b1339c/PLAN.md).
 
 ## Ziel
