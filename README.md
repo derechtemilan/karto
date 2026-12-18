@@ -6,7 +6,7 @@ Open-source, native flashcard app for Mac and iPhone, fully compatible with Anki
 
 [Website](https://hellokarto.app/en) | [Download for Mac](https://hellokarto.app/en/download) | [Karto vs. Anki](https://hellokarto.app/en/karto-vs-anki) | [AI agent](https://hellokarto.app/en/ai-agent) | [Open source and benchmarks](https://hellokarto.app/en/open-source)
 
-For Macs with Apple silicon, macOS 15 or later. Free, no account needed. The iPhone app is still in the works.
+For Macs with Apple silicon, macOS 15 or later. Free, no account needed. The iPhone app is in beta: [join on TestFlight](https://testflight.apple.com/join/kaYXAeXu) (iOS 26 or later).
 
 ![A microeconomics deck in Karto with an exam in 12 days. On the right, the agent answers a question and names the page in the slides.](docs/deck-en.png)
 

@@ -1,6 +1,6 @@
 # Mac: KartoCore mit Bearbeiten, Export, Statistik und Prüfung
 
-Gemessen am 16.12.2026 am Mac (M2 Pro) auf Basis von `PLAN-KERN-MAC.md`. `KartoCore` (`mac`, Commit `f38c13b`, 460 Rust-Tests bestanden) deckt jetzt auch den vollen Mac-Umfang ab: Notizen, Tags, Notiztypen, Medien, Bild abdecken, CSV, `.apkg`/Text-Export, volle Statistik, Optimieren, Datenbankprüfung und -reparatur, Momentaufnahme, Fortschritt und Abbrechen.
+Gemessen am 16.12.2026 am Mac (M2 Pro) auf Basis von [PLAN-KERN-MAC.md](https://github.com/derechtemilan/karto/blob/0b1339c/PLAN-KERN-MAC.md). `KartoCore` (`mac`, Commit `f38c13b`, 460 Rust-Tests bestanden) deckt jetzt auch den vollen Mac-Umfang ab: Notizen, Tags, Notiztypen, Medien, Bild abdecken, CSV, `.apkg`/Text-Export, volle Statistik, Optimieren, Datenbankprüfung und -reparatur, Momentaufnahme, Fortschritt und Abbrechen.
 
 Die Mac-App spricht nur noch über `App/Core/EditingCore.swift` mit dem Kern. Dahinter stehen `AnkiEditing.swift` und `KartoEditing.swift`. Die Testapp „Karto Kern“ (`KartoKernMac`, Kennung `app.karto.kern.mac`) enthält keinen Code von Anki (27 MB statt 145 MB), Sync und Updates sind dort aus. Die veröffentlichte Mac-App bleibt bis nach dem Probebetrieb unverändert auf Ankis Kern.
 

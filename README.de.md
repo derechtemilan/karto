@@ -6,7 +6,7 @@ Offene, native Karteikarten-App für Mac und iPhone – voll kompatibel mit Anki
 
 [Website](https://hellokarto.app) | [Download für Mac](https://hellokarto.app/download) | [Karto vs. Anki](https://hellokarto.app/karto-vs-anki) | [KI-Agent](https://hellokarto.app/ki-agent) | [Open Source und Benchmarks](https://hellokarto.app/open-source)
 
-Für Macs mit Apple Chip ab macOS 15, kostenlos und ohne Konto. Die iPhone-App ist noch in Arbeit.
+Für Macs mit Apple Chip ab macOS 15, kostenlos und ohne Konto. Die iPhone-App gibt es als Beta: [über TestFlight laden](https://testflight.apple.com/join/kaYXAeXu) (ab iOS 26).
 
 ![Heute mit Agent](docs/heute.png)
 

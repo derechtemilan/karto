@@ -114,7 +114,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: App/Karto.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-  # Testfassung für den Mac mit Kartos eigenem Kern, siehe PLAN-KERN-MAC.md. Eigene Kennung und Sammlung, kein Sync, keine Updates.
+  # Testfassung für den Mac mit Kartos eigenem Kern. Eigene Kennung und Sammlung, kein Sync, keine Updates.
   KartoKernMac:
     type: application
     platform: macOS
@@ -192,7 +192,7 @@ targets:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KARTO_KERN"
         PRODUCT_BUNDLE_IDENTIFIER: $(KARTO_ID)
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-  # Testfassung neben der echten App, siehe PLAN-KERN.md. Oranges Icon, eigene Kennung und Sammlung, ohne Widgets. Sync nur gegen einen Testordner.
+  # Testfassung neben der echten App. Oranges Icon, eigene Kennung und Sammlung, ohne Widgets. Sync nur gegen einen Testordner.
   KartoKern:
     templates: [Phone]
     sources:

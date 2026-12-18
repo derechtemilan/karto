@@ -1,6 +1,6 @@
 # Interaktiv lernen mit KI: Plan
 
-Stand 16.12.2026. Etappe 1 und 3 sind umgesetzt und veröffentlicht, Etappe 2, 4 und 5 warten auf Freigabe. Gestaltung nach den Regeln in [PLAN.md](PLAN.md).
+Stand 16.12.2026. Etappe 1 und 3 sind umgesetzt und veröffentlicht, Etappe 2, 4 und 5 warten auf Freigabe. Gestaltung nach den Regeln in [PLAN.md](https://github.com/derechtemilan/karto/blob/0b1339c/PLAN.md).
 
 ## Ziel
 
