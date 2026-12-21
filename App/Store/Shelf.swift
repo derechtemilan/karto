@@ -6,7 +6,7 @@ import SwiftUI
 struct ShelfFile: Codable, Identifiable, Equatable {
     let id: UUID
     /// Kurze Nummer, mit der der Agent die Datei in Quellen nennt. Wird nie neu vergeben.
-    let nr: Int
+    var nr: Int
     var deck: Int64
     let name: String
     let pages: Int
@@ -31,6 +31,10 @@ final class Shelf {
 
     private var index = Index()
     var files: [ShelfFile] { index.files }
+    var linked: [ShelfFile] = []
+    @ObservationIgnored var onAdd: ((ShelfFile) -> Void)?
+    @ObservationIgnored var linkedURL: ((ShelfFile) -> URL?)?
+    @ObservationIgnored var linkedPages: ((ShelfFile) -> [String])?
     /// Dateien, deren Text gerade gelesen wird.
     private(set) var reading: [Reading] = []
     @ObservationIgnored let folder: URL
@@ -44,10 +48,11 @@ final class Shelf {
         if let saved = try? JSONDecoder().decode(Index.self, from: data) { index = saved } else { broken = true }
     }
 
-    func file(nr: Int) -> ShelfFile? { files.first { $0.nr == nr } }
-    func original(_ file: ShelfFile) -> URL { place(file.id).appending(path: "original.\(file.ext)") }
+    func file(nr: Int) -> ShelfFile? { files.first { $0.nr == nr } ?? linked.first { $0.nr == nr } }
+    func original(_ file: ShelfFile) -> URL { linkedURL?(file) ?? place(file.id).appending(path: "original.\(file.ext)") }
     private func place(_ id: UUID) -> URL { folder.appending(path: id.uuidString) }
     func pages(of file: ShelfFile) -> [String] {
+        if linked.contains(where: { $0.id == file.id }) { return linkedPages?(file) ?? [] }
         if let known = texts[file.id] { return known }
         let found = (try? Data(contentsOf: place(file.id).appending(path: "text.json"))).flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
         texts[file.id] = found
@@ -77,6 +82,7 @@ final class Shelf {
             next.next += 1; next.files.append(file)
             try save(next)
             texts[id] = pages
+            onAdd?(file)
             return file
         } catch {
             try? FileManager.default.removeItem(at: target)
@@ -277,7 +283,11 @@ extension Library {
         case .stats, .settings, .options: return ([], false)
         }
     }
-    func hasShelf(_ focus: AgentFocus) -> Bool { !shelf.files.isEmpty && !shelfFiles(for: focus).files.isEmpty }
+    private func linkedFiles(_ focus: AgentFocus) -> [ShelfFile] {
+        guard let id = pipDeck(focus), let connection = pip.connection(id) else { return [] }
+        return shelf.linked.filter { $0.deck == connection.owner }
+    }
+    func hasShelf(_ focus: AgentFocus) -> Bool { !linkedFiles(focus).isEmpty || (!shelf.files.isEmpty && !shelfFiles(for: focus).files.isEmpty) }
 
     /// Passende Seiten zu einem Auftrag. Bei einer offenen Karte zählt auch ihr Inhalt, sonst sagt „Erkläre das“ zu wenig.
     func shelfPick(_ text: String, focus: AgentFocus) async -> ShelfPick {
@@ -289,6 +299,6 @@ extension Library {
         case .deck(let id): context = (deck(id)?.name ?? "")
         default: break
         }
-        return await shelf.pick(text, context: context, from: files, all: all)
+        return await shelf.pick(text, context: context, from: files + linkedFiles(focus), all: all)
     }
 }

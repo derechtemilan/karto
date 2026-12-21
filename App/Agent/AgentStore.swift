@@ -51,6 +51,7 @@ struct AgentEntry: Codable, Identifiable {
     var model = ""
     /// Fehlt bei älteren Chats.
     var provider: String?
+    var workspace: Int64?
     var changes: Changeset?
     /// Nur diese Notizen darf der Vorschlag ändern.
     var allowed = Set<Int64>()
@@ -89,12 +90,17 @@ final class AgentStore {
     private(set) var checking = false
     private(set) var usage: [String: Usage] = [:]
     /// Modellauswahl offen, samt Platz des Knopfs.
-    enum Popup { case model, usage }
+    enum Popup: Hashable {
+        case model, usage, pipModel
+        case pipUsage(Provider, AgentModel)
+    }
+    @ObservationIgnored var pipSelection: Binding<String>?
     /// Offenes Fenster über der Zeile mit dem Modell.
     var popup: Popup? { didSet { watchPopup() } }
     @ObservationIgnored var popupFrame = CGRect.zero
     @ObservationIgnored private var popupMonitor: Any?
     private func watchPopup() {
+        if popup != .pipModel { pipSelection = nil }
         if popup == nil, let monitor = popupMonitor { NSEvent.removeMonitor(monitor); popupMonitor = nil; popupFrame = .zero }
         guard popup != nil, popupMonitor == nil else { return }
         Tips.shared.clear()
@@ -174,7 +180,7 @@ final class AgentStore {
         }
     }
     func refreshUsage(_ provider: Provider) async { if let fresh = await AgentRunner.usage(of: provider) { keep(fresh, for: provider) } }
-    private func keep(_ fresh: Usage, for provider: Provider) {
+    func keep(_ fresh: Usage, for provider: Provider) {
         usage[provider.id] = fresh
         defaults.set(try? JSONEncoder().encode(usage), forKey: "agentUsage")
     }
@@ -275,7 +281,7 @@ final class AgentStore {
 
         let runner = AgentRunner()
         self.runner = runner
-        var entry = AgentEntry(role: .agent, text: "", model: model.name, provider: provider.id, allowed: context.notes)
+        var entry = AgentEntry(role: .agent, text: "", model: model.name, provider: provider.id, workspace: library.pipDeck(focus), allowed: context.notes)
         do {
             let output = try await runner.run(provider, request) { [weak self] json in
                 self?.live = PartialAnswer.message(in: json) ?? ""
@@ -459,7 +465,7 @@ final class AgentStore {
 
 extension Library {
     /// Sichert zuerst und fasst dann alle Änderungen zu einem Widerrufen-Schritt zusammen.
-    func apply(_ changes: Changeset, allowed: Set<Int64>) throws {
+    func apply(_ changes: Changeset, allowed: Set<Int64>, organization: [PipMove] = [], archiveWhenEmpty: [Deck] = []) throws {
         func note(_ id: String) throws -> Int64 {
             guard let value = Int64(id), allowed.contains(value) else { throw AgentError.failed(L("Der Vorschlag betrifft eine unbekannte Notiz")) }
             return value
@@ -497,6 +503,47 @@ extension Library {
             for (path, items) in Dictionary(grouping: moves, by: \.1) {
                 let target = try deck(path)
                 try core.move(cards: core.cards(of: items.map(\.0)), to: target)
+                try core.mergeStep(step)
+            }
+            for (path, items) in Dictionary(grouping: organization.filter { !$0.isDeck }, by: \.to) {
+                try core.move(cards: items.map(\.number), to: deck(path))
+                try core.mergeStep(step)
+            }
+            var archive = archiveRoot?.path
+            func archiveEmpty(_ id: Int64, path: String, required: Bool) throws {
+                guard try core.search("deck:" + quoted(path), sort: nil, reverse: false).isEmpty,
+                      try !core.deckPaths().contains(where: { $0.hasPrefix(path + "::") }) else {
+                    if !required { return }
+                    throw AgentError.failed(L("Die Stapelstruktur hat sich geändert. Bitte erneut prüfen."))
+                }
+                if archive == nil {
+                    var name = L("Archiv"), suffix = 2
+                    while deckIDs.keys.contains(where: { $0.lowercased() == name.lowercased() }) {
+                        name = L("Archiv \(suffix)")
+                        suffix += 1
+                    }
+                    let id = try deck(name)
+                    try core.setValue(Self.archiveKey, Data(String(id).utf8), undoable: true)
+                    try core.mergeStep(step)
+                    archive = name
+                }
+                guard let archive else { throw AgentError.failed(L("Der Zielstapel wurde geändert.")) }
+                try core.renameDeck(id, to: archive + "::" + path)
+                try core.mergeStep(step)
+            }
+            for item in organization where item.mergeCards != nil {
+                if let ids = item.mergeCards, !ids.isEmpty {
+                    try core.move(cards: ids, to: deck(item.to))
+                    try core.mergeStep(step)
+                }
+                try archiveEmpty(item.number, path: item.from, required: true)
+            }
+            for source in archiveWhenEmpty {
+                try archiveEmpty(source.id, path: source.path, required: false)
+            }
+            for item in organization where item.isDeck && item.mergeCards == nil {
+                _ = try deck(item.to.components(separatedBy: "::").dropLast().joined(separator: "::"))
+                try core.renameDeck(item.number, to: item.to)
                 try core.mergeStep(step)
             }
             if !deletes.isEmpty { try core.removeNotes(deletes) }

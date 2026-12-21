@@ -30,6 +30,7 @@ struct ModalLayer: View {
         ZStack {
             if let sheet = library.sheet {
                 panel(close: { library.sheet = nil }) { SheetContent(sheet: sheet).id(sheet.id) }
+                    .disabled(library.confirmation != nil || library.question != nil || library.errorMessage != nil)
             }
             if let question = library.question {
                 panel(close: { library.question = nil }) { QuestionView(question: question) }

@@ -3,11 +3,15 @@ import Foundation
 /// Wo Karto seine Daten ablegt.
 enum Home {
     static var folder: URL {
+        #if KARTO_PIP
+        return .applicationSupportDirectory.appending(path: "Karto Pip")
+        #else
         if let own = ProcessInfo.processInfo.environment["KARTO_HOME"] { return URL(filePath: own) }
         #if os(macOS) && KARTO_TESTFASSUNG
         return .applicationSupportDirectory.appending(path: "Karto Kern")
         #else
         return .applicationSupportDirectory.appending(path: "Karto")
+        #endif
         #endif
     }
 

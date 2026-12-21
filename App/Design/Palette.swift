@@ -28,6 +28,7 @@ enum Theme {
     static let field = Color("Field", bundle: .karto), fieldShadow = tone(0.06, 0)
     /// Senden, der eine farbige Knopf des Agenten. Weiße Schrift bleibt darauf lesbar.
     static let send = Color("Send", bundle: .karto)
+    static let pipBlue = Color(red: 0.02, green: 0.55, blue: 0.95)
     static let danger = Color("Danger", bundle: .karto)
     /// Feste Reihenfolge für Stapel in Diagrammen. Auf Unterscheidbarkeit geprüft, auch bei Farbfehlsichtigkeit.
     static let series = [new, learn, due, Color("Data4", bundle: .karto), Color("Data5", bundle: .karto), Color("Data6", bundle: .karto)]
@@ -70,7 +71,7 @@ enum Glyph: String {
     case send = "corner_down_left", mic, stop, retry = "refresh_anticlockwise_1", copy = "documents", attach = "attachment_2", file, chat = "chat_1"
     case makeCards = "card_add"
     case edit = "pencil", delete = "delete_3", undo = "corner_up_left", move = "transfer", split = "scissors", bulb = "bulb_2", broom
-    case deck = "book_6", newDeck = "new_folder", tag, flag = "flag_3", pause, volume, play
+    case deck = "book_6", newDeck = "new_folder", folder, tag, flag = "flag_3", pause, volume, play
     case filter = "filter_2", sort = "sort_descending", eye = "eye_2", link = "external_link"
     case noteTypes = "classify", picture = "pic_2", box, history = "history_anticlockwise", time, streak = "lightning", flash, brain, target
     case palette, calendar, storage, user = "user_3", sun, moon, warning = "alert", done = "check_circle", empty = "round", inbox, archive = "box_2"

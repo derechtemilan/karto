@@ -16,3 +16,4 @@ Packages/KartoCore/Frameworks/
 Mobile/Kern/Info.plist
 AppStore/
 App/Kern/Info.plist
+App/Kern/Pip.plist
