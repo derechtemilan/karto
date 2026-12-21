@@ -21,8 +21,16 @@ struct ShelfSection: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Ablage").font(.system(size: 14, weight: .medium))
+                if let folder = library.pip.connection(deck.id)?.folder {
+                    HStack(spacing: 5) {
+                        Image(systemName: "link").font(.system(size: 11, weight: .medium))
+                        Text(folder.url.lastPathComponent).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
+                    }
+                    .foregroundStyle(.secondary).layoutPriority(-1).help(folder.url.path(percentEncoded: false))
+                }
                 Spacer()
                 if !files.isEmpty { IconButton(.makeCards, L("Karten aus allen Dokumenten erstellen")) { createFromAll() } }
+                PipFolderButton(deck: deck.id)
                 IconButton(.add, L("Datei ablegen")) { library.pickForShelf(deck: deck.id) }
             }
             if files.isEmpty, reading.isEmpty {

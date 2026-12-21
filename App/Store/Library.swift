@@ -23,6 +23,9 @@ enum Sheet: Identifiable {
     case customStudy(Int64)
     case exam(Int64)
     case shelf(file: Int, page: Int)
+    case folder(Int64)
+    case pip(Int64)
+    case pipCard(UUID, Int)
     case noteTypes(Int64? = nil)
     case occlusion(deck: Int64?)
     case newDeck(parent: Int64?)
@@ -122,6 +125,7 @@ final class Library {
     }
     let agent: AgentStore
     let shelf: Shelf
+    let pip: PipStore
     #else
     /// true, solange ein Menü oder Blatt über der Karte liegt. Dann ruht das automatische Aufdecken.
     var keysBusy = false
@@ -134,11 +138,15 @@ final class Library {
         #if os(macOS)
         agent = AgentStore(folder: root)
         shelf = Shelf(folder: root.appending(path: "Ablage"))
+        pip = PipStore(root: root)
         #endif
         try open()
         reload()
         refreshExams()
         loadStudyTime()
+        #if os(macOS)
+        pip.start(self)
+        #endif
     }
 
     private func open() throws {
@@ -150,7 +158,12 @@ final class Library {
         if isNew { try core.setValue("fsrs", Data("true".utf8), undoable: false) }
     }
 
-    func close() { try? core.close() }
+    func close() {
+        #if os(macOS)
+        pip.stop()
+        #endif
+        try? core.close()
+    }
     func reopen() {
         do { try? core.close(); try open(); reload(); refreshExams() } catch { errorMessage = error.localizedDescription }
     }

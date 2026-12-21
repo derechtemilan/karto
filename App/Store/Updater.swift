@@ -82,7 +82,9 @@ final class Updater {
 
     /// Der Knopf im Menü: sucht oder zeigt, was schon gefunden ist.
     func open() {
+        #if !KARTO_TESTFASSUNG
         if release != nil { library?.sheet = .update } else { Task { await check(quiet: false) } }
+        #endif
     }
 
     private func check(quiet: Bool) async {

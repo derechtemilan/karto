@@ -316,6 +316,237 @@ final class InteractionTests: XCTestCase {
         library.open(library.archive[0]); await pause(0.4); await click(1091, 114); XCTAssertTrue(library.archive.isEmpty, "Wiederherstellen"); XCTAssertEqual(library.route, .deck(math))
     }
 
+    func testPipKeepsDeckAfterAcceptAllFromToday() async throws {
+        let id = try deck("Mathematik")
+        let path = try XCTUnwrap(library.deck(id)?.path)
+        let pip = library.pip
+        let ordinary = library.agent.chat.id
+        Provider.claude.customPath = "/usr/bin/true"
+        pip.configure(PipRule(enabled: true), deck: id)
+        pip.modelOptions = [.init(provider: .claude, model: Provider.claude.models[0], used: 0.1)]
+        pip.generate = { _, request in
+            if request.prompt.hasSuffix("hi") {
+                return AgentOutput(changes: Changeset(message: "Hallo!"), tokens: 1)
+            }
+            let question = request.prompt.hasSuffix("eins") ? "Testkarte eins" : "Testkarte zwei"
+            let card = Changeset.Create(deck: path, notetype: "Einfach", fields: [question, "Antwort"], tags: [])
+            return AgentOutput(changes: Changeset(message: "Ein Vorschlag", create: [card]), tokens: 1)
+        }
+        library.go(.today)
+        XCTAssertNil(library.currentDeckID)
+        for word in ["eins", "zwei"] {
+            pip.send(word, deck: id)
+            for _ in 0..<40 where !pip.state.jobs.isEmpty { await pause(0.05) }
+        }
+        XCTAssertEqual(pip.state.proposals.count, 2)
+        library.showAgent = true
+        await pause(0.7)
+        let iconX: CGFloat = library.agent.chats.isEmpty ? 1149 : 1117
+        await click(iconX, 26)
+        await click(1150, 686)
+        XCTAssertTrue(pip.state.proposals.isEmpty)
+        XCTAssertEqual(pip.lines(id).compactMap(\.summary).count, 1)
+        XCTAssertEqual(pip.lines(id).last?.summary?.cards, 2)
+        await click(1020, 733)
+        await press("h", code: 4)
+        await press("i", code: 34)
+        await press("\r", code: 36)
+        await pause(0.4)
+        XCTAssertEqual(pip.lines(id).last?.text, "Hallo!")
+        XCTAssertEqual(library.agent.chat.id, ordinary)
+        XCTAssertTrue(library.agent.chat.entries.isEmpty)
+        XCTAssertNil(library.session)
+        await click(907, 26)
+        await click(iconX, 26)
+        await click(1060, 70)
+        XCTAssertNotNil(library.sheet)
+        XCTAssertEqual(pip.rule(id).value.model, "")
+    }
+
+    func testPipSetupOpensOneConversationAcrossChapters() async throws {
+        let top = try deck("Mathematik")
+        library.createDeck("Mathematik::Analysis")
+        let child = try deck("Mathematik::Analysis")
+        library.go(.deck(child))
+        library.showAgent = false
+        library.sheet = .pip(top)
+        await pause(0.45)
+        let anchor = try XCTUnwrap(library.agent.popupAnchors[.pipModel])
+        await click(760, anchor.midY + 48)
+        await pause(0.45)
+        XCTAssertNil(library.sheet)
+        XCTAssertTrue(library.showAgent)
+        XCTAssertNil(library.pip.requestedChat)
+        XCTAssertEqual(library.pip.lines(child).count, 1)
+        library.go(.deck(top))
+        await pause(0.35)
+        await click(1060, 70)
+        guard case .pip(top) = library.sheet else { return XCTFail("Pip-Chat nicht offen") }
+        XCTAssertEqual(library.pip.lines(top).count, 1)
+    }
+
+    func testShelfActionsSwitchFromPipToAgent() async throws {
+        library.createDeck("Ablagetest")
+        let id = try deck("Ablagetest")
+        let file = library.root.appending(path: "Formeln.md")
+        try "Mathe".write(to: file, atomically: true, encoding: .utf8)
+        _ = try await library.shelf.add(file, to: id)
+        library.go(.deck(id))
+        library.showAgent = true
+        library.pip.configure(PipRule(enabled: true), deck: id)
+        await pause(0.6)
+        let iconX: CGFloat = library.agent.chats.isEmpty ? 1149 : 1117
+        await click(iconX, 26)
+        await click(1020, 733)
+        await press("p", code: 35)
+        XCTAssertEqual(library.pip.drafts[id]?.text, "p")
+        await click(757, 336)
+        XCTAssertTrue(library.agent.draft.contains("20"))
+        await press("x", code: 7)
+        XCTAssertTrue(library.agent.draft.contains("x"))
+        await click(iconX, 26)
+        await click(824, 383)
+        let action = try XCTUnwrap(Menus.shared.entries.first { $0.title == L("Karten daraus erstellen") })
+        Menus.shared.close()
+        action.action()
+        await pause(0.45)
+        XCTAssertTrue(library.agent.draft.contains("Formeln"))
+        await press("y", code: 16)
+        XCTAssertTrue(library.agent.draft.contains("y"))
+        XCTAssertEqual(library.pip.drafts[id]?.text, "p")
+        XCTAssertTrue(library.pip.lines(id).isEmpty)
+        XCTAssertTrue(library.agent.chat.entries.isEmpty)
+    }
+
+    func testPipKeepsChatOnReturn() async throws {
+        let id = try deck("Mathematik")
+        let pip = library.pip
+        let ordinary = library.agent.chat.id
+        Provider.claude.customPath = "/usr/bin/true"
+        library.agent.provider = .gemini
+        library.agent.keep(Usage(windows: [
+            .init(name: "Sonnet", used: 0.25, group: "Sonnet"),
+            .init(name: "Opus", used: 0.85, group: "Opus")
+        ]), for: .claude)
+        pip.configure(PipRule(enabled: true, model: "claude:sonnet"), deck: id)
+        pip.modelOptions = [.init(provider: .claude, model: Provider.claude.models[0], used: 0.1)]
+        pip.generate = { _, request in
+            XCTAssertTrue(request.prompt.hasSuffix("danke"))
+            return AgentOutput(changes: Changeset(message: "Sehr gern!"), tokens: 1)
+        }
+        library.go(.deck(id))
+        library.showAgent = true
+        await pause(0.7)
+        await click(library.agent.chats.isEmpty ? 1149 : 1117, 26)
+        let usage = AgentStore.Popup.pipUsage(.claude, Provider.claude.models[0])
+        let anchor = try XCTUnwrap(library.agent.popupAnchors[usage])
+        XCTAssertEqual(anchor.width, 28, accuracy: 1)
+        await click(anchor.minX - 56, anchor.midY)
+        XCTAssertNil(library.agent.popup)
+        XCTAssertNil(library.agent.pipSelection)
+        await click(anchor.midX, anchor.midY)
+        XCTAssertEqual(library.agent.popup, usage)
+        XCTAssertEqual(library.agent.popupFrame.width, 330, accuracy: 1)
+        XCTAssertEqual(library.agent.provider, .gemini)
+        XCTAssertEqual(pip.rule(id).value.model, "claude:sonnet")
+        await press("\u{1b}", code: 53)
+        await click(1020, 733)
+        for (text, key) in [("d", UInt16(2)), ("a", 0), ("n", 45), ("k", 40), ("e", 14)] { await press(text, code: key) }
+        await press("\r", code: 36)
+        await pause(0.45)
+        XCTAssertEqual(pip.lines(id).map(\.text), ["danke", "Sehr gern!"])
+        XCTAssertNil(library.session)
+        XCTAssertEqual(library.agent.chat.id, ordinary)
+        XCTAssertTrue(library.agent.chat.entries.isEmpty)
+        await click(anchor.midX, anchor.midY)
+        XCTAssertEqual(library.agent.popup, usage)
+        await press("\u{1b}", code: 53)
+        await click(1060, 70)
+        let picker = try XCTUnwrap(library.agent.popupAnchors[.pipModel])
+        await click(picker.midX, picker.midY)
+        XCTAssertEqual(library.agent.popup, .pipModel)
+        XCTAssertEqual(library.agent.pipSelection?.wrappedValue, "claude:sonnet")
+    }
+
+    func testPipInDeckAndSidebarMenus() throws {
+        let math = try deck("Mathematik")
+        library.createDeck("Mathematik::Analysis")
+        let child = try XCTUnwrap(library.deck(try deck("Mathematik::Analysis")))
+        let first = try XCTUnwrap(library.menu(for: child).first { $0.title == L("Pip einrichten") })
+        first.action()
+        guard case .pip(math) = library.sheet else { return XCTFail("Falscher Stapel") }
+        library.sheet = nil
+        library.pip.configure(PipRule(enabled: true), deck: math)
+        let edit = try XCTUnwrap(library.rowMenu(for: child).first { $0.title == L("Pip bearbeiten") })
+        edit.action()
+        guard case .pip(math) = library.sheet else { return XCTFail("Falscher Unterstapel") }
+        XCTAssertEqual(library.pip.rule(child.id).owner, math)
+        XCTAssertNil(library.pip.state.rules[child.id])
+    }
+
+    func testPipFolderDisconnectConfirmation() async throws {
+        let id = try deck("Mathematik")
+        let url = library.root.appending(path: "Skripte")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let file = url.appending(path: "Notiz.md")
+        try "Original".write(to: file, atomically: true, encoding: .utf8)
+        let folder = try PipFolder(url, writable: true)
+        library.pip.connect(folder, deck: id)
+        library.sheet = .folder(id)
+        await pause(0.55)
+        await click(452, 556)
+        XCTAssertTrue(try XCTUnwrap(library.confirmation).detail.contains("Skripte"))
+        XCTAssertEqual(library.pip.state.folders[id]?.identity, folder.identity)
+        await press("\u{1b}", code: 53)
+        XCTAssertNil(library.confirmation)
+        XCTAssertNotNil(library.sheet)
+        XCTAssertEqual(library.pip.state.folders[id]?.writable, true)
+        await click(452, 556)
+        XCTAssertNotNil(library.confirmation)
+        await click(750, 440)
+        XCTAssertNil(library.confirmation)
+        XCTAssertNil(library.sheet)
+        XCTAssertNil(library.pip.state.folders[id])
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "Original")
+    }
+
+    func testPipModelAndDeactivation() async throws {
+        let deck = try deck("Mathematik")
+        let store = library.agent
+        let previousProvider = store.provider
+        Provider.claude.customPath = "/usr/bin/true"
+        store.provider = .claude
+        defer { store.provider = previousProvider }
+        library.go(.deck(deck))
+        library.pip.configure(PipRule(enabled: true), deck: deck)
+        library.sheet = .pip(deck)
+        await pause(0.45)
+        let anchor = try XCTUnwrap(store.popupAnchors[.pipModel])
+        await click(anchor.midX, anchor.midY)
+        XCTAssertEqual(store.popup, .pipModel)
+        XCTAssertEqual(store.popupFrame.width, 392, accuracy: 1)
+        await press("\u{1b}", code: 53)
+        XCTAssertNil(store.popup)
+        XCTAssertNotNil(library.sheet)
+        await click(anchor.midX, anchor.midY)
+        let selected = try XCTUnwrap(store.pipSelection)
+        await click(store.popupFrame.minX + 52, store.popupFrame.minY + 114)
+        XCTAssertEqual(selected.wrappedValue, "claude:sonnet")
+        XCTAssertNil(store.popup)
+        XCTAssertEqual(store.provider.id, "claude")
+        XCTAssertEqual(library.pip.rule(deck).value.model, "")
+        await click(anchor.midX, anchor.midY)
+        await click(store.popupFrame.minX + 55, store.popupFrame.minY + 21)
+        XCTAssertEqual(selected.wrappedValue, "")
+        await click(475, anchor.midY + 48)
+        XCTAssertNotNil(library.confirmation)
+        XCTAssertTrue(library.pip.rule(deck).value.enabled)
+        await press("\u{1b}", code: 53)
+        XCTAssertNil(library.confirmation)
+        XCTAssertTrue(library.pip.rule(deck).value.enabled)
+        XCTAssertNotNil(library.sheet)
+    }
+
     /// Der Ring öffnet den Verbrauch, Esc und ein Klick daneben schließen ihn, „Alle anzeigen“ führt zu den Anbietern.
     func testUsagePanel() async throws {
         let script = library.root.appending(path: "claude")

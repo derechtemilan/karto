@@ -466,6 +466,8 @@ extension Library {
             MenuEntry.item(L("Neuer Unterstapel"), keys: "U", glyph: .newDeck) { self.sheet = .newDeck(parent: deck.id) }
             MenuEntry.item(L("Prüfung"), keys: "P", enabled: deck.total > 0, glyph: .calendar) { self.sheet = .exam(self.examCovering(deck)?.deck ?? deck.id) }
             MenuEntry.item(L("Stapeloptionen"), keys: "O", glyph: .settings) { self.go(.options(deck.id)) }
+            let agent = pip.chatAgent(deck.id)
+            MenuEntry.item(pip.rule(agent).value.settingsTitle, glyph: .chat) { self.sheet = .pip(agent) }
         }
         MenuEntry.divider
         MenuEntry.item(L("Umbenennen"), keys: "R", glyph: .edit) { self.sidebarOpen = true; self.renaming = deck.id }

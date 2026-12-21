@@ -1,0 +1,82 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:1.00000,0.24000,0.26000,1.00000",
+          "srgb:0.79000,0.01000,0.06500,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.89000,0.12000,0.17000,1.00000",
+          "srgb:0.42000,0.01000,0.03000,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "karte-vorne.svg",
+          "name": "Karte vorne",
+          "opacity": 0.93
+        }
+      ],
+      "name": "Vorne",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": "outside",
+      "translucency": {
+        "enabled": true,
+        "value": 0.1
+      },
+      "blur-material": 0.0
+    },
+    {
+      "layers": [
+        {
+          "image-name": "karte-hinten-rand.svg",
+          "name": "Karte hinten Rand",
+          "glass": false,
+          "opacity": 0.5
+        },
+        {
+          "glass": true,
+          "image-name": "karte-hinten.svg",
+          "name": "Karte hinten",
+          "opacity": 0.25,
+          "fill": {
+            "solid": "srgb:1.00,0.92,0.80,1"
+          }
+        }
+      ],
+      "name": "Hinten",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": "outside",
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      },
+      "refractivity": {
+        "enabled": true,
+        "strength": 0.6,
+        "depth": 0.4
+      },
+      "blur-material": 0.0
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

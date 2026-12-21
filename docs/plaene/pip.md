@@ -1,0 +1,37 @@
+# Pip auf dem Mac
+
+Das Xcode-Schema `KartoPip` baut die rote Testfassung **Karto Pip**. Sie verwendet `app.karto.pip.mac` und `~/Library/Application Support/Karto Pip`. Sie übernimmt keine bestehende Sammlung. Updates und Cloud-Sync sind für diese Fassung ausgeschaltet.
+
+## Arbeitsordner
+
+Das Ordnersymbol neben dem Plus öffnet die Auswahl für den aktuellen Stapel. „Nur lesen“ ist voreingestellt. Unterstapel zeigen und nutzen die Verbindung des nächsten verbundenen Oberstapels. „Verwalten“ führt zur gemeinsamen Verbindung, „Eigener Ordner“ verbindet nur den Unterstapel und seine Kapitel. Beim ersten Verbinden liest Karto die unterstützten Dokumente einschließlich Unterordnern lokal ein. Der Agent kann sie im Kontext des Stapels verwenden. Mit Schreibzugriff lässt sich eine Antwort über das Export-Symbol als neue Markdown-Datei ablegen. Bestehende Dateien werden nicht überschrieben. Beim Trennen fragt Karto noch einmal nach. Dateien im Finder und Karten bleiben erhalten.
+
+## Vorschläge
+
+Pip wird im Agenten für einen Stapel aktiviert. Die nächste ausdrücklich eingestellte Regel hat Vorrang vor geerbten Einstellungen. Beim Aktivieren lässt sich der Bestand des aktuellen Stapels einmalig prüfen. Während Karto läuft, meldet macOS Änderungen über FSEvents. Beim Start gleicht Karto den Ordner erneut ab. Dateiinhalte werden anhand ihrer Prüfsumme verglichen. Eigene Exporte sind ausgenommen.
+
+Wenn du eine Datei in die Ablage legst und die Prüfung aktiviert ist, meldet sich Pip auch dann im Chat, wenn er die Datei bereits kennt oder keine Änderungen vorschlägt. Eine bereits geprüfte Kopie aus dem Arbeitsordner löst keinen weiteren Modellaufruf aus. Die Aktionen zum Erstellen von Karten aus einem oder allen Dokumenten öffnen dagegen den normalen Agenten mit einem bearbeitbaren Entwurf. Eine angefangene Nachricht an Pip bleibt beim Wechsel im Arbeitsspeicher.
+
+Im Stapelmenü der Seitenleiste und in der Stapelansicht öffnet „Pip einrichten“ oder „Pip bearbeiten“ die Einstellungen des gemeinsamen Pip für den Oberstapel. Das Pip-Symbol oben im Agenten öffnet den Chat oder beim ersten Mal die Einrichtung. Ein Klick auf Pips Namen führt zu den Einstellungen. Pip behält den Gesprächsverlauf im Chat, auch nach der Übernahme von Vorschlägen. Nach der ersten Aktivierung öffnet sich der Chat mit einer kurzen Erklärung von Pip. Alle Kapitel eines Oberstapels teilen einen Verlauf. Karto übernimmt ältere Kapitelverläufe blockweise, da die Beiträge keine Zeitstempel haben. An das Modell gehen bis zu 16 vorherige Beiträge aus dem freigegebenen Bereich. Unter dem Eingabefeld zeigt Pip die Modellwahl an. Der Ring daneben öffnet die Verbrauchsübersicht. Das Modell lässt sich in den Pip-Einstellungen ändern.
+
+Beim Abgleich prüft Pip vorhandene Karten im Bereich der Regel sowie offene Vorschläge. Abweichende Regeln für Unterstapel bleiben geschützt. Eine identische aktivierte Regel wird vom Oberstapel geerbt. Bei zuvor dadurch ausgelassenen leeren Kapiteln schlägt Pip die Archivierung lokal zur Prüfung vor. Für das Modell werden die Stapelstruktur, Fragen und Antworten sowie je nach Auftrag der bisherige Gesprächskontext, Dateiauszüge und Bilder bereitgestellt. Bei großen Beständen erhält das Modell eine nach Kapitel und Themenbezug ausgewählte Teilmenge. Die lokale Prüfung auf gleiche Fragen ignoriert Großschreibung und Satzzeichen. „Automatisch“ vergleicht pro Modell den höchsten Verbrauchsanteil seiner aktiven Zeitfenster. Der niedrigste Wert gewinnt. Bei Gleichstand wird das gewählte Chatmodell bevorzugt. Modelle ohne Verbrauchsdaten folgen danach, ausgeschöpfte Modelle werden übersprungen. Bei einer Limitmeldung kann Pip zu einem anderen Anbieter wechseln.
+
+Pip darf auch keine Änderung vorschlagen. Um die Struktur zu prüfen, schreibe Pip zum Beispiel „Wie würdest du meine Kapitel sortieren?“ Bei einfachen Textkarten mit kurzen Antworten kann Pip eine klarere Antwort vorschlagen. Alte und neue Antwort stehen vor der Übernahme untereinander. Wenn sich der Inhalt inzwischen geändert hat, bleibt die Karte unverändert. Pip zeigt Quelle und Ziel für einzelne Karten und ganze Unterstapel. Wenn Pip die letzte Karte aus einem Unterstapel verschiebt, archiviert er das leere Kapitel im selben Schritt. Kapitel mit Unterstapeln, eigenen Regeln, einer Prüfung, Dateien oder verbundenen Ordnern bleiben sichtbar. Bereits leere Kapitel lassen sich im Pip-Chat des übergeordneten Stapels über „Leere Kapitel prüfen“ einzeln zur Archivierung auswählen. Ein Klick auf eine neue Karte zeigt die Vorschau. „Alle übernehmen“ berücksichtigt die Auswahl und fasst alle Änderungen in einem widerrufbaren Schritt zusammen. Aufträge, Chatverläufe und Entwürfe liegen lokal unter `Agent/Pip`.
+
+Nach „Alle übernehmen“ bleibt der Stapel auch in „Heute“ geöffnet. Pip zeigt eine Nachricht mit der tatsächlich hinzugefügten Kartenanzahl und einer aufklappbaren Liste der Zielstapel. Ältere aufeinanderfolgende Bestätigungen werden beim Anzeigen bis zur nächsten Nachricht zusammengefasst.
+
+„Doppelte Kapitel prüfen“ vergleicht benachbarte Kapitel lokal. Schreibweisen wie „06 - Analysis of Variance“ und „Analysis of Variance“ lassen sich gemeinsam prüfen. Unterstapel mit eigener Pip-Regel, verknüpftem Ordner, Ablage oder weiteren Unterstapeln werden als Quellen ausgelassen. Nach Freigabe zieht Karto die Karten ins Ziel, prüft den Ausgangsstapel auf verbliebene Karten und archiviert den leeren Stapel. Das lässt sich gemeinsam widerrufen.
+
+## Finder und Menüleiste
+
+Über das Vogelsymbol in der Mac-Menüleiste lassen sich bei laufender App Dateien in einem verbundenen Arbeitsordner einsortieren. Dafür muss „Lesen und schreiben“ aktiv sein. Die Vorschau verwendet Dateinamen und relative Pfade. Bei mitgegebenen Dateien betrifft der Vorschlag nur diese Dateien. Externe Dateien werden kopiert, Dateien im Zielordner werden verschoben. Ohne mitgegebene Dateien kann Pip den Ordner neu strukturieren. Anders als bei Karten gibt es hier keinen gemeinsamen Widerruf. Bei einem Fehler bleiben bereits erledigte Dateivorgänge erhalten.
+
+## Pip-Visual
+
+Die [animierte Eule](../../App/Agent/PipImage.swift) wird direkt in SwiftUI gezeichnet. Blickrichtung, Blinzeln, Flügel und Kopfbewegung reagieren auf Pips Zustand und auf den Mauszeiger. Die Systemeinstellung für reduzierte Bewegung wird berücksichtigt.
+
+Der [erste Entwurf mit Transparenz](../../App/Resources/Pip.xcassets/Pip.imageset/Pip.png) entstand mit dem integrierten Bildgenerator von OpenAI.
+
+### Bildprompt
+
+Square, a single original premium desktop study assistant mascot icon called Pip. A tiny extremely charming round powder-blue baby scops owl with two distinctive swept feather ear tufts, cream heart-shaped face and fluffy ivory chest, big glossy deep midnight blue eyes with sparkling natural catchlights, tiny golden orange beak and tucked feet. Alert, intelligent, caring expression with a subtle inquisitive head tilt, looking directly into the camera. One small blue wing holding one very simple blank white flashcard at the bottom of its chest. Polished cinematic 3D comic character with astonishingly tactile photoreal individual fluffy down feathers, soft studio key and rim lighting, vibrant blue silhouette. Strong concise shapes, iconic and legible at 24px, face dominates. Full figure centered filling 93% of canvas, clean cutout on actual transparent background. No text, no accessories, no outlines, no icons behind it, no platform, no ground shadow, no border or frame or backdrop. Only the single owl.

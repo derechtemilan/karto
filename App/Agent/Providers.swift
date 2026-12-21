@@ -125,6 +125,7 @@ enum AgentError: LocalizedError {
 struct AgentRequest {
     var system = "", prompt = "", model = "", effort = Effort.medium
     var images: [(mime: String, data: Data)] = []
+    var schema = Changeset.schema
 }
 
 struct AgentOutput { let changes: Changeset; let tokens: Int; var usage: Usage?; var model = "" }
@@ -265,14 +266,14 @@ final class AgentRunner: @unchecked Sendable {
         switch provider.id {
         case "gemini":
             guard joined.utf8.count < 800_000 else { throw AgentError.failed(L("Der Auftrag ist zu lang für Gemini")) }
-            process.arguments = ["-p", joined, "--output-format", "stream-json", "--json-schema", Changeset.schema, "--model", "\(request.model)-\(request.effort.rawValue)",
+            process.arguments = ["-p", joined, "--output-format", "stream-json", "--json-schema", request.schema, "--model", "\(request.model)-\(request.effort.rawValue)",
                                  "--disable-slash-commands", "--sandbox", "--settings", #"{"toolPermission":"strict"}"#]
         case "grok":
             process.arguments = ["--prompt-file", try write("auftrag.txt", Data(request.prompt.utf8)), "--verbatim", "--output-format", "streaming-messages-json", "--include-partial-messages",
-                                 "--json-schema", Changeset.schema, "--system-prompt-override", request.system, "--model", request.model, "--reasoning-effort", request.effort.rawValue,
+                                 "--json-schema", request.schema, "--system-prompt-override", request.system, "--model", request.model, "--reasoning-effort", request.effort.rawValue,
                                  "--tools", "", "--disable-web-search", "--no-subagents", "--no-plan", "--max-turns", "2"]
         case "codex":
-            var arguments = ["exec", "--json", "--output-schema", try write("schema.json", Data(Changeset.schema.utf8)), "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
+            var arguments = ["exec", "--json", "--output-schema", try write("schema.json", Data(request.schema.utf8)), "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
                              "-c", "model_reasoning_effort=\"\(request.effort.rawValue)\""]
             if !request.model.isEmpty { arguments += ["-m", request.model] }
             for (i, image) in request.images.enumerated() { arguments += ["-i", try write("bild\(i).jpg", image.data)] }
@@ -280,7 +281,7 @@ final class AgentRunner: @unchecked Sendable {
             body = Data(joined.utf8)
         default:
             process.arguments = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-                                 "--json-schema", Changeset.schema, "--system-prompt", request.system, "--model", request.model, "--effort", request.effort.rawValue,
+                                 "--json-schema", request.schema, "--system-prompt", request.system, "--model", request.model, "--effort", request.effort.rawValue,
                                  "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence"]
             let content: [[String: Any]] = request.images.map { ["type": "image", "source": ["type": "base64", "media_type": $0.mime, "data": $0.data.base64EncodedString()]] }
                 + [["type": "text", "text": request.prompt]]

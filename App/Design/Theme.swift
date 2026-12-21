@@ -269,13 +269,17 @@ extension EmptyState where Actions == EmptyView {
 struct SheetFrame<Content: View, Footer: View>: View {
     let title: String
     var width: CGFloat = 520
+    var leadingAction = false
     @ViewBuilder var content: Content
     @ViewBuilder var footer: Footer
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).font(.system(size: 17, weight: .semibold)).padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 14)
             content
-            HStack(spacing: 8) { Spacer(); footer }.padding(.horizontal, 22).padding(.vertical, 18)
+            HStack(spacing: 8) {
+                if !leadingAction { Spacer() }
+                footer
+            }.padding(.horizontal, 22).padding(.vertical, 18)
         }
         .frame(width: width)
     }

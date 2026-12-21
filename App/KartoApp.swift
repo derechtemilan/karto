@@ -10,12 +10,19 @@ struct KartoApp: App {
     init() {
         Theme.fineText()
         do {
-            #if KARTO_TESTFASSUNG
+            #if KARTO_TESTFASSUNG && !KARTO_PIP
             if ProcessInfo.processInfo.environment["KARTO_HOME"] == nil { try Home.copyRealCollection() }
             #endif
             let loaded = try Library()
             #if KARTO_KERN && !KARTO_TESTFASSUNG
             Self.secure(loaded)
+            #endif
+            #if KARTO_PIP
+            if !UserDefaults.standard.bool(forKey: "pipStarted") {
+                loaded.createDeck("Marketing Analytics I")
+                loaded.showAgent = true
+                UserDefaults.standard.set(true, forKey: "pipStarted")
+            }
             #endif
             _library = State(initialValue: loaded)
         }
@@ -42,6 +49,14 @@ struct KartoApp: App {
         NSApp.appearance = ["light": NSAppearance.Name.aqua, "dark": .darkAqua][appearance].flatMap(NSAppearance.init(named:))
     }
 
+    private var showPip: Bool {
+        #if KARTO_PIP
+        library != nil
+        #else
+        library?.pip.state.folders.isEmpty == false
+        #endif
+    }
+
     var body: some Scene {
         Window("Karto", id: "main") {
             Group {
@@ -62,6 +77,11 @@ struct KartoApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1240, height: 800)
         .commands { if let library { KartoCommands(library: library) } }
+        MenuBarExtra(isInserted: .constant(showPip)) {
+            if let library { PipMenu().environment(library) }
+        } label: {
+            Image(systemName: "bird.fill").accessibilityLabel("Pip")
+        }.menuBarExtraStyle(.window)
     }
 }
 
@@ -71,7 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let url = urls.first else { return }
         Task { @MainActor in library?.openFile(url) }
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { library?.pip.state.folders.isEmpty != false }
     /// Holt, was inzwischen auf anderen Geräten gelernt wurde.
     func applicationDidBecomeActive(_ notification: Notification) { Task { @MainActor in await Sync.shared.refresh() } }
     /// Vor dem Beenden noch abgleichen, höchstens 20 Sekunden lang.

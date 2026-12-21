@@ -11081,6 +11081,1271 @@
           }
         }
       }
+    },
+    "Arbeitsordner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working folder"
+          }
+        }
+      }
+    },
+    "Ordner verbinden": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect folder"
+          }
+        }
+      }
+    },
+    "Ordner erneut verbinden": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect folder"
+          }
+        }
+      }
+    },
+    "Arbeitsordner verwalten": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage working folder"
+          }
+        }
+      }
+    },
+    "Ordner auswählen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose folder"
+          }
+        }
+      }
+    },
+    "Zugriff": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access"
+          }
+        }
+      }
+    },
+    "Nur lesen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read only"
+          }
+        }
+      }
+    },
+    "Lesen und schreiben": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read and write"
+          }
+        }
+      }
+    },
+    "Der Agent kann Unterlagen lesen und auf deinen Wunsch neue Markdown-Dateien ablegen. Bestehende Dateien bleiben erhalten.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent can read documents and save new Markdown files on request. Existing files are preserved."
+          }
+        }
+      }
+    },
+    "Der Agent kann Unterlagen und Unterordner lesen. Die Originale bleiben im Finder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent can read documents and subfolders. The originals stay in Finder."
+          }
+        }
+      }
+    },
+    "Passende Inhalte gehen bei einem Auftrag an den gewählten KI-Anbieter. Automatische Aufträge lassen sich bei Pip aktivieren.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relevant content is sent to the selected AI provider for each request. You can enable automatic requests in Pip’s settings."
+          }
+        }
+      }
+    },
+    "%lld Dokumente": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld documents"
+          }
+        }
+      }
+    },
+    "Aktualisieren": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh"
+          }
+        }
+      }
+    },
+    "Im Finder öffnen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Finder"
+          }
+        }
+      }
+    },
+    "Auswählen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select"
+          }
+        }
+      }
+    },
+    "Abwählen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deselect"
+          }
+        }
+      }
+    },
+    "Wähle einen Ordner außerhalb der Karto-Daten.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a folder outside Karto’s data directory."
+          }
+        }
+      }
+    },
+    "Pip einrichten": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up Pip"
+          }
+        }
+      }
+    },
+    "Über „%@“": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inherited from “%@”"
+          }
+        }
+      }
+    },
+    "Unterstapel einbeziehen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include subdecks"
+          }
+        }
+      }
+    },
+    "Neue Dateien in der Ablage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New files on the shelf"
+          }
+        }
+      }
+    },
+    "Neue Dateien im Arbeitsordner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New files in the working folder"
+          }
+        }
+      }
+    },
+    "Geänderte Dateien im Arbeitsordner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updated files in the working folder"
+          }
+        }
+      }
+    },
+    "Vorhandene Dateien jetzt prüfen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check existing files now"
+          }
+        }
+      }
+    },
+    "KI-Modell": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI model"
+          }
+        }
+      }
+    },
+    "Nicht verfügbar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable"
+          }
+        }
+      }
+    },
+    "Deaktivieren": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disable"
+          }
+        }
+      }
+    },
+    "Pip aktivieren": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable Pip"
+          }
+        }
+      }
+    },
+    "Pips Daten konnten nicht gelesen werden.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t read Pip’s data."
+          }
+        }
+      }
+    },
+    "Nicht lesbar: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t read %@"
+          }
+        }
+      }
+    },
+    "Der Zielstapel wurde geändert.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The destination deck has changed."
+          }
+        }
+      }
+    },
+    "Bereits vorhanden": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already added"
+          }
+        }
+      }
+    },
+    "%lld %@ hinzugefügt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added %lld %@"
+          }
+        }
+      }
+    },
+    "Kein passendes Modell verfügbar. Prüfe Pips Einstellungen.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching model is available. Check Pip’s settings."
+          }
+        }
+      }
+    },
+    "Stapel oder einfacher Kartentyp fehlt.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deck or basic note type missing."
+          }
+        }
+      }
+    },
+    "Kein lesbarer Text gefunden.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No readable text found."
+          }
+        }
+      }
+    },
+    "Modelllimits erreicht. Bitte später erneut versuchen.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model limits reached. Please try again later."
+          }
+        }
+      }
+    },
+    "Pip hat %lld %@ vorbereitet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pip prepared %lld %@"
+          }
+        }
+      }
+    },
+    "Pip braucht deine Hilfe": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pip needs your help"
+          }
+        }
+      }
+    },
+    "Pip prüft Unterlagen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pip is reviewing documents"
+          }
+        }
+      }
+    },
+    "Pip ist aktiv": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pip is active"
+          }
+        }
+      }
+    },
+    "Ich habe %lld %@ vorbereitet. Schau kurz drüber.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I prepared %lld %@ for you to review."
+          }
+        }
+      }
+    },
+    "Im Ordner ablegen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save to folder"
+          }
+        }
+      }
+    },
+    "In „%@“ ablegen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save to “%@”"
+          }
+        }
+      }
+    },
+    "Dateiname": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File name"
+          }
+        }
+      }
+    },
+    "Lernzettel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Study notes"
+          }
+        }
+      }
+    },
+    "„%@“ abgelegt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved “%@”"
+          }
+        }
+      }
+    },
+    "Pip deaktivieren?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn off Pip?"
+          }
+        }
+      }
+    },
+    "Pip prüft in „%@“ und den Unterstapeln ohne eigene Regel keine neuen Dateien mehr. Deine Vorschläge bleiben erhalten.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pip will stop checking new files in “%@” and subdecks without their own rule. Your proposals will be kept."
+          }
+        }
+      }
+    },
+    "Pip prüft in „%@“ keine neuen Dateien mehr. Deine Vorschläge bleiben erhalten.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pip will stop checking new files in “%@”. Your proposals will be kept."
+          }
+        }
+      }
+    },
+    "Nach Verfügbarkeit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By availability"
+          }
+        }
+      }
+    },
+    "Pip wartet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pip is waiting"
+          }
+        }
+      }
+    },
+    "Pip denkt nach": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pip is thinking"
+          }
+        }
+      }
+    },
+    "Pip bereitet Karten vor": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pip is preparing cards"
+          }
+        }
+      }
+    },
+    "Pip gleicht Karten ab": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pip is comparing cards"
+          }
+        }
+      }
+    },
+    "Alle übernehmen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accept all"
+          }
+        }
+      }
+    },
+    "Beenden": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit"
+          }
+        }
+      }
+    },
+    "Dateien auswählen oder hier ablegen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose files or drop them here"
+          }
+        }
+      }
+    },
+    "Die Stapelstruktur hat sich geändert. Bitte erneut prüfen.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The deck structure has changed. Please review it again."
+          }
+        }
+      }
+    },
+    "Ein": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On"
+          }
+        }
+      }
+    },
+    "Hier sind meine Vorschläge. Schau kurz drüber.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Here are my suggestions for you to review."
+          }
+        }
+      }
+    },
+    "Karto öffnen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Karto"
+          }
+        }
+      }
+    },
+    "Keine Dateien gefunden.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No files found."
+          }
+        }
+      }
+    },
+    "Keine Änderungen vorgeschlagen.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No changes suggested."
+          }
+        }
+      }
+    },
+    "Nachricht an Pip": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message Pip"
+          }
+        }
+      }
+    },
+    "Pip": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pip"
+          }
+        }
+      }
+    },
+    "Pip hat keine Änderungen gefunden": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pip found no changes to suggest"
+          }
+        }
+      }
+    },
+    "Pip kann nach deiner Freigabe Dateien einsortieren und Markdown-Dateien ablegen. Bestehende Dateien werden nicht überschrieben.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With your approval, Pip can organize files and save Markdown documents. Existing files are never overwritten."
+          }
+        }
+      }
+    },
+    "Pip legt Dateien ab": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pip is filing documents"
+          }
+        }
+      }
+    },
+    "Pip prüft deinen Ordner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pip is checking your folder"
+          }
+        }
+      }
+    },
+    "Pips Modell erhält Dateinamen und relative Pfade. Externe Dateien werden kopiert.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pip’s model receives file names and relative paths. External files are copied."
+          }
+        }
+      }
+    },
+    "Schau dir meinen Vorschlag an.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a look at my suggestion."
+          }
+        }
+      }
+    },
+    "Schreibzugriff einrichten": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up write access"
+          }
+        }
+      }
+    },
+    "Sortiere meinen Ordner nach Kapiteln": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organize my folder by chapter"
+          }
+        }
+      }
+    },
+    "Stapelstruktur": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deck structure"
+          }
+        }
+      }
+    },
+    "Verbinde einen Arbeitsordner in der Ablage.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect a working folder in the shelf."
+          }
+        }
+      }
+    },
+    "Pip schlägt %lld Änderungen vor": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pip suggests %lld changes"
+          }
+        }
+      }
+    },
+    "%lld Dateien abgelegt. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filed %lld files. %@"
+          }
+        }
+      }
+    },
+    "%lld Dateien abgelegt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filed %lld files"
+          }
+        }
+      }
+    },
+    "Kopie von %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy of %@"
+          }
+        }
+      }
+    },
+    "Ich habe eine Änderung übernommen.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I’ve applied one change."
+          }
+        }
+      }
+    },
+    "Ich habe %lld Änderungen übernommen.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I’ve applied %lld changes."
+          }
+        }
+      }
+    },
+    "Die Karten waren schon vorhanden.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Those cards were already there."
+          }
+        }
+      }
+    },
+    "Ich habe eine Karte hinzugefügt.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I’ve added one card."
+          }
+        }
+      }
+    },
+    "Ich habe %lld Karten auf %lld Stapel verteilt.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I’ve added %lld cards across %lld decks."
+          }
+        }
+      }
+    },
+    "Ich habe %lld Karten hinzugefügt.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I’ve added %lld cards."
+          }
+        }
+      }
+    },
+    "Details ausblenden": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide details"
+          }
+        }
+      }
+    },
+    "Details anzeigen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show details"
+          }
+        }
+      }
+    },
+    "Ich würde diese Kapitel zusammenführen und die leeren Stapel anschließend archivieren.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I’d merge these chapters and archive the empty decks afterwards."
+          }
+        }
+      }
+    },
+    "%lld %@ verschieben und den leeren Stapel archivieren": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move %lld %@ and archive the empty deck"
+          }
+        }
+      }
+    },
+    "Leeren Stapel archivieren": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archive empty deck"
+          }
+        }
+      }
+    },
+    "Lokal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local"
+          }
+        }
+      }
+    },
+    "Doppelte Kapitel prüfen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review duplicate chapters"
+          }
+        }
+      }
+    },
+    "Ich habe keine weiteren Kapitel gefunden, die ich sicher zusammenführen kann.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I couldn’t find any more chapters I could safely merge."
+          }
+        }
+      }
+    },
+    "Das Modell kannst du oben über Pips Namen ändern.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click Pip’s name at the top to change the model."
+          }
+        }
+      }
+    },
+    "Arbeitsordner trennen?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect working folder?"
+          }
+        }
+      }
+    },
+    "Pip prüft „%@“ für diesen Stapel nicht mehr. Deine Dateien und Karten bleiben erhalten.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pip will stop checking “%@” for this deck. Your files and cards will be kept."
+          }
+        }
+      }
+    },
+    "Leere Kapitel prüfen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review empty chapters"
+          }
+        }
+      }
+    },
+    "Diese Kapitel sind leer. Soll ich sie archivieren?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These chapters are empty. Should I archive them?"
+          }
+        }
+      }
+    },
+    "Pip bearbeiten": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Pip"
+          }
+        }
+      }
+    },
+    "Pip-Einstellungen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pip settings"
+          }
+        }
+      }
+    },
+    "Ich gleiche neue Dateien aus deiner Ablage oder deinem Arbeitsordner im Hintergrund mit deinen Karten ab. Ich schlage neue Karten, klarere Antworten und passende Kapitel vor. Du entscheidest, was du übernimmst.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I compare new files in your shelf or working folder with your cards in the background. I suggest new cards, clearer answers and chapters that fit. You choose what to accept."
+          }
+        }
+      }
+    },
+    "Wenn du neue Folien ablegst, prüfe ich im Hintergrund, welche Karten noch fehlen. Du kannst mir auch schreiben „Prüfe meine Stapelstruktur und schlage passendere Kapitel vor.“": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you add slides, I check for missing cards in the background. You can also ask me to review your decks and suggest better chapters."
+          }
+        }
+      }
+    },
+    "Verwalten": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage"
+          }
+        }
+      }
+    },
+    "Eigener Ordner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose own folder"
+          }
+        }
+      }
+    },
+    "Antwort verbessern": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Improve answer"
+          }
+        }
+      }
+    },
+    "Bisher": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current"
+          }
+        }
+      }
+    },
+    "Vorschlag": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggestion"
+          }
+        }
+      }
+    },
+    "Die Karte wurde inzwischen geändert. Bitte erneut prüfen.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The card has changed. Please check it again."
+          }
+        }
+      }
+    },
+    "Ich schlage neue Karten, klarere Antworten und passende Kapitel vor. Du entscheidest, was du übernimmst.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I suggest new cards, clearer answers and chapters that fit. You choose what to accept."
+          }
+        }
+      }
+    },
+    "„%@“ liegt auch im Arbeitsordner. Ich habe diese Version schon geprüft.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is also in your working folder. I’ve already checked this version."
+          }
+        }
+      }
+    },
+    "Ich habe diese Version von „%@“ schon geprüft.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I’ve already checked this version of “%@”."
+          }
+        }
+      }
+    },
+    "„%@“ ist schon zur Prüfung vorgemerkt.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is already queued for review."
+          }
+        }
+      }
+    },
+    "Ich habe „%@“ geprüft und keine neuen Vorschläge gefunden.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I checked “%@” and have no new suggestions."
+          }
+        }
+      }
+    },
+    "Ausgewählt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
